@@ -16,14 +16,14 @@ import {
 
 const ORIGIN = "http://booking.test";
 
-async function renderNewBooking(): Promise<string> {
+async function renderNewBooking(isPublicBooking = false): Promise<string> {
   const emptyStop = { kind: "", managedId: "", placeId: "", label: "", houseNameNumber: "" };
   return ejs.renderFile(path.join(process.cwd(), "src/views/pages/bookings/new.ejs"), {
     title: "New Booking",
     appTitle: "RideMatrix Test",
     email: "dispatcher@example.test",
     draft: {
-      customerMode: "existing",
+      customerMode: isPublicBooking ? "new" : "existing",
       customerId: "", managerName: "", managerPhone: "", managerEmail: "", passengerIsManager: true, passengerName: "", passengerPhone: "", passengerEmail: "",
       passengerWhatsappOptIn: false, bookingManagerWhatsappOptIn: false, payerType: "booking_manager",
       payerName: "", payerEmail: "", payerPhone: "",
@@ -58,10 +58,10 @@ async function renderNewBooking(): Promise<string> {
     serviceTimezone: "Europe/London",
     cargoSummaryText: cargoSummary({ adults: 0, children: 0, sportsEquipment: 0, xlBaggage: 0, lBaggage: 0, cabinHandBags: 0, backpacks: 0 }, false, false),
     createdByEmail: "dispatcher@example.test",
-    isPublicBooking: false,
+    isPublicBooking,
     publicEmail: "",
     publicBookingError: "",
-    quoteEndpoint: "/bookings/quote",
+    quoteEndpoint: isPublicBooking ? "/public-booking/quote" : "/bookings/quote",
     newCustomerSelectionValue: NEW_CUSTOMER_SELECTION_VALUE,
     mapsBrowserApiKey: "",
     mapsMapId: "",
@@ -307,6 +307,54 @@ test("New Booking page keeps passengers in sync, orders vias and renders server 
     assert.ok(layout.titleFontSize <= 28, "New Booking title should be compact");
     assert.ok(layout.blockHeadingFontSize <= 20, "form block headings should be compact");
 
+    assert.deepEqual(pageErrors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("public booking lets the creator enter a different passenger and keeps booking blocks constrained", async (t) => {
+  const executablePath = process.env.CHROMIUM_PATH
+    ?? ["/usr/bin/chromium", "/usr/bin/google-chrome"].find((candidate) => fs.existsSync(candidate));
+  if (!executablePath) {
+    t.skip("Chromium executable not found");
+    return;
+  }
+  const html = await renderNewBooking(true);
+  const browser = await chromium.launch({ executablePath, headless: true, args: ["--no-sandbox"] });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    const pageErrors: string[] = [];
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+    await page.route("**/*", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin !== ORIGIN) return route.abort();
+      if (url.pathname === "/public-booking") return route.fulfill({ contentType: "text/html", body: html });
+      if (url.pathname === "/public-booking/quote") return route.fulfill({ contentType: "application/json", body: JSON.stringify(resolvedQuote) });
+      const file = path.join(process.cwd(), "public", url.pathname);
+      if (url.pathname.startsWith("/js/") || url.pathname.startsWith("/css/")) return route.fulfill({ path: file });
+      return route.abort();
+    });
+    await page.goto(`${ORIGIN}/public-booking`);
+    await page.waitForFunction(() => Boolean((window as unknown as { RideMatrixNewBooking?: unknown }).RideMatrixNewBooking));
+
+    assert.equal(await page.locator(".public-booking-page .new-booking-columns > .new-booking-fieldset:nth-child(2)").isVisible(), true);
+    assert.equal(await page.locator("#passengerIsManager").isChecked(), true);
+    assert.equal(await page.locator("#passengerName").getAttribute("readonly"), "");
+    assert.equal(await page.locator("#passengerWhatsappOptIn").isVisible(), false);
+    await page.uncheck("#passengerIsManager");
+    assert.equal(await page.locator("#passengerName").getAttribute("readonly"), null);
+    await page.fill("#passengerName", "Morgan Passenger");
+    await page.fill("#passengerPhone", "+44 7700 900088");
+    await page.fill("#passengerEmail", "morgan@example.test");
+    assert.equal(await page.locator("#passengerName").inputValue(), "Morgan Passenger");
+
+    const [pageBox, payerSelect] = await Promise.all([
+      page.locator("main.new-booking-page").boundingBox(),
+      page.locator("#payerType").evaluate((element) => getComputedStyle(element.parentElement!).maxWidth)
+    ]);
+    assert.ok(pageBox && pageBox.width <= 1216, "booking form is constrained to its max-width");
+    assert.equal(payerSelect, "576px", "payer selector is narrower than its block");
     assert.deepEqual(pageErrors, []);
   } finally {
     await browser.close();

@@ -171,6 +171,9 @@ test("public booking form and quote are available without any signed-in session"
     assert.match(html, /Contact email/);
     assert.doesNotMatch(html, /Check your email|Send a secure link/);
     assert.match(html, /data-public-customer-selector hidden/);
+    assert.match(html, /<legend>Who is travelling\?<\/legend>/);
+    assert.match(html, /I am travelling on this booking/);
+    assert.match(html, /id="passengerName"/);
 
     const csrf = html.match(/name="_csrf" value="([^"]+)"/)?.[1];
     const cookie = response.headers.get("set-cookie")?.split(";")[0];
@@ -213,6 +216,10 @@ test("public guest booking ignores customer/account identity and never requires 
       quotedStatus: quote.price.status,
       quotedTotal: quote.price.total,
       quotedFingerprint: quote.fingerprint,
+      passengerIsManager: "",
+      passengerName: "Morgan Passenger",
+      passengerPhone: "+44 7700 900088",
+      passengerEmail: " MORGAN@EXAMPLE.TEST ",
       managerEmail: "attacker@example.test",
       customerId: "cust-b"
     }), headers);
@@ -225,6 +232,11 @@ test("public guest booking ignores customer/account identity and never requires 
     assert.equal(saved[0][0].customerId, "");
     assert.equal(saved[0][0].newCustomer?.email, "taylor@example.test");
     assert.equal(saved[0][0].managerEmail, "taylor@example.test");
+    assert.equal(saved[0][0].passengerIsManager, false);
+    assert.equal(saved[0][0].passengerName, "Morgan Passenger");
+    assert.equal(saved[0][0].passengerPhone, "+44 7700 900088");
+    assert.equal(saved[0][0].passengerEmail, "morgan@example.test");
+    assert.equal(saved[0][0].payerType, "booking_manager");
   });
 });
 
