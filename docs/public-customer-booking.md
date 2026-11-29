@@ -1,8 +1,9 @@
 # Public guest booking
 
-The public booking flow starts at `/public-booking` and does not require an
-account, staff login, or email verification. The customer enters their contact
-details and journey, then submits after reviewing a server-calculated price.
+The public booking flow starts at `/` or `/public-booking` and does not require
+an account, staff login, or email verification. Staff sign-in remains available
+at `/access`. The customer enters their contact details and journey, then
+submits after reviewing a server-calculated price.
 Public requests never look up customer records by the supplied email and never
 reuse a customer or account based on that unverified address.
 
