@@ -18,9 +18,9 @@ function readRecoverySession(res: { locals: { recoverySession?: SessionAccount }
 
 export function createRecoveryRouter(options: RecoveryRouterOptions): Router {
   const router = Router();
-  router.use(noStoreProtectedResponse);
+  router.use("/recovery", noStoreProtectedResponse);
   const loadSession = options.loadSession ?? getSessionAccount;
-  router.use(async (req, res, next) => {
+  router.use("/recovery", async (req, res, next) => {
     try {
       const session = await loadSession(req.headers.cookie);
       if (!session.authenticated || !session.user) {

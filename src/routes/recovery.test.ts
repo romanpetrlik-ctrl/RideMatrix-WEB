@@ -37,6 +37,7 @@ describe("GET /recovery", { concurrency: false }, () => {
         return mockSession;
       }
     }));
+    app.get("/public-booking", (_req, res) => res.status(200).send("public booking"));
     app.use((error: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
       res.status(500).send(`error:${error.message}`);
     });
@@ -58,6 +59,18 @@ describe("GET /recovery", { concurrency: false }, () => {
 
     assert.equal(response.status, 302);
     assert.equal(response.headers.get("location"), "/access");
+  });
+
+  test("does not apply recovery authentication or cache headers to public booking", async () => {
+    loadSessionError = null;
+    mockSession = { authenticated: false };
+
+    const response = await fetch(`${baseUrl}/public-booking`, { redirect: "manual" });
+
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), "public booking");
+    assert.equal(response.headers.get("location"), null);
+    assert.equal(response.headers.get("cache-control"), null);
   });
 
   test("returns 403 for authenticated users without the superuser role", async () => {
