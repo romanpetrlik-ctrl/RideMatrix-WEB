@@ -29,7 +29,7 @@
     <main class="container rm-page-shell new-booking-page <%= isPublicBooking ? "public-booking-page" : "" %>">
       <div class="new-booking-page__title">
         <h1><%= isPublicBooking ? "Book your journey" : "New Booking" %></h1>
-        <p><%= isPublicBooking ? `Verified email: ${publicEmail}. Review your details, journey and price before submitting.` : `All times are in ${serviceTimezone} (24-hour). Prices are calculated on the server from the current Fare Settings, Airport Fees and POI fees.` %></p>
+        <p><%= isPublicBooking ? "No account or email verification is needed. Enter your contact details and journey; we’ll confirm the booking by email." : `All times are in ${serviceTimezone} (24-hour). Prices are calculated on the server from the current Fare Settings, Airport Fees and POI fees.` %></p>
       </div>
 
       <% if (formError) { %>
@@ -46,7 +46,7 @@
         </section>
       <% } %>
 
-      <form method="post" action="<%= isPublicBooking ? "/public-booking" : "/bookings" %>" class="new-booking-form" data-new-booking-form data-quote-endpoint="<%= quoteEndpoint %>" novalidate>
+      <form method="post" action="<%= isPublicBooking ? "/public-booking" : "/bookings" %>" class="new-booking-form" data-new-booking-form data-public-booking="<%= isPublicBooking ? "true" : "false" %>" data-quote-endpoint="<%= quoteEndpoint %>" novalidate>
         <%- locals.csrfField || "" %>
         <input type="hidden" name="quotedStatus" value="<%= draft.quotedStatus %>" data-quoted-status>
         <input type="hidden" name="quotedTotal" value="<%= draft.quotedTotal %>" data-quoted-total>
@@ -67,7 +67,7 @@
           <div class="new-booking-columns">
             <fieldset class="new-booking-fieldset">
               <legend>Booking manager</legend>
-              <div class="form-field" data-public-customer-selector>
+              <div class="form-field" data-public-customer-selector <%= isPublicBooking ? "hidden" : "" %>>
                 <label for="customerId">Customer</label>
                 <select id="customerId" name="customerId" required data-manager-select <%- invalid("customerId") %>>
                   <option value="">Select an existing customer</option>
@@ -118,8 +118,8 @@
                   <% if (fieldError("newCustomerPhone")) { %><p class="field-error" id="newCustomerPhone-error"><%= fieldError("newCustomerPhone") %></p><% } %>
                 </div>
                 <div class="form-field">
-                  <label for="newCustomerEmail">Email (optional)</label>
-                  <input id="newCustomerEmail" name="newCustomerEmail" type="email" autocomplete="email" value="<%= draft.newCustomerEmail %>" data-new-customer-input <%= isPublicBooking ? "readonly" : "" %> <%- invalid("newCustomerEmail") %>>
+                  <label for="newCustomerEmail"><%= isPublicBooking ? "Contact email" : "Email (optional)" %></label>
+                  <input id="newCustomerEmail" name="newCustomerEmail" type="email" autocomplete="email" value="<%= draft.newCustomerEmail %>" data-new-customer-input <%= isPublicBooking ? "required" : "" %> <%- invalid("newCustomerEmail") %>>
                   <% if (fieldError("newCustomerEmail")) { %><p class="field-error" id="newCustomerEmail-error"><%= fieldError("newCustomerEmail") %></p><% } %>
                 </div>
                 <% if (!isPublicBooking) { %><p class="form-hint">Creates an active individual customer together with the booking. Business customers must be registered separately.</p><% } %>
@@ -400,6 +400,6 @@
 
     <% if (!isPublicBooking) { %><%- include("../../partials/footer") %><% } %>
     <script src="/js/google-map-preview.js" defer></script>
-    <script src="/js/new-booking.js?v=20261120-1" defer></script>
+    <script src="/js/new-booking.js?v=20261129-1" defer></script>
   </body>
 </html>

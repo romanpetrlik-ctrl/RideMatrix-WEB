@@ -207,34 +207,65 @@ test("new customer, booking payment method and vehicle category persist atomical
   assert.equal(snapshot.rows[0].inputs.vehicleClassKey, "standard_sedan_hatchback");
 });
 
-test("public booking atomically creates a customer login and queues welcome and received emails", async () => {
-  const customer = await createCustomer({
-    givenName: "Public",
-    surname: "Passenger",
+test("public guest booking keeps its unverified contact off customer accounts and queues only booking received", async () => {
+  const existingCustomer = await createCustomer({
+    givenName: "Existing",
+    surname: "Account",
     email: "public.passenger@example.test",
-    phone: "+44 7700 900123"
+    phone: "+44 7700 900111"
   } as Parameters<typeof createCustomer>[0]);
   const airport = (await airportFeeStore.list())[0];
   assert.ok(airport);
-  const { draft, booking, quote } = await priceFor(customer.id, airport.id);
+  const draft = readNewBookingDraft({
+    customerId: NEW_CUSTOMER_SELECTION_VALUE,
+    newCustomerGivenName: "Public",
+    newCustomerSurname: "Passenger",
+    newCustomerEmail: "public.passenger@example.test",
+    newCustomerPhone: "+44 7700 900123",
+    managerEmail: "public.passenger@example.test",
+    passengerIsManager: "yes",
+    serviceDate: "2027-03-10",
+    serviceTime: "12:05",
+    vehicleClassKey: "standard_sedan_hatchback",
+    paymentMethod: "payment-link",
+    pickupKind: "airport",
+    pickupAirportId: airport.id,
+    dropoffKind: "airport",
+    dropoffAirportId: airport.id,
+    adults: "2",
+    xlBaggage: "1"
+  });
+  const reference = await loadPricingReferenceData();
+  const validated = await validateNewBooking(draft, reference, dependencies, async () => null);
+  assert.deepEqual(validated.errors, []);
+  assert.ok(validated.booking);
+  const booking = validated.booking;
+  const quote = await quoteJourney(booking, reference, route);
   const saved = await createNewBooking(
     booking,
     quote,
     { ...draft, quotedStatus: quote.price.status, quotedTotal: quote.price.total ?? "", quotedFingerprint: quote.fingerprint },
     { publicBooking: true, email: "public.passenger@example.test" },
     now,
-    { createCustomerAccount: true, sendPublicNotifications: true }
+    { sendPublicNotifications: true }
   );
 
-  assert.equal(saved.accountCreated, true);
-  const account = await query<{ id: string; role: string }>(
-    `SELECT u.id::text AS id, r.key AS role
-       FROM users u
-       JOIN user_roles ur ON ur.user_id = u.id
-       JOIN roles r ON r.id = ur.role_id
-      WHERE lower(u.email) = 'public.passenger@example.test'`
+  assert.notEqual(saved.customerId, existingCustomer.id);
+  const savedCustomer = await query<{ email: string | null; source: string }>(
+    "SELECT email, source FROM customers WHERE id = $1",
+    [saved.customerId]
   );
-  assert.equal(account.rows[0]?.role, "customer");
+  assert.deepEqual(savedCustomer.rows[0], { email: null, source: "public-booking" });
+  const savedBooking = await query<{ customer_id: string; manager_email: string }>(
+    "SELECT customer_id, booking_manager_email AS manager_email FROM customer_bookings WHERE id = $1",
+    [saved.id]
+  );
+  assert.deepEqual(savedBooking.rows[0], {
+    customer_id: saved.customerId,
+    manager_email: "public.passenger@example.test"
+  });
+  const accounts = await query("SELECT 1 FROM users WHERE lower(email) = 'public.passenger@example.test'");
+  assert.equal(accounts.rowCount, 0);
   const deliveries = await query<{ event_type: string; recipient_contact: string; payload: Record<string, unknown> }>(
     `SELECT event_type, recipient_contact, payload
        FROM booking_delivery_outbox
@@ -242,7 +273,7 @@ test("public booking atomically creates a customer login and queues welcome and 
       ORDER BY event_type`,
     [saved.id]
   );
-  assert.deepEqual(deliveries.rows.map((row) => row.event_type), ["booking_received", "customer_welcome"]);
+  assert.deepEqual(deliveries.rows.map((row) => row.event_type), ["booking_received"]);
   assert.ok(deliveries.rows.every((row) => row.recipient_contact === "public.passenger@example.test"));
   assert.equal(deliveries.rows.find((row) => row.event_type === "booking_received")?.payload.bookingStatus, "New (awaiting availability check)");
 });

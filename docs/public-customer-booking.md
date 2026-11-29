@@ -1,21 +1,22 @@
-# Public customer booking
+# Public guest booking
 
-The public booking flow starts at `/public-booking`. A customer enters an email
-address, follows a one-time verification link, reviews the details prefilled from
-an active customer profile (if one exists), then submits a booking after the
-server calculates its price. The form never exposes the internal customer list
-or staff session.
+The public booking flow starts at `/public-booking` and does not require an
+account, staff login, or email verification. The customer enters their contact
+details and journey, then submits after reviewing a server-calculated price.
+Public requests never look up customer records by the supplied email and never
+reuse a customer or account based on that unverified address.
 
-The API and WEB must use the same PostgreSQL database. Set
-`PUBLIC_BOOKING_BASE_URL` in the API environment to the public WEB origin, for
-example `https://bookings.example.com`; if it is omitted, verification links
-use `APP_BASE_URL`. Email verification requires the API SMTP delivery settings.
-Booking-received and new-customer welcome messages are placed in WEB's existing
-booking delivery outbox and require Email messaging to be enabled and tested in
-Settings → Messaging → Email.
+The WEB application stores a separate customer contact record for each guest
+booking with no email address on that customer profile. The email entered in
+the form is stored only as the booking contact and used for its booking
+confirmation. This avoids attaching an unverified email to an existing account
+or customer profile. Guest submissions do not create login accounts or send
+welcome emails. Booking-received notifications use WEB's existing delivery
+outbox and require Email messaging to be enabled and tested in Settings →
+Messaging → Email.
 
-The final booking creates an active customer profile and, when needed, a user
-account with the `customer` role in the same transaction. The booking starts in
-`New`, and the customer confirmation states that availability is being checked.
-Public session tokens are short-lived and separate from the staff `rm_session`
-cookie.
+The booking starts in `New`, and the confirmation states that availability is
+being checked. An authenticated customer-account booking should be a separate
+entry point which derives the customer identity from the server session; it
+must not trust a submitted email or customer ID. Account linking for an
+existing guest booking is a later explicit workflow.

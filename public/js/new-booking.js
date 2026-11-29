@@ -140,6 +140,7 @@
   function wireForm(doc, form) {
     const $ = (selector) => form.querySelector(selector);
     const $$ = (selector) => Array.prototype.slice.call(form.querySelectorAll(selector));
+    const publicBooking = form.getAttribute("data-public-booking") === "true";
     const managerSelect = $("[data-manager-select]");
     const manager = { name: $("input[data-manager-name]"), phone: $("input[data-manager-phone]"), email: $("input[data-manager-email]") };
     const passenger = { name: $("[data-passenger-name]"), phone: $("[data-passenger-phone]"), email: $("[data-passenger-email]") };
@@ -201,7 +202,7 @@
       newCustomerFields.hidden = !createNew;
       newCustomerFields.querySelectorAll("input").forEach((input) => {
         input.disabled = !createNew;
-        input.required = createNew && input.id !== "newCustomerEmail";
+        input.required = createNew && (input.id !== "newCustomerEmail" || publicBooking);
       });
       if (createNew) syncNewCustomerToManager();
       else {
