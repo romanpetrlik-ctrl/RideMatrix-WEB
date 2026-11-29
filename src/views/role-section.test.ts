@@ -18,5 +18,6 @@ test("System settings navigation uses the shared admin action-button style", () 
   assert.match(settingsNavigation, /class="button button--admin-cta" href="\/settings\/payments\/stripe">Stripe \(On\/Off\)<\/a>/);
   assert.match(settingsNavigation, /class="button button--admin-cta" href="\/settings\/messaging\/email">Email \(On\/Off\)<\/a>/);
   assert.match(settingsNavigation, /class="button button--admin-cta" href="\/settings\/booking-integrations">Booking Integrations<\/a>/);
+  assert.match(settingsNavigation, /class="button button--admin-cta" href="\/settings\/vehicle-categories">Vehicle categories<\/a>/);
   assert.match(css, /\.system-settings-destinations__actions \{[\s\S]*grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, 15rem\), 1fr\)\);[\s\S]*gap: 1rem;/);
 });

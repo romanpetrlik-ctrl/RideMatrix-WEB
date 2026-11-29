@@ -234,6 +234,7 @@
       syncCustomerMode();
     });
     Object.values(newCustomerInputs).forEach((input) => input.addEventListener("input", syncNewCustomerToManager));
+    newCustomerInputs.email.addEventListener("change", scheduleQuote);
     syncCustomerMode();
     syncPassenger();
     const syncPayerFromSelectedContact = () => {

@@ -133,6 +133,54 @@ test("mutating vehicle routes reject missing or invalid CSRF tokens", async () =
   }
 });
 
+test("vehicle category settings allow authorized admins to toggle active categories", async () => {
+  const app = express();
+  app.set("view engine", "ejs");
+  app.set("views", `${process.cwd()}/src/views`);
+  app.use(express.urlencoded({ extended: true }));
+  app.use(createCsrfProtection({ appTitle: "Test" }));
+  let classes = [{ key: "coach", label: "Coach", active: true }];
+  app.use(createVehiclesRouter({
+    appTitle: "Test",
+    loadSession: async () => session(true),
+    listVehicleClassesForManagement: async () => classes,
+    setVehicleClassActive: async (key, active) => {
+      const vehicleClass = classes.find((item) => item.key === key);
+      if (!vehicleClass) return null;
+      vehicleClass.active = active;
+      return vehicleClass;
+    },
+    consumeMutationRateLimit: async () => true
+  }));
+  const server = app.listen(0);
+  const address = server.address() as { port: number };
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const page = await fetch(`${baseUrl}/settings/vehicle-categories`);
+    const html = await page.text();
+    const cookie = page.headers.get("set-cookie")?.split(";")[0];
+    const token = html.match(/name="_csrf" value="([^"]+)"/)?.[1];
+    assert.equal(page.status, 200);
+    assert.match(html, /Only active categories are offered/);
+    assert.match(html, /Coach/);
+    assert.match(html, /Deactivate/);
+    assert.ok(cookie);
+    assert.ok(token);
+
+    const response = await fetch(`${baseUrl}/settings/vehicle-categories/coach/active`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", cookie: cookie! },
+      body: new URLSearchParams({ active: "false", _csrf: token! }),
+      redirect: "manual"
+    });
+    assert.equal(response.status, 303);
+    assert.equal(response.headers.get("location"), "/settings/vehicle-categories?notice=updated");
+    assert.equal(classes[0].active, false);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
 test("authorized vehicle document downloads are rate limited before document retrieval", async () => {
   const app = express();
   // A test-app limiter prevents CodeQL from treating this harness as an

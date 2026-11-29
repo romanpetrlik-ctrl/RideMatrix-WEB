@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+  <%- include("../partials/head", { title, appTitle }) %>
+  <body>
+    <%- include("../partials/system-status-bar", {
+      appTitle,
+      systemStatus: "System settings",
+      currentUserEmail: email,
+      currentUserHref: "/account"
+    }) %>
+    <%- include("../partials/header", { appTitle }) %>
+    <main class="container rm-page-shell">
+      <header class="new-booking-page__title">
+        <h1>Vehicle categories</h1>
+        <p>Only active categories are offered when creating or pricing a booking.</p>
+        <a href="/settings">Back to System Settings</a>
+      </header>
+      <% if (notice === "updated") { %><section class="notice" role="status">Vehicle category status updated.</section><% } %>
+      <% if (error) { %><section class="notice notice--critical" role="alert"><%= error %></section><% } %>
+
+      <section class="panel rm-card" aria-labelledby="vehicle-category-list-title">
+        <h2 id="vehicle-category-list-title">Available categories</h2>
+        <% if (classes.length) { %>
+          <div class="vehicle-table-wrapper">
+            <table class="vehicle-table">
+              <thead>
+                <tr><th scope="col">Category</th><th scope="col">Status</th><th scope="col">Action</th></tr>
+              </thead>
+              <tbody>
+                <% classes.forEach((vehicleClass) => { %>
+                  <tr>
+                    <th scope="row"><%= vehicleClass.label %></th>
+                    <td><%= vehicleClass.active ? "Active" : "Inactive" %></td>
+                    <td>
+                      <form method="post" action="/settings/vehicle-categories/<%= encodeURIComponent(vehicleClass.key) %>/active">
+                        <%- locals.csrfField || "" %>
+                        <input type="hidden" name="active" value="<%= vehicleClass.active ? "false" : "true" %>">
+                        <button class="button button--secondary button--small" type="submit"><%= vehicleClass.active ? "Deactivate" : "Activate" %></button>
+                      </form>
+                    </td>
+                  </tr>
+                <% }) %>
+              </tbody>
+            </table>
+          </div>
+        <% } else { %>
+          <p class="empty-state">No vehicle categories are configured.</p>
+        <% } %>
+      </section>
+    </main>
+    <%- include("../partials/footer") %>
+  </body>
+</html>
