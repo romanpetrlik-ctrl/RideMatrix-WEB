@@ -281,6 +281,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
     const email = submitted.newCustomerEmail.trim().toLowerCase();
     const name = [submitted.newCustomerGivenName.trim(), submitted.newCustomerSurname.trim()].filter(Boolean).join(" ");
     const phone = submitted.newCustomerPhone.trim();
+    const passengerIsManager = submitted.passengerIsManager;
     return {
       ...submitted,
       customerMode: "new",
@@ -289,14 +290,14 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       managerName: name,
       managerPhone: phone,
       managerEmail: email,
-      passengerIsManager: true,
-      passengerName: name,
-      passengerPhone: phone,
-      passengerEmail: email,
+      passengerIsManager,
+      passengerName: passengerIsManager ? name : submitted.passengerName.trim(),
+      passengerPhone: passengerIsManager ? phone : submitted.passengerPhone.trim(),
+      passengerEmail: passengerIsManager ? email : submitted.passengerEmail.trim().toLowerCase(),
       bookingManagerWhatsappOptIn: false,
       passengerWhatsappOptIn: false,
       notifyBookingManager: false,
-      payerType: "lead_passenger",
+      payerType: "booking_manager",
       payerName: name,
       payerEmail: email,
       payerPhone: phone,
