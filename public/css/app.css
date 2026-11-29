@@ -5225,9 +5225,22 @@ button:visited,
   min-height: 100vh;
 }
 
-.public-booking-page {
+main.public-booking-page {
+  width: 100%;
   max-width: 76rem;
+  margin-inline: auto;
   padding-top: 1.5rem;
+  padding-inline: var(--rm-page-edge-space);
+}
+
+main.public-booking-page .new-booking-columns {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+main.public-booking-page .new-booking-columns > .new-booking-fieldset:first-child {
+  width: 100%;
+  max-width: 42rem;
+  justify-self: center;
 }
 
 .public-booking-page .new-booking-block--reference,
