@@ -15,9 +15,9 @@ import {
 } from "../services/licensing";
 import {
   assignVehicleDriver, createVehicle, createVehicleDocument, getDocumentStatus, getVehicleById, getVehicleDocument,
-  getVehicleDriverSummary, listBaggageCategories, listDriverCandidates, listVehicleClasses, listVehicleDocuments, listVehicleDriverAssignments, listVehicleEntityDocuments, listVehicles,
+  getVehicleDriverSummary, listBaggageCategories, listDriverCandidates, listVehicleClasses, listVehicleClassesForManagement, listVehicleDocuments, listVehicleDriverAssignments, listVehicleEntityDocuments, listVehicles,
   logVehicleDocumentAccess, readVehicleEntityDocumentContent, saveVehicleEntityDocument,
-  consumeVehicleDocumentUploadRateLimit, consumeVehicleMutationRateLimit, updateVehicle, validateVehicleDocumentUpload,
+  consumeVehicleDocumentUploadRateLimit, consumeVehicleMutationRateLimit, setVehicleClassActive, updateVehicle, validateVehicleDocumentUpload,
   consumeVehicleDocumentDownloadRateLimit,
   normalizeVehicleRecordDocumentCategory,
   VEHICLE_DEFAULT_PER_PAGE, VEHICLE_DOCUMENT_MAX_BYTES, VEHICLE_DOCUMENT_TYPES, VEHICLE_FUEL_TYPES, VEHICLE_RECORD_DOCUMENT_TYPES, VEHICLE_STATUS_OPTIONS, VehicleDriverAssignmentError, VehicleRecordDocumentType,
@@ -29,6 +29,9 @@ type Options = {
   loadSession?: (cookie?: string) => Promise<SessionAccount>;
   consumeUploadRateLimit?: (key: string) => Promise<boolean>;
   consumeDownloadRateLimit?: (key: string) => Promise<boolean>;
+  consumeMutationRateLimit?: (key: string) => Promise<boolean>;
+  listVehicleClassesForManagement?: typeof listVehicleClassesForManagement;
+  setVehicleClassActive?: typeof setVehicleClassActive;
 };
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: VEHICLE_DOCUMENT_MAX_BYTES } });
 const formUpload = multer({ fileFilter: (_req, _file, callback) => callback(null, false) });
@@ -146,7 +149,8 @@ export function createVehiclesRouter(options: Options): Router {
   async function vehicleMutationRateLimit(req: any, res: any, next: any) {
     try {
       const userId = text(res.locals.vehicleUser?.id);
-      const allowed = await consumeVehicleMutationRateLimit(`vehicle-mutation:${userId}`);
+      const consumeRateLimit = options.consumeMutationRateLimit || consumeVehicleMutationRateLimit;
+      const allowed = await consumeRateLimit(`vehicle-mutation:${userId}`);
       if (!allowed) return res.status(429).send("Too many vehicle updates. Try again later.");
       return next();
     } catch (error) {
@@ -171,6 +175,15 @@ export function createVehiclesRouter(options: Options): Router {
     statuses: VEHICLE_STATUS_OPTIONS, fuelTypes: VEHICLE_FUEL_TYPES, helpFor: resolveHelpContent,
     ...data
   });
+  const renderVehicleClassSettings = async (res: any, data: { error?: string; notice?: string } = {}, status = 200) =>
+    res.status(status).render("pages/vehicle-class-settings", {
+      title: "Vehicle categories",
+      appTitle: options.appTitle,
+      email: res.locals.vehicleUser.email,
+      classes: await (options.listVehicleClassesForManagement || listVehicleClassesForManagement)(),
+      notice: data.notice || "",
+      error: data.error || ""
+    });
   const csrfGuard = requireCsrfToken({ appTitle: options.appTitle });
   const parseRecordDocumentUpload = (req: any, res: any, next: any) => multiUpload.any()(req, res, (error: unknown) => {
     if (error instanceof multer.MulterError) {
@@ -252,6 +265,33 @@ export function createVehiclesRouter(options: Options): Router {
         endRecord: Math.min(result.total, result.page * result.perPage) });
     } catch (error) { return next(error); }
   });
+  router.get("/settings/vehicle-categories", async (req, res, next) => {
+    try {
+      if (!(await guard(req, res))) return;
+      return await renderVehicleClassSettings(res, { notice: text(req.query.notice) });
+    } catch (error) { return next(error); }
+  });
+  router.post(
+    "/settings/vehicle-categories/:classKey/active",
+    requireAuthorizedVehicleManager,
+    localVehicleMutationRateLimit,
+    vehicleMutationRateLimit,
+    csrfGuard,
+    async (req, res, next) => {
+      try {
+        const activeValue = text(req.body.active);
+        if (activeValue !== "true" && activeValue !== "false") {
+          return await renderVehicleClassSettings(res, { error: "Choose whether this category is active." }, 400);
+        }
+        const updated = await (options.setVehicleClassActive || setVehicleClassActive)(
+          text(req.params.classKey),
+          activeValue === "true"
+        );
+        if (!updated) return res.status(404).render("pages/unavailable", { title: "Not found", appTitle: options.appTitle });
+        return res.redirect(303, "/settings/vehicle-categories?notice=updated");
+      } catch (error) { return next(error); }
+    }
+  );
   router.get("/vehicles/new", async (req, res, next) => {
     try {
       if (await guard(req, res)) return renderForm(res, {

@@ -14,11 +14,13 @@ import {
   getVehicleDocument,
   getDocumentStatus,
   listVehicleClasses,
+  listVehicleClassesForManagement,
   listDriverCandidates,
   listVehicleDocuments,
   listVehicles,
   normalizeVehicleStatusFilter,
   assignVehicleDriver,
+  setVehicleClassActive,
   updateVehicle,
   validateVehicleDocumentUpload,
   VehicleDriverAssignmentError,
@@ -52,6 +54,34 @@ test("vehicle management uses a fifteen-row default and exposes catalogue classe
   }, client);
   assert.equal(vehicle.registration, "AB1");
   assert.ok(queries.some((query) => query.includes("INSERT INTO vehicles")));
+});
+
+test("vehicle category settings list all statuses and can toggle a category", async () => {
+  const statements: Array<{ text: string; params?: unknown[] }> = [];
+  const client: any = {
+    async query(text: string, params?: unknown[]) {
+      statements.push({ text, params });
+      if (text.startsWith("SELECT key, label, active FROM vehicle_classes")) {
+        return { rows: [
+          { key: "coach", label: "Coach", active: true },
+          { key: "executive", label: "Executive", active: false }
+        ] };
+      }
+      if (text.startsWith("UPDATE vehicle_classes")) {
+        return { rows: [{ key: "coach", label: "Coach", active: false }] };
+      }
+      return { rows: [] };
+    }
+  };
+
+  assert.deepEqual(await listVehicleClassesForManagement(client), [
+    { key: "coach", label: "Coach", active: true },
+    { key: "executive", label: "Executive", active: false }
+  ]);
+  assert.deepEqual(await setVehicleClassActive("coach", false, client), {
+    key: "coach", label: "Coach", active: false
+  });
+  assert.deepEqual(statements[1].params, ["coach", false]);
 });
 
 test("vehicle creation rejects incomplete records", async () => {

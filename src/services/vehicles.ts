@@ -44,6 +44,7 @@ const VEHICLE_RECORD_DOCUMENT_CATEGORY_TO_CANONICAL = Object.fromEntries(
 ) as Record<string, VehicleRecordDocumentType>;
 
 export type VehicleClass = { key: string; label: string };
+export type ManagedVehicleClass = VehicleClass & { active: boolean };
 export type BaggageCategory = {
   key: string; label: string; description: string | null;
   minReferenceWeightKg: number | null; maxReferenceWeightKg: number | null;
@@ -105,6 +106,25 @@ export async function listVehicleClasses(client?: Queryable): Promise<VehicleCla
     "SELECT key, label FROM vehicle_classes WHERE active = TRUE ORDER BY label"
   );
   return result.rows;
+}
+
+export async function listVehicleClassesForManagement(client?: Queryable): Promise<ManagedVehicleClass[]> {
+  const result = await db(client).query<ManagedVehicleClass>(
+    "SELECT key, label, active FROM vehicle_classes ORDER BY label"
+  );
+  return result.rows;
+}
+
+export async function setVehicleClassActive(
+  key: string,
+  active: boolean,
+  client?: Queryable
+): Promise<ManagedVehicleClass | null> {
+  const result = await db(client).query<ManagedVehicleClass>(
+    "UPDATE vehicle_classes SET active = $2 WHERE key = $1 RETURNING key, label, active",
+    [text(key), active]
+  );
+  return result.rows[0] ?? null;
 }
 
 export async function listBaggageCategories(client?: Queryable): Promise<BaggageCategory[]> {

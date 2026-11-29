@@ -325,12 +325,24 @@ test("public booking lets the creator enter a different passenger and keeps book
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
     const pageErrors: string[] = [];
+    const publicQuoteBodies: URLSearchParams[] = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
     await page.route("**/*", async (route) => {
       const url = new URL(route.request().url());
       if (url.origin !== ORIGIN) return route.abort();
       if (url.pathname === "/public-booking") return route.fulfill({ contentType: "text/html", body: html });
-      if (url.pathname === "/public-booking/quote") return route.fulfill({ contentType: "application/json", body: JSON.stringify(resolvedQuote) });
+      if (url.pathname === "/public-booking/quote") {
+        const submitted = new URLSearchParams(route.request().postData() ?? "");
+        publicQuoteBodies.push(submitted);
+        if (!submitted.get("newCustomerEmail")) {
+          return route.fulfill({
+            status: 422,
+            contentType: "application/json",
+            body: JSON.stringify({ ok: false, errors: [{ message: "Enter a valid contact email address." }] })
+          });
+        }
+        return route.fulfill({ contentType: "application/json", body: JSON.stringify(resolvedQuote) });
+      }
       const file = path.join(process.cwd(), "public", url.pathname);
       if (url.pathname.startsWith("/js/") || url.pathname.startsWith("/css/")) return route.fulfill({ path: file });
       return route.abort();
@@ -342,6 +354,17 @@ test("public booking lets the creator enter a different passenger and keeps book
     assert.equal(await page.locator("#passengerIsManager").isChecked(), true);
     assert.equal(await page.locator("#passengerName").getAttribute("readonly"), "");
     assert.equal(await page.locator("#passengerWhatsappOptIn").isVisible(), false);
+    await page.selectOption("#pickupKind", "airport");
+    await page.selectOption("#pickupAirportId", "airport-x");
+    await page.selectOption("#dropoffKind", "airport");
+    await page.selectOption("#dropoffAirportId", "airport-x");
+    await page.selectOption("#vehicleClassKey", "standard_sedan_hatchback");
+    await page.waitForFunction(() => (document.querySelector("[data-quote-status]") as HTMLElement).textContent?.includes("valid contact email"));
+    await page.fill("#newCustomerEmail", "taylor@example.test");
+    await page.locator("#newCustomerEmail").press("Tab");
+    await page.waitForFunction(() => (document.querySelector("[data-quote-status]") as HTMLElement).textContent === "");
+    assert.equal(publicQuoteBodies.at(-1)?.get("newCustomerEmail"), "taylor@example.test");
+
     await page.uncheck("#passengerIsManager");
     assert.equal(await page.locator("#passengerName").getAttribute("readonly"), null);
     await page.fill("#passengerName", "Morgan Passenger");
