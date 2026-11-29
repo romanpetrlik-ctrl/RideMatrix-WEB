@@ -326,11 +326,18 @@ test("public booking lets the creator enter a different passenger and keeps book
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
     const pageErrors: string[] = [];
     const publicQuoteBodies: URLSearchParams[] = [];
+    let publicSaveRequests = 0;
     page.on("pageerror", (error) => pageErrors.push(error.message));
     await page.route("**/*", async (route) => {
       const url = new URL(route.request().url());
       if (url.origin !== ORIGIN) return route.abort();
-      if (url.pathname === "/public-booking") return route.fulfill({ contentType: "text/html", body: html });
+      if (url.pathname === "/public-booking" && route.request().method() === "GET") {
+        return route.fulfill({ contentType: "text/html", body: html });
+      }
+      if (url.pathname === "/public-booking" && route.request().method() === "POST") {
+        publicSaveRequests += 1;
+        return route.fulfill({ contentType: "text/html", body: "<h1>Booking received</h1>" });
+      }
       if (url.pathname === "/public-booking/quote") {
         const submitted = new URLSearchParams(route.request().postData() ?? "");
         publicQuoteBodies.push(submitted);
@@ -359,11 +366,10 @@ test("public booking lets the creator enter a different passenger and keeps book
     await page.selectOption("#dropoffKind", "airport");
     await page.selectOption("#dropoffAirportId", "airport-x");
     await page.selectOption("#vehicleClassKey", "standard_sedan_hatchback");
-    await page.waitForFunction(() => (document.querySelector("[data-quote-status]") as HTMLElement).textContent?.includes("valid contact email"));
     await page.fill("#newCustomerEmail", "taylor@example.test");
     await page.locator("#newCustomerEmail").press("Tab");
-    await page.waitForFunction(() => (document.querySelector("[data-quote-status]") as HTMLElement).textContent === "");
-    assert.equal(publicQuoteBodies.at(-1)?.get("newCustomerEmail"), "taylor@example.test");
+    assert.equal(publicQuoteBodies.length, 0, "public booking waits for an explicit quote action");
+    assert.equal(await page.locator("[data-save-booking]").textContent(), "Calculate price & route");
 
     await page.uncheck("#passengerIsManager");
     assert.equal(await page.locator("#passengerName").getAttribute("readonly"), null);
@@ -378,6 +384,21 @@ test("public booking lets the creator enter a different passenger and keeps book
     ]);
     assert.ok(pageBox && pageBox.width <= 1216, "booking form is constrained to its max-width");
     assert.equal(payerSelect, "576px", "payer selector is narrower than its block");
+
+    await page.locator("[data-save-booking]").click();
+    await page.getByRole("button", { name: "Send booking" }).waitFor();
+    assert.equal(publicQuoteBodies.length, 1);
+    assert.equal(publicQuoteBodies[0].get("newCustomerEmail"), "taylor@example.test");
+    assert.equal(publicSaveRequests, 0, "the first action must not save the booking");
+    assert.equal(await page.locator("[data-route-status]").getAttribute("data-route-status"), "resolved");
+    assert.match(await page.locator("[data-route-distance]").textContent() ?? "", /18\.40 miles/);
+
+    await Promise.all([
+      page.waitForNavigation(),
+      page.getByRole("button", { name: "Send booking" }).click()
+    ]);
+    assert.equal(publicSaveRequests, 1, "the second action sends the booking exactly once");
+    assert.equal(await page.locator("h1").textContent(), "Booking received");
     assert.deepEqual(pageErrors, []);
   } finally {
     await browser.close();

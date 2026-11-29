@@ -349,6 +349,18 @@
     const quoteStatus = $("[data-quote-status]");
     const ack = $("[data-unresolved-ack]");
     const ackInput = $("#saveWithUnresolvedPrice");
+    const saveButton = $("[data-save-booking]");
+    let publicQuoteReady = false;
+    let publicQuoteLoading = false;
+    const updatePublicAction = () => {
+      if (!publicBooking) return;
+      saveButton.disabled = publicQuoteLoading;
+      saveButton.textContent = publicQuoteLoading
+        ? "Calculating price & route…"
+        : publicQuoteReady
+          ? "Send booking"
+          : "Calculate price & route";
+    };
     const summary = {
       root: doc.querySelector("[data-route-summary]"),
       distance: doc.querySelector("[data-route-distance]"),
@@ -374,6 +386,7 @@
       quoteFingerprint.value = result ? result.fingerprint : "";
       const incomplete = Boolean(result && result.price.status === "incomplete");
       ack.hidden = !incomplete;
+      ackInput.required = publicBooking && incomplete;
       if (!incomplete) ackInput.checked = false;
       map.render(result);
     };
@@ -391,6 +404,14 @@
       quotedTotal.value = "";
       quoteFingerprint.value = "";
       ackInput.checked = false;
+      if (publicBooking) {
+        publicQuoteReady = false;
+        publicQuoteLoading = false;
+        updatePublicAction();
+        renderQuote(null);
+        quoteStatus.textContent = "Booking details changed. Calculate the price and route again before sending.";
+        return;
+      }
       timer = setTimeout(requestQuote, 350);
     }
     function requestQuote() {
@@ -399,9 +420,17 @@
           ? ""
           : "Select a vehicle category to calculate the price.";
         renderQuote(null);
+        publicQuoteReady = false;
+        publicQuoteLoading = false;
+        updatePublicAction();
         return;
       }
       const current = ++sequence;
+      if (publicBooking) {
+        publicQuoteReady = false;
+        publicQuoteLoading = true;
+        updatePublicAction();
+      }
       quoteStatus.textContent = "Calculating price…";
       fetch(form.dataset.quoteEndpoint || "/bookings/quote", {
         method: "POST",
@@ -414,21 +443,47 @@
           renderQuote(null);
           const messages = (body && body.errors ? body.errors : []).map((error) => error.message);
           quoteStatus.textContent = messages.length ? `Price not calculated: ${messages.join(" ")}` : "Price not calculated.";
+          publicQuoteReady = false;
+          publicQuoteLoading = false;
+          updatePublicAction();
           return;
         }
         quoteStatus.textContent = "";
         renderQuote(body);
+        publicQuoteReady = true;
+        publicQuoteLoading = false;
+        updatePublicAction();
       }).catch(() => {
         if (current !== sequence) return;
         renderQuote(null);
-        quoteStatus.textContent = "Price could not be calculated. Saving will recalculate it on the server.";
+        quoteStatus.textContent = publicBooking
+          ? "Price and route could not be calculated. Try again before sending."
+          : "Price could not be calculated. Saving will recalculate it on the server.";
+        publicQuoteReady = false;
+        publicQuoteLoading = false;
+        updatePublicAction();
+      });
+    }
+    if (publicBooking) {
+      saveButton.textContent = "Calculate price & route";
+      form.addEventListener("submit", (event) => {
+        if (!publicQuoteReady) {
+          event.preventDefault();
+          requestQuote();
+          return;
+        }
+        if (ackInput.required && !ackInput.checked) {
+          event.preventDefault();
+          quoteStatus.textContent = "Confirm that you want to send this booking with an unresolved price.";
+          ackInput.focus();
+        }
       });
     }
     form.addEventListener("change", (event) => { if (event.target.matches("[data-quote-input]")) scheduleQuote(); });
     form.addEventListener("input", (event) => { if (event.target.matches("input[data-quote-input]")) scheduleQuote(); });
 
     wireAddressAutocomplete(form, scheduleQuote);
-    requestQuote();
+    if (!publicBooking || quoteFingerprint.value) requestQuote();
   }
 
   function wireAddressAutocomplete(form, onSelect) {

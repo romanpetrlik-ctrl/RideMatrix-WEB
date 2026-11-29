@@ -167,6 +167,7 @@ test("public booking form and quote are available without any signed-in session"
     const html = await response.text();
     assert.equal(response.status, 200);
     assert.match(html, /action="\/public-booking"/);
+    assert.match(html, /data-save-booking>Calculate price &amp; route<\/button>/);
     assert.match(html, /No account or email verification is needed/);
     assert.match(html, /Contact email/);
     assert.doesNotMatch(html, /Check your email|Send a secure link/);
@@ -207,6 +208,12 @@ test("public guest booking ignores customer/account identity and never requires 
       newCustomerPhone: "+44 7700 900099",
       newCustomerEmail: " Taylor@Example.test "
     };
+    const firstPost = await post(`${baseUrl}/public-booking`, form({ ...details, _csrf: csrf }), headers);
+    const firstPostHtml = await firstPost.text();
+    assert.equal(firstPost.status, 409);
+    assert.match(firstPostHtml, /data-save-booking>Send booking<\/button>/);
+    assert.equal(saved.length, 0, "an unquoted form post must not save a booking");
+
     const quoteResponse = await post(`${baseUrl}/public-booking/quote`, form({ ...details, _csrf: csrf }), headers);
     assert.equal(quoteResponse.status, 200);
     const quote = await quoteResponse.json() as { price: { status: string; total: string }; fingerprint: string };
