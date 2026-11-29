@@ -68,7 +68,7 @@ async function startServer() {
   app.use(createSetupGateMiddleware());
 
   app.get("/", (_req, res) => {
-    res.redirect("/access");
+    res.redirect("/public-booking");
   });
 
   app.use(createAccessRouter({ appTitle }));
