@@ -397,6 +397,30 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
 
   router.use("/public-booking", noStoreProtectedResponse);
 
+  router.get("/booking", publicQuoteRateLimit, noStoreProtectedResponse, async (req, res, next) => {
+    try {
+      const emptyStop = { kind: "", managedId: "", placeId: "", label: "", houseNameNumber: "" };
+      const widgetToken = await publicFlowServices.createWidgetDraft({
+        serviceDate: "",
+        serviceTime: "",
+        stops: { pickup: { ...emptyStop }, dropoff: { ...emptyStop } },
+        estimate: { minimum: "", maximum: "" }
+      }, requestIp(req));
+      const sessionToken = await publicFlowServices.beginFlow(widgetToken, requestIp(req));
+      if (!sessionToken) throw new Error("Unable to start a public booking flow.");
+      res.cookie(PUBLIC_BOOKING_SESSION_COOKIE, sessionToken, {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        path: "/public-booking",
+        maxAge: 60 * 60 * 1000
+      });
+      return res.redirect(303, "/public-booking/email");
+    } catch (error) {
+      return next(error);
+    }
+  });
+
   router.get("/booking-widget", async (_req, res, next) => {
     try {
       const maps = mapConfiguration();
@@ -517,7 +541,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
   router.get("/public-booking/email", async (req, res, next) => {
     try {
       const flow = await publicFlowFromRequest(req);
-      if (!flow) return res.redirect(303, "/booking-widget");
+      if (!flow) return res.redirect(303, "/booking");
       if (flow.email) return res.redirect(303, "/public-booking/form");
       return res.render("pages/public-booking/email", { title: "Verify your email", appTitle: options.appTitle, error: "" });
     } catch (error) {
@@ -529,7 +553,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
     try {
       const sessionToken = readCookie(req.headers.cookie, PUBLIC_BOOKING_SESSION_COOKIE);
       const flow = sessionToken ? await publicFlowServices.getFlow(sessionToken) : null;
-      if (!sessionToken || !flow || flow.email) return res.redirect(303, "/booking-widget");
+      if (!sessionToken || !flow || flow.email) return res.redirect(303, "/booking");
       const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
       try {
         await publicFlowServices.sendVerification(sessionToken, email, requestIp(req), String(req.headers["user-agent"] ?? ""));
@@ -595,7 +619,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
   router.get(["/public-booking", "/public-booking/form"], async (req, res, next) => {
     try {
       const flow = await publicFlowFromRequest(req);
-      if (!flow?.email) return res.redirect(303, flow ? "/public-booking/email" : "/booking-widget");
+      if (!flow?.email) return res.redirect(303, flow ? "/public-booking/email" : "/booking");
       res.locals.publicBookingFlow = flow;
       const draft = publicBookingDraft(undefined, dependencies.now(), flow);
       draft.serviceDate = flow.journey.serviceDate;

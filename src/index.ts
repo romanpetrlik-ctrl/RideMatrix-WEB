@@ -34,6 +34,7 @@ import { createSetupGateMiddleware } from "./middleware/setup-gate";
 import { initializeDatabase } from "./database/connection";
 import { configureTrustedProxies } from "./config/trusted-proxies";
 import { domainRoutingMiddleware } from "./middleware/domain-routing";
+import { createPublicHubRouter } from "./routes/public-hub";
 
 dotenv.config();
 
@@ -68,6 +69,7 @@ async function startServer() {
     skipPaths: ["/public-booking/widget/quote", "/public-booking/start"]
   }));
   app.use(createBookingAuthorizationRouter({ appTitle }));
+  app.use(createPublicHubRouter({ appTitle }));
   app.use(createLayoutContextMiddleware());
   app.use(createSystemStatusBarViewModelMiddleware());
   app.use(createSetupGateMiddleware());

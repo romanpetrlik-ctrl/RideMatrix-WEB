@@ -1307,6 +1307,36 @@ button:visited,
   opacity: 0.75;
 }
 
+.public-hub {
+  max-width: 62rem;
+  padding-top: clamp(2rem, 8vh, 5rem);
+}
+
+.public-hub__header {
+  margin-bottom: 1.5rem;
+  text-align: center;
+}
+
+.public-hub__header h1,
+.public-hub__panel h1 {
+  margin: 0.25rem 0 0.5rem;
+}
+
+.public-hub__header > p:last-child {
+  color: var(--rm-text-soft);
+}
+
+.public-hub__back {
+  display: inline-block;
+  margin-bottom: 1rem;
+}
+
+.public-hub__panel {
+  max-width: 42rem;
+  margin-inline: auto;
+  padding: 1.5rem;
+}
+
 .operations-menu-prototype {
   display: grid;
   width: 100%;

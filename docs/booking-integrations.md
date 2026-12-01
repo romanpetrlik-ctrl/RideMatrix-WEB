@@ -10,15 +10,14 @@ unique, and message claims use PostgreSQL row locks.
 
 ## Stripe payments
 
-Configure `APP_BASE_URL` as `https://login.ridematrix.uk`,
-`PUBLIC_BOOKING_BASE_URL` as `https://booking.ridematrix.uk`, and
-`STRIPE_CONFIG_ENCRYPTION_KEY` in the server environment. Public booking email
-verification links use `PUBLIC_BOOKING_BASE_URL`; Stripe and staff calendar
-callbacks use `APP_BASE_URL`. Generate the encryption key with
-`openssl rand -base64 32` and keep it stable: Stripe credentials and SMTP
-settings saved in Settings cannot be decrypted if this key is lost or replaced.
-Enter test/live publishable keys, secret keys, and webhook signing secrets at
-Settings → Payments → Stripe. In Stripe
+Configure `APP_BASE_URL` as `https://app.ridematrix.uk` and
+`STRIPE_CONFIG_ENCRYPTION_KEY` in the server environment.
+All application, calendar callback, Stripe return and public booking
+verification links use this single canonical origin. Generate the encryption
+key with `openssl rand -base64 32` and keep it stable: Stripe credentials and
+SMTP settings saved in Settings cannot be decrypted if this key is lost or
+replaced. Enter test/live publishable keys, secret keys, and webhook signing
+secrets at Settings → Payments → Stripe. In Stripe
 Dashboard, create a webhook endpoint at
 `https://<APP_BASE_URL>/webhooks/stripe` for
 `checkout.session.completed`, `checkout.session.async_payment_succeeded`, and
@@ -129,15 +128,16 @@ and booking submissions; dispatcher-created bookings are not restricted.
 
 ## Embedding the public booking widget
 
-The responsive widget is available at
-`https://booking.ridematrix.uk/booking-widget`. Embed it with the loader script;
+The full public booking form starts at `https://app.ridematrix.uk/booking`.
+The optional responsive widget remains available at
+`https://app.ridematrix.uk/booking-widget`. Embed it with the loader script;
 the parent container controls its width, and the loader adjusts the iframe
 height automatically:
 
 ```html
 <div id="ridematrix-booking-widget" style="width: 100%; max-width: 34rem"></div>
 <script
-  src="https://booking.ridematrix.uk/js/booking-widget-embed.js"
+  src="https://app.ridematrix.uk/js/booking-widget-embed.js"
   data-target="ridematrix-booking-widget"
 ></script>
 ```

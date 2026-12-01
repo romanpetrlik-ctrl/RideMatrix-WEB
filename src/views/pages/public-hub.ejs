@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+  <%- include("../partials/head", { title, appTitle }) %>
+  <body>
+    <main class="container public-hub" aria-labelledby="public-hub-title">
+      <header class="public-hub__header">
+        <p class="eyebrow">RideMatrix</p>
+        <h1 id="public-hub-title">Welcome</h1>
+        <p>Choose where you would like to go.</p>
+      </header>
+      <nav class="workspace-tile-grid" aria-label="RideMatrix destinations">
+        <a class="workspace-tile" href="/login">
+          <span class="workspace-tile__title">Login</span>
+          <span class="workspace-tile__description">Sign in and open your workspace.</span>
+          <span class="workspace-tile__action">Go to login</span>
+        </a>
+        <a class="workspace-tile" href="/booking">
+          <span class="workspace-tile__title">Booking</span>
+          <span class="workspace-tile__description">Create a new public booking request.</span>
+          <span class="workspace-tile__action">Start booking</span>
+        </a>
+        <a class="workspace-tile" href="/helpdesk">
+          <span class="workspace-tile__title">Helpdesk</span>
+          <span class="workspace-tile__description">Find contact details if your RideMatrix installation cannot send a request.</span>
+          <span class="workspace-tile__action">Get help</span>
+        </a>
+        <a class="workspace-tile" href="/main-website">
+          <span class="workspace-tile__title">Main website</span>
+          <span class="workspace-tile__description">Visit the RideMatrix public website.</span>
+          <span class="workspace-tile__action">Website information</span>
+        </a>
+      </nav>
+    </main>
+  </body>
+</html>
