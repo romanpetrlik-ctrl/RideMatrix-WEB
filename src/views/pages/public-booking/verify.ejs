@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+  <%- include("../../partials/head", { title, appTitle }) %>
+  <body class="public-booking-body">
+    <main class="public-booking-email-page">
+      <section class="panel rm-card public-booking-email-card" aria-labelledby="public-booking-title">
+        <p class="public-booking-eyebrow"><%= appTitle %></p>
+        <% if (valid) { %>
+          <h1 id="public-booking-title">Confirm your email</h1>
+          <p>Continue to your booking request after confirming that you own this email address.</p>
+          <form method="post" action="/public-booking/verify">
+            <%- locals.csrfField || "" %>
+            <input type="hidden" name="token" value="<%= token %>">
+            <button class="button button--primary" type="submit">Confirm email and continue</button>
+          </form>
+        <% } else { %>
+          <h1 id="public-booking-title">This link has expired</h1>
+          <p>Verification links can be used once and expire after 20 minutes. Start again to receive a new link.</p>
+          <a class="button" href="/booking-widget">Start again</a>
+        <% } %>
+      </section>
+    </main>
+  </body>
+</html>

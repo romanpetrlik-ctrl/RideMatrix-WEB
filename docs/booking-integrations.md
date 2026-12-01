@@ -120,7 +120,25 @@ their own assigned journeys.
 ## Online booking advance notice
 
 System Settings stores a 6-, 12-, or 24-hour minimum, defaulting to 12 hours.
-The repository does not contain the public booking widget or its booking
-creation endpoint. That external endpoint must call
-`isOnlineBookingAllowed({ serviceDate, serviceTime })` before accepting an
-online booking; the setting does not restrict dispatcher-created bookings.
+The public booking widget and booking flow enforce this minimum for estimates
+and booking submissions; dispatcher-created bookings are not restricted.
+
+## Embedding the public booking widget
+
+The responsive widget is available at `/booking-widget`. Embed it with the
+loader script; the parent container controls its width, and the loader adjusts
+the iframe height automatically:
+
+```html
+<div id="ridematrix-booking-widget" style="width: 100%; max-width: 34rem"></div>
+<script
+  src="https://app.ridematrix.uk/js/booking-widget-embed.js"
+  data-target="ridematrix-booking-widget"
+></script>
+```
+
+The widget asks for pickup, drop-off, date, and time, then displays an
+indicative price range across active vehicle categories. Selecting **Book Now**
+opens the first-party email verification step. A customer is matched to an
+active record only after confirming ownership of the email address; guest
+records are created only when the booking request is submitted.

@@ -19,6 +19,7 @@ import {
   type SavedNewBooking
 } from "../services/new-bookings";
 import { createBookingsRouter, type BookingsRouterOptions } from "./bookings";
+import type { PublicBookingFlow } from "../services/public-booking-widget";
 
 const timestamp = "2026-01-01T00:00:00.000Z";
 const airport: AirportFeeRecord = {
@@ -72,6 +73,9 @@ async function withApp(
     resendNotification?: BookingsRouterOptions["resendNotification"];
     listPublicVehicleClasses?: BookingsRouterOptions["listPublicVehicleClasses"];
     loadOperatorBranding?: BookingsRouterOptions["loadOperatorBranding"];
+    publicBookingFlow?: BookingsRouterOptions["publicBookingFlow"];
+    onlineBookingAllowed?: BookingsRouterOptions["onlineBookingAllowed"];
+    dependencies?: Partial<NewBookingDependencies>;
   } = {},
   run: (baseUrl: string, saved: Saved[]) => Promise<void>
 ) {
@@ -82,14 +86,19 @@ async function withApp(
     loadReferenceData: async () => (options.reference ?? (() => reference()))(),
     verifyPlace: async () => ({ status: "unverified" }),
     computeRoute: async () => options.route ?? resolvedRoute,
-    now: () => new Date("2027-03-10T09:00:00Z")
+    now: () => new Date("2027-03-10T09:00:00Z"),
+    ...options.dependencies
   };
   const app = express();
   app.set("view engine", "ejs");
   app.set("views", path.join(process.cwd(), "src/views"));
   app.use(rateLimit({ windowMs: 60_000, limit: 1_000, standardHeaders: true, legacyHeaders: false }));
   app.use(express.urlencoded({ extended: true }));
-  if (options.csrf) app.use(createCsrfProtection({ appTitle: "Test" }));
+  app.use(express.json());
+  if (options.csrf) app.use(createCsrfProtection({
+    appTitle: "Test",
+    skipPaths: ["/public-booking/widget/quote", "/public-booking/start"]
+  }));
   app.use(createBookingsRouter({
     appTitle: "Test",
     loadSession: options.loadSession ?? (async () => session),
@@ -110,7 +119,9 @@ async function withApp(
     ...(options.resendNotification ? { resendNotification: options.resendNotification } : {}),
     listPublicVehicleClasses: options.listPublicVehicleClasses ?? (async () => reference().vehicleClasses),
     loadOperatorBranding: options.loadOperatorBranding ?? (async () => null),
-    mapConfiguration: () => ({})
+    mapConfiguration: () => ({}),
+    onlineBookingAllowed: options.onlineBookingAllowed ?? (async () => true),
+    ...(options.publicBookingFlow ? { publicBookingFlow: options.publicBookingFlow } : {})
   }));
   const server = app.listen(0);
   await new Promise<void>((resolve) => server.once("listening", resolve));
@@ -161,116 +172,174 @@ const savedBooking: SavedNewBooking = {
   }
 };
 
-test("public booking form and quote are available without any signed-in session", async () => {
+function publicFlowMocks(email = "alex@example.test", customer: BookingManagerCandidate | null = managers[0]) {
+  const journey: PublicBookingFlow["journey"] = {
+    serviceDate: "2027-03-10",
+    serviceTime: "14:30",
+    stops: {
+      pickup: { kind: "address", managedId: "", placeId: "pickup-place", label: "10 High Street, London", houseNameNumber: "10" },
+      dropoff: { kind: "address", managedId: "", placeId: "dropoff-place", label: "20 Main Road, London", houseNameNumber: "20" }
+    },
+    estimate: { minimum: "20.00", maximum: "33.00" }
+  };
+  return {
+    createWidgetDraft: async (created: PublicBookingFlow["journey"]) => {
+      Object.assign(journey, created);
+      return "widget-token";
+    },
+    beginFlow: async (token: string) => token === "widget-token" ? "pending-session" : null,
+    getFlow: async (token: string) => token === "pending-session"
+      ? { id: "draft-1", journey, email: null, customer: null }
+      : token === "verified-session"
+        ? { id: "draft-1", journey, email, customer }
+        : null,
+    sendVerification: async () => {},
+    getVerification: async (token: string) => token === "v".repeat(43),
+    completeVerification: async (token: string) => token === "v".repeat(43) ? "verified-session" : null
+  };
+}
+
+const verifiedPlace = (placeId: string) => ({
+  status: "verified" as const,
+  address: {
+    formattedAddress: placeId === "pickup-place" ? "10 High Street, London, UK" : "20 Main Road, London, UK",
+    houseNameNumber: placeId === "pickup-place" ? "10" : "20",
+    addressLine1: placeId === "pickup-place" ? "High Street" : "Main Road",
+    addressLine2: null, addressLine3: null, cityTown: "London", county: null, state: null,
+    postcode: "SW1A 1AA", countryCode: "GB", countryName: "United Kingdom",
+    latitude: placeId === "pickup-place" ? 51.5 : 51.51,
+    longitude: placeId === "pickup-place" ? -0.12 : -0.11,
+    providerName: "google" as const, providerPlaceId: placeId
+  }
+});
+
+function responseCookies(response: Response): string[] {
+  return (response.headers.get("set-cookie") ?? "")
+    .split(/,(?=\s*[^;,\s]+=)/)
+    .map((cookie) => cookie.split(";")[0].trim())
+    .filter(Boolean);
+}
+
+test("public widget loads without a staff session and estimates an indicative class range", async () => {
+  let savedJourney: PublicBookingFlow["journey"] | null = null;
   await withApp({
     roles: null,
     csrf: true,
-    loadSession: async () => { throw new Error("Public booking must not require a staff session."); }
+    loadSession: async () => { throw new Error("Public booking must not require a staff session."); },
+    publicBookingFlow: {
+      ...publicFlowMocks(),
+      createWidgetDraft: async (journey) => { savedJourney = journey; return "widget-token"; }
+    },
+    dependencies: { verifyPlace: async (placeId) => verifiedPlace(placeId) }
   }, async (baseUrl) => {
-    const response = await fetch(`${baseUrl}/public-booking`);
+    const response = await fetch(`${baseUrl}/booking-widget`);
     const html = await response.text();
     assert.equal(response.status, 200);
-    assert.match(html, /action="\/public-booking"/);
-    assert.match(html, /No account or email verification is needed/);
-    assert.match(html, /select “Calculate price &amp; route” to see the quote/);
-    assert.match(html, /Contact email/);
-    assert.doesNotMatch(html, /Check your email|Send a secure link/);
-    assert.match(html, /data-public-customer-selector hidden/);
-    assert.match(html, /<legend>Who is travelling\?<\/legend>/);
-    assert.match(html, /I am travelling on this booking/);
-    assert.match(html, /id="passengerName"/);
+    assert.equal(response.headers.get("content-security-policy"), "frame-ancestors *");
+    assert.match(html, /data-widget-form/);
+    assert.match(html, /From/);
+    assert.match(html, /Book Now/);
+    assert.doesNotMatch(html, /Contact email|Who is travelling/);
+    assert.equal((await fetch(`${baseUrl}/public-booking`, { redirect: "manual" })).headers.get("location"), "/booking-widget");
 
-    const csrf = html.match(/name="_csrf" value="([^"]+)"/)?.[1];
-    const cookie = response.headers.get("set-cookie")?.split(";")[0];
-    if (!csrf || !cookie?.startsWith(`${CSRF_COOKIE_NAME}=`)) throw new Error("Missing CSRF token or cookie.");
-    const quote = await post(`${baseUrl}/public-booking/quote`, form({
-      newCustomerGivenName: "Taylor",
-      newCustomerSurname: "Passenger",
-      newCustomerPhone: "+44 7700 900099",
-      newCustomerEmail: "taylor@example.test",
-      _csrf: csrf
-    }), { cookie });
-    assert.equal(quote.status, 200);
-    const quoteBody = await quote.json() as { price: { lines: Array<{ status: string; amount: string | null }> } };
-    assert.ok(quoteBody.price.lines.length > 0);
-    assert.doesNotMatch(JSON.stringify(quoteBody.price), /basis|source|fareSettingsVersion/i);
-    assert.ok(quoteBody.price.lines.every((line) => line.status !== "not-applicable" && (line.amount === null || Number(line.amount) !== 0)));
+    const quote = await fetch(`${baseUrl}/public-booking/widget/quote`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        serviceDate: "2027-03-10", serviceTime: "14:30",
+        pickupPlaceId: "pickup-place", pickupLabel: "10 High Street, London", pickupHouseNameNumber: "10",
+        dropoffPlaceId: "dropoff-place", dropoffLabel: "20 Main Road, London", dropoffHouseNameNumber: "20"
+      })
+    });
+    assert.equal(quote.status, 200, await quote.clone().text());
+    assert.deepEqual(await quote.json(), {
+      ok: true, estimate: { minimum: "20.00", maximum: "20.00" }, token: "widget-token"
+    });
+    assert.equal(savedJourney?.stops.pickup.placeId, "pickup-place");
+    assert.equal(savedJourney?.estimate.minimum, "20.00");
   });
 });
 
-test("public booking uses only supplied active-vehicle classes for both rendering and quote validation", async () => {
+test("verified email opens the full booking form with a matched customer prefilled", async () => {
+  const flows = publicFlowMocks();
   await withApp({
     roles: null,
     csrf: true,
-    listPublicVehicleClasses: async () => [],
-    loadSession: async () => { throw new Error("Public booking must not require a staff session."); }
-  }, async (baseUrl) => {
-    const page = await fetch(`${baseUrl}/public-booking`);
-    const html = await page.text();
-    assert.equal(page.status, 200);
-    assert.doesNotMatch(html, /value="standard_sedan_hatchback"/);
-    const csrf = html.match(/name="_csrf" value="([^"]+)"/)?.[1];
-    const cookie = page.headers.get("set-cookie")?.split(";")[0];
-    if (!csrf || !cookie) throw new Error("Missing CSRF token or cookie.");
-    const response = await post(`${baseUrl}/public-booking/quote`, form({
-      newCustomerGivenName: "Taylor",
-      newCustomerSurname: "Passenger",
-      newCustomerPhone: "+44 7700 900099",
-      newCustomerEmail: "taylor@example.test",
-      _csrf: csrf
-    }), { cookie });
-    assert.equal(response.status, 422);
-  });
-});
-
-test("public guest booking ignores customer/account identity and never requires login or email verification", async () => {
-  await withApp({
-    roles: null,
-    csrf: true,
-    loadSession: async () => { throw new Error("Public booking must not require a staff session."); }
+    loadSession: async () => { throw new Error("Public booking must not require a staff session."); },
+    publicBookingFlow: flows
   }, async (baseUrl, saved) => {
-    const page = await fetch(`${baseUrl}/public-booking`);
-    const html = await page.text();
-    const csrf = html.match(/name="_csrf" value="([^"]+)"/)?.[1];
-    const csrfCookie = page.headers.get("set-cookie")?.split(";")[0];
-    if (!csrf || !csrfCookie?.startsWith(`${CSRF_COOKIE_NAME}=`)) throw new Error("Missing CSRF token or cookie.");
-    const headers = { cookie: csrfCookie };
-    const details = {
-      newCustomerGivenName: "Taylor",
-      newCustomerSurname: "Passenger",
-      newCustomerPhone: "+44 7700 900099",
-      newCustomerEmail: " Taylor@Example.test "
-    };
-    const quoteResponse = await post(`${baseUrl}/public-booking/quote`, form({ ...details, _csrf: csrf }), headers);
+    const start = await post(`${baseUrl}/public-booking/start`, new URLSearchParams({ widgetToken: "widget-token" }));
+    assert.equal(start.status, 303);
+    assert.equal(start.headers.get("location"), "/public-booking/email");
+    const flowCookie = responseCookies(start).find((cookie) => cookie.startsWith("public_booking_session="));
+    assert.ok(flowCookie);
+
+    const emailPage = await fetch(`${baseUrl}/public-booking/email`, { headers: { cookie: flowCookie! } });
+    const emailHtml = await emailPage.text();
+    const csrfCookie = responseCookies(emailPage).find((cookie) => cookie.startsWith(`${CSRF_COOKIE_NAME}=`));
+    const csrf = emailHtml.match(/name="_csrf" value="([^"]+)"/)?.[1];
+    assert.ok(csrfCookie);
+    assert.ok(csrf);
+    const cookie = `${flowCookie}; ${csrfCookie}`;
+    const sent = await post(`${baseUrl}/public-booking/email`, new URLSearchParams({ _csrf: csrf!, email: " Alex@Example.test " }), { cookie });
+    assert.equal(sent.status, 200);
+    assert.match(await sent.text(), /If this email address can continue with the booking/);
+
+    const verificationToken = "v".repeat(43);
+    const verify = await fetch(`${baseUrl}/public-booking/verify/${verificationToken}`, { headers: { cookie } });
+    const verifyHtml = await verify.text();
+    const verifyCsrf = verifyHtml.match(/name="_csrf" value="([^"]+)"/)?.[1];
+    assert.ok(verifyCsrf);
+    const verified = await post(`${baseUrl}/public-booking/verify`, new URLSearchParams({ _csrf: verifyCsrf!, token: verificationToken }), { cookie });
+    assert.equal(verified.status, 303);
+    assert.equal(verified.headers.get("location"), "/public-booking/form");
+    const verifiedCookie = responseCookies(verified).find((entry) => entry.startsWith("public_booking_session="));
+    assert.ok(verifiedCookie);
+
+    const formPage = await fetch(`${baseUrl}/public-booking/form`, { headers: { cookie: `${verifiedCookie}; ${csrfCookie}` } });
+    const html = await formPage.text();
+    assert.equal(formPage.status, 200);
+    assert.match(html, /value="Alex Example"/);
+    assert.match(html, /value="\+44 7700 900001"/);
+    assert.match(html, /value="alex@example\.test"[^>]*readonly/);
+    assert.match(html, /name="pickupPlaceId" value="pickup-place"/);
+
+    const formCsrf = html.match(/name="_csrf" value="([^"]+)"/)?.[1];
+    assert.ok(formCsrf);
+    const fullFormCookie = `${verifiedCookie}; ${csrfCookie}`;
+    const quoteResponse = await post(`${baseUrl}/public-booking/quote`, form({ _csrf: formCsrf! }), { cookie: fullFormCookie });
     assert.equal(quoteResponse.status, 200);
     const quote = await quoteResponse.json() as { price: { status: string; total: string }; fingerprint: string };
-    const response = await post(`${baseUrl}/public-booking`, form({
-      ...details,
-      _csrf: csrf,
+    const savedResponse = await post(`${baseUrl}/public-booking`, form({
+      _csrf: formCsrf!,
       quotedStatus: quote.price.status,
       quotedTotal: quote.price.total,
       quotedFingerprint: quote.fingerprint,
-      passengerIsManager: "",
-      passengerName: "Morgan Passenger",
-      passengerPhone: "+44 7700 900088",
-      passengerEmail: " MORGAN@EXAMPLE.TEST ",
-      managerEmail: "attacker@example.test",
+      newCustomerGivenName: "Attacker",
+      newCustomerSurname: "Input",
+      newCustomerEmail: "wrong@example.test",
       customerId: "cust-b"
-    }), headers);
-    const body = await response.text();
-    assert.equal(response.status, 200);
-    assert.match(body, /Booking received/);
+    }), { cookie: fullFormCookie });
+    assert.equal(savedResponse.status, 200);
+    assert.match(await savedResponse.text(), /Booking received/);
     assert.equal(saved.length, 1);
-    assert.deepEqual(saved[0][3], { publicBooking: true, email: "taylor@example.test" });
-    assert.deepEqual(saved[0][5], { sendPublicNotifications: true });
-    assert.equal(saved[0][0].customerId, "");
-    assert.equal(saved[0][0].newCustomer?.email, "taylor@example.test");
-    assert.equal(saved[0][0].managerEmail, "taylor@example.test");
-    assert.equal(saved[0][0].passengerIsManager, false);
-    assert.equal(saved[0][0].passengerName, "Morgan Passenger");
-    assert.equal(saved[0][0].passengerPhone, "+44 7700 900088");
-    assert.equal(saved[0][0].passengerEmail, "morgan@example.test");
-    assert.equal(saved[0][0].payerType, "booking_manager");
+    assert.equal(saved[0][0].customerId, "cust-a");
+    assert.equal(saved[0][0].newCustomer, null);
+    assert.equal(saved[0][0].managerEmail, "alex@example.test");
+    assert.deepEqual(saved[0][3], { publicBooking: true, email: "alex@example.test" });
+  });
+});
+
+test("public booking does not expose the full form or quote endpoint before email verification", async () => {
+  await withApp({
+    roles: null,
+    loadSession: async () => { throw new Error("Public booking must not require a staff session."); }
+  }, async (baseUrl) => {
+    const formPage = await fetch(`${baseUrl}/public-booking/form`, { redirect: "manual" });
+    assert.equal(formPage.status, 303);
+    assert.equal(formPage.headers.get("location"), "/booking-widget");
+    const response = await post(`${baseUrl}/public-booking/quote`, form());
+    assert.equal(response.status, 403);
   });
 });
 

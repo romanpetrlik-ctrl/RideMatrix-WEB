@@ -5193,6 +5193,135 @@ button:visited,
 }
 
 /* New Booking (desktop-first dispatcher form) */
+.booking-widget-body {
+  min-height: 100vh;
+  margin: 0;
+  background: transparent;
+}
+
+.booking-widget {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: 1.25rem;
+  color: var(--rm-text, #222);
+  font-family: "Open Sans", sans-serif;
+}
+
+.booking-widget__brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+  text-align: center;
+}
+
+.booking-widget__brand strong {
+  font-size: 1.1rem;
+}
+
+.booking-widget__logo {
+  display: block;
+  width: auto;
+  max-width: 8rem;
+  max-height: 2.5rem;
+  object-fit: contain;
+}
+
+.booking-widget h1 {
+  margin: 0.5rem 0;
+  text-align: center;
+  font-size: 1.5rem;
+}
+
+.booking-widget__intro,
+.booking-widget__estimate-note {
+  margin: 0 0 1rem;
+  color: var(--rm-muted, #555);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.booking-widget__field {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+  margin-bottom: 0.9rem;
+}
+
+.booking-widget__field label,
+.booking-widget__estimate-label {
+  font-weight: 700;
+}
+
+.booking-widget__field input,
+.booking-widget__place gmp-place-autocomplete {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+}
+
+.booking-widget__field input {
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #87909a;
+  border-radius: 0.35rem;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.booking-widget__place-label {
+  min-height: 1.1rem;
+  margin: 0;
+  color: var(--rm-muted, #555);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.booking-widget__row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.booking-widget [data-widget-form] > .button,
+.booking-widget__estimate form .button {
+  width: 100%;
+  min-height: 2.8rem;
+}
+
+.booking-widget__status {
+  margin: 0.65rem 0 0;
+  color: var(--rm-critical, #8b1e1e);
+  font-size: 0.9rem;
+}
+
+.booking-widget__estimate {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--rm-border, #c8cdd2);
+  border-radius: 0.5rem;
+  background: var(--rm-surface, #fff);
+  text-align: center;
+}
+
+.booking-widget__estimate-label {
+  margin: 0;
+}
+
+.booking-widget__estimate-value {
+  margin: 0.35rem 0;
+  color: var(--rm-walnut, #573c2b);
+  font-size: 1.7rem;
+  font-weight: 700;
+}
+
+.booking-widget__estimate-note {
+  margin-bottom: 0.8rem;
+}
+
 .public-booking-email-page {
   box-sizing: border-box;
   display: grid;
@@ -5219,6 +5348,17 @@ button:visited,
 .public-booking-email-card form {
   display: grid;
   gap: 1rem;
+}
+
+@media (max-width: 30rem) {
+  .booking-widget {
+    padding: 0.9rem;
+  }
+
+  .booking-widget__row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
 }
 
 .public-booking-body {

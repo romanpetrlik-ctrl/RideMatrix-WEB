@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+  <%- include("../../partials/head", { title, appTitle }) %>
+  <body class="booking-widget-body">
+    <main class="booking-widget" data-booking-widget data-maps-key="<%= mapsBrowserApiKey %>">
+      <header class="booking-widget__brand">
+        <% if (branding && branding.logoMimeType) { %>
+          <img src="/operator/logo?v=<%= encodeURIComponent(branding.logoUpdatedAt || "") %>" alt="" class="booking-widget__logo">
+        <% } %>
+        <strong><%= branding && branding.operatorName ? branding.operatorName : appTitle %></strong>
+      </header>
+      <h1>Book a journey</h1>
+      <p class="booking-widget__intro">Enter your journey details to see an indicative price range across our available vehicle categories.</p>
+      <form data-widget-form novalidate>
+        <div class="booking-widget__field">
+          <label for="widget-pickup">From</label>
+          <div id="widget-pickup" class="booking-widget__place" data-place-host="pickup"></div>
+          <p class="booking-widget__place-label" data-place-label="pickup">Select a pickup address from the suggestions.</p>
+        </div>
+        <div class="booking-widget__field">
+          <label for="widget-dropoff">To</label>
+          <div id="widget-dropoff" class="booking-widget__place" data-place-host="dropoff"></div>
+          <p class="booking-widget__place-label" data-place-label="dropoff">Select a drop-off address from the suggestions.</p>
+        </div>
+        <div class="booking-widget__row">
+          <div class="booking-widget__field">
+            <label for="widget-date">Date</label>
+            <input id="widget-date" name="serviceDate" type="date" required>
+          </div>
+          <div class="booking-widget__field">
+            <label for="widget-time">Time</label>
+            <input id="widget-time" name="serviceTime" type="time" step="300" required>
+          </div>
+        </div>
+        <button class="button button--primary" type="submit" data-estimate-button>Get indicative price</button>
+        <p class="booking-widget__status" data-widget-status role="status" aria-live="polite"></p>
+      </form>
+      <section class="booking-widget__estimate" data-widget-estimate hidden aria-live="polite">
+        <p class="booking-widget__estimate-label">Indicative price range</p>
+        <p class="booking-widget__estimate-value" data-estimate-value></p>
+        <p class="booking-widget__estimate-note">Final price depends on the selected vehicle category and journey details.</p>
+        <form method="post" action="/public-booking/start" target="_top" data-widget-start>
+          <input type="hidden" name="widgetToken" data-widget-token>
+          <button class="button button--primary" type="submit">Book Now</button>
+        </form>
+      </section>
+    </main>
+    <script src="/js/google-map-preview.js" defer></script>
+    <script src="/js/booking-widget.js" defer></script>
+  </body>
+</html>

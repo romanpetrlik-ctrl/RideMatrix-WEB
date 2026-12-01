@@ -2,6 +2,7 @@ import { Router, type Request, type Response, type NextFunction } from "express"
 import { rateLimit } from "express-rate-limit";
 import { requireCsrfToken } from "../middleware/csrf";
 import { noStoreProtectedResponse } from "../middleware/no-store";
+import { readCookie } from "../services/csrf";
 import {
   BOOKING_DASHBOARD_VIEWS,
   archiveBooking as archiveBookingRecord,
@@ -21,7 +22,7 @@ import {
   type SessionAccount
 } from "../services/api";
 import type { BookingRoute } from "../services/booking-routing";
-import type { BookingPrice, BookingStops } from "../services/booking-pricing";
+import { priceBooking, type BookingPrice, type BookingStops } from "../services/booking-pricing";
 import { buildCustomerQuote } from "../services/customer-quote";
 import { readMapConfiguration } from "../services/maps";
 import { getOperatorBrandingSettings, type OperatorBrandingSettings } from "../services/operator-branding";
@@ -52,7 +53,10 @@ import {
   NEW_CUSTOMER_SELECTION_VALUE,
   quoteJourney,
   readNewBookingDraft,
+  routeStops,
+  serviceLocalToUtc,
   serviceTimeOptions,
+  validateJourney,
   validateNewBooking,
   type BookingActor,
   type BookingFieldError,
@@ -63,6 +67,18 @@ import {
   type SavedNewBooking,
   type ValidatedBooking
 } from "../services/new-bookings";
+import {
+  beginPublicBookingFlow,
+  completePublicBookingVerification,
+  createPublicBookingWidgetDraft,
+  getPublicBookingFlow,
+  getPublicBookingVerification,
+  sendPublicBookingVerification,
+  type PublicBookingFlow,
+  type WidgetJourneyDraft
+} from "../services/public-booking-widget";
+import { validCalendarDate } from "../services/fare-settings";
+import { isOnlineBookingAllowed } from "../services/booking-integration-settings";
 
 export type BookingsRouterOptions = {
   appTitle: string;
@@ -82,9 +98,22 @@ export type BookingsRouterOptions = {
   mapConfiguration?: () => { browserApiKey?: string; mapId?: string };
   listPublicVehicleClasses?: typeof listVehicleClassesWithActiveVehicles;
   loadOperatorBranding?: typeof getOperatorBrandingSettings;
+  publicBookingFlow?: Partial<PublicBookingFlowDependencies>;
+  onlineBookingAllowed?: typeof isOnlineBookingAllowed;
 };
 
 class AuthorizationError extends Error {}
+
+type PublicBookingFlowDependencies = {
+  createWidgetDraft: typeof createPublicBookingWidgetDraft;
+  beginFlow: typeof beginPublicBookingFlow;
+  getFlow: typeof getPublicBookingFlow;
+  sendVerification: typeof sendPublicBookingVerification;
+  getVerification: typeof getPublicBookingVerification;
+  completeVerification: typeof completePublicBookingVerification;
+};
+
+const PUBLIC_BOOKING_SESSION_COOKIE = "public_booking_session";
 
 async function requireAdmin(
   cookieHeader: string | undefined,
@@ -193,6 +222,21 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
   const archiveSavedBooking = options.archiveBooking ?? archiveBookingRecord;
   const changeSavedBookingStatus = options.changeBookingStatus ?? changeBookingStatusRecord;
   const resendNotification = options.resendNotification ?? resendBookingNotification;
+  const publicFlowServices: PublicBookingFlowDependencies = {
+    createWidgetDraft: createPublicBookingWidgetDraft,
+    beginFlow: beginPublicBookingFlow,
+    getFlow: getPublicBookingFlow,
+    sendVerification: sendPublicBookingVerification,
+    getVerification: getPublicBookingVerification,
+    completeVerification: completePublicBookingVerification,
+    ...options.publicBookingFlow
+  };
+  const onlineBookingAllowed = options.onlineBookingAllowed ?? isOnlineBookingAllowed;
+  const publicFlowFromRequest = (req: Request) => {
+    const token = readCookie(req.headers.cookie, PUBLIC_BOOKING_SESSION_COOKIE);
+    return token ? publicFlowServices.getFlow(token) : Promise.resolve(null);
+  };
+  const requestIp = (req: Request) => String(req.ip ?? req.socket.remoteAddress ?? "unknown");
   const csrfGuard = requireCsrfToken({ appTitle: options.appTitle });
   const mapConfiguration = options.mapConfiguration ?? (() => {
     const configuration = readMapConfiguration();
@@ -251,12 +295,14 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       quote?: { route: BookingRoute; price: BookingPrice; fingerprint: string; stops: BookingStops } | null
     }
   ) {
-    const publicContext = res.locals.publicBooking as { email: string } | undefined;
+    const publicContext = res.locals.publicBooking as { email: string; customer?: BookingManagerCandidate | null } | undefined;
     const publicBranding: OperatorBrandingSettings | null = publicContext
       ? await (options.loadOperatorBranding ?? getOperatorBrandingSettings)()
       : null;
     const actor = (res.locals.bookingActor ?? { accountId: "", email: publicContext?.email ?? "" }) as BookingActor;
-    const managers = publicContext ? [] : await listManagers();
+    const managers = publicContext
+      ? publicContext.customer ? [publicContext.customer] : []
+      : await listManagers();
     const selected = !publicContext && draft.customerId && !managers.some((manager) => manager.customerId === draft.customerId)
       ? await getManager(draft.customerId)
       : null;
@@ -299,30 +345,32 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
     });
   }
 
-  function publicBookingDraft(body: unknown, now: Date): NewBookingDraft {
+  function publicBookingDraft(body: unknown, now: Date, flow?: PublicBookingFlow | null): NewBookingDraft {
     const submitted = body === undefined ? emptyDraft(now) : readNewBookingDraft(body);
-    const email = submitted.newCustomerEmail.trim().toLowerCase();
-    const name = [submitted.newCustomerGivenName.trim(), submitted.newCustomerSurname.trim()].filter(Boolean).join(" ");
-    const phone = submitted.newCustomerPhone.trim();
+    const customer = flow?.customer ?? null;
+    const email = flow?.email ?? submitted.newCustomerEmail.trim().toLowerCase();
+    const guestName = [submitted.newCustomerGivenName.trim(), submitted.newCustomerSurname.trim()].filter(Boolean).join(" ");
+    const name = customer ? customer.name || submitted.managerName.trim() : guestName;
+    const phone = customer ? customer.phone || submitted.managerPhone.trim() : submitted.newCustomerPhone.trim();
     const passengerIsManager = submitted.passengerIsManager;
     return {
       ...submitted,
-      customerMode: "new",
-      customerId: NEW_CUSTOMER_SELECTION_VALUE,
+      customerMode: customer ? "existing" : "new",
+      customerId: customer?.customerId ?? NEW_CUSTOMER_SELECTION_VALUE,
       newCustomerEmail: email,
+      managerEmail: customer?.email ?? email,
       managerName: name,
       managerPhone: phone,
-      managerEmail: email,
       passengerIsManager,
       passengerName: passengerIsManager ? name : submitted.passengerName.trim(),
       passengerPhone: passengerIsManager ? phone : submitted.passengerPhone.trim(),
-      passengerEmail: passengerIsManager ? email : submitted.passengerEmail.trim().toLowerCase(),
+      passengerEmail: passengerIsManager ? (customer?.email ?? email) : submitted.passengerEmail.trim().toLowerCase(),
       bookingManagerWhatsappOptIn: false,
       passengerWhatsappOptIn: false,
       notifyBookingManager: false,
       payerType: "booking_manager",
       payerName: name,
-      payerEmail: email,
+      payerEmail: customer?.email ?? email,
       payerPhone: phone,
       paymentMethod: "payment-link",
       saveWithUnresolvedPrice: false
@@ -342,17 +390,220 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
     reference: PricingReferenceData,
     extras: Parameters<typeof renderForm>[4]
   ) {
-    res.locals.publicBooking = {
-      email: draft.newCustomerEmail.trim().toLowerCase()
-    };
+    const flow = res.locals.publicBookingFlow as PublicBookingFlow | undefined;
+    res.locals.publicBooking = { email: draft.newCustomerEmail.trim().toLowerCase(), customer: flow?.customer ?? null };
     return renderForm(res, status, draft, reference, extras);
   }
 
   router.use("/public-booking", noStoreProtectedResponse);
 
-  router.get(["/public-booking", "/public-booking/form"], async (_req, res, next) => {
+  router.get("/booking-widget", async (_req, res, next) => {
     try {
-      const draft = publicBookingDraft(undefined, dependencies.now());
+      const maps = mapConfiguration();
+      res.set("Content-Security-Policy", "frame-ancestors *");
+      res.set("Referrer-Policy", "no-referrer");
+      return res.status(200).render("pages/public-booking/widget", {
+        title: "Book a journey",
+        appTitle: options.appTitle,
+        branding: await (options.loadOperatorBranding ?? getOperatorBrandingSettings)(),
+        mapsBrowserApiKey: maps.browserApiKey ?? ""
+      });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post("/public-booking/widget/quote", publicQuoteRateLimit, async (req, res, next) => {
+    try {
+      if (!req.is("application/json")) {
+        return res.status(415).json({ ok: false, message: "Send the journey estimate request as JSON." });
+      }
+      const reference = await loadPublicReferenceData();
+      if (!reference.vehicleClasses.length) {
+        return res.status(422).json({ ok: false, message: "No vehicle categories are currently available for online bookings." });
+      }
+      const input = req.body as Record<string, unknown>;
+      const field = (name: string, maximum = 300) =>
+        typeof input?.[name] === "string" ? String(input[name]).trim().slice(0, maximum) : "";
+      const draft = emptyDraft(dependencies.now());
+      draft.serviceDate = field("serviceDate", 10);
+      draft.serviceTime = field("serviceTime", 5);
+      draft.vehicleClassKey = reference.vehicleClasses[0].key;
+      draft.stops.pickup = {
+        kind: "address", managedId: "", placeId: field("pickupPlaceId", 500),
+        label: field("pickupLabel"), houseNameNumber: field("pickupHouseNameNumber", 100)
+      };
+      draft.stops.dropoff = {
+        kind: "address", managedId: "", placeId: field("dropoffPlaceId", 500),
+        label: field("dropoffLabel"), houseNameNumber: field("dropoffHouseNameNumber", 100)
+      };
+      if (!validCalendarDate(draft.serviceDate) || !/^([01]\d|2[0-3]):[0-5][05]$/.test(draft.serviceTime)) {
+        return res.status(422).json({ ok: false, message: "Choose a valid future date and time." });
+      }
+      if (!await onlineBookingAllowed({ serviceDate: draft.serviceDate, serviceTime: draft.serviceTime, now: dependencies.now() })) {
+        return res.status(422).json({ ok: false, message: "Choose a pickup time at least the required online-booking notice period from now." });
+      }
+      if (!draft.stops.pickup.placeId || !draft.stops.dropoff.placeId) {
+        return res.status(422).json({ ok: false, message: "Select both addresses from the Google Places suggestions." });
+      }
+      const errors: BookingFieldError[] = [];
+      const journey = await validateJourney(draft, reference, dependencies, errors);
+      if (!journey) return res.status(422).json({ ok: false, message: errors[0]?.message ?? "Select valid UK pickup and drop-off addresses." });
+      const quote = await quoteJourney(journey, reference, dependencies.computeRoute);
+      const points = routeStops(journey.stops);
+      if (!points || quote.route.status !== "resolved") {
+        return res.status(422).json({ ok: false, message: "A route could not be calculated for these addresses. Check the addresses and try again." });
+      }
+      const prices = reference.vehicleClasses.map((vehicleClass) => priceBooking(
+        { ...journey.pricingInputs, vehicleClassKey: vehicleClass.key },
+        {
+          configuration: reference.fareSettings.configuration,
+          fareSettingsVersion: reference.fareSettings.currentVersion,
+          airports: reference.airports,
+          pois: reference.pois,
+          poiFees: reference.poiFees,
+          operationalBase: reference.operationalBase,
+          route: quote.route,
+          roadChargeSchedules: reference.roadChargeSchedules
+        }
+      ));
+      const totals = prices
+        .filter((price) => price.status === "complete" && price.total !== null)
+        .map((price) => Number(price.total))
+        .filter((total) => Number.isFinite(total));
+      if (totals.length !== reference.vehicleClasses.length) {
+        return res.status(422).json({ ok: false, message: "An indicative price is not available across all active vehicle categories for this route yet." });
+      }
+      const journeyDraft: WidgetJourneyDraft = {
+        serviceDate: draft.serviceDate,
+        serviceTime: draft.serviceTime,
+        stops: {
+          pickup: { ...draft.stops.pickup },
+          dropoff: { ...draft.stops.dropoff }
+        },
+        estimate: {
+          minimum: Math.min(...totals).toFixed(2),
+          maximum: Math.max(...totals).toFixed(2)
+        }
+      };
+      const token = await publicFlowServices.createWidgetDraft(journeyDraft, requestIp(req));
+      return res.json({
+        ok: true,
+        estimate: journeyDraft.estimate,
+        token
+      });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post("/public-booking/start", publicQuoteRateLimit, async (req, res, next) => {
+    try {
+      const token = typeof req.body?.widgetToken === "string" ? req.body.widgetToken : "";
+      const sessionToken = await publicFlowServices.beginFlow(token, requestIp(req));
+      if (!sessionToken) return res.status(400).render("pages/unavailable", { title: "Unavailable", appTitle: options.appTitle });
+      res.cookie(PUBLIC_BOOKING_SESSION_COOKIE, sessionToken, {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        path: "/public-booking",
+        maxAge: 60 * 60 * 1000
+      });
+      return res.redirect(303, "/public-booking/email");
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.get("/public-booking/email", async (req, res, next) => {
+    try {
+      const flow = await publicFlowFromRequest(req);
+      if (!flow) return res.redirect(303, "/booking-widget");
+      if (flow.email) return res.redirect(303, "/public-booking/form");
+      return res.render("pages/public-booking/email", { title: "Verify your email", appTitle: options.appTitle, error: "" });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post("/public-booking/email", publicSaveRateLimit, csrfGuard, async (req, res, next) => {
+    try {
+      const sessionToken = readCookie(req.headers.cookie, PUBLIC_BOOKING_SESSION_COOKIE);
+      const flow = sessionToken ? await publicFlowServices.getFlow(sessionToken) : null;
+      if (!sessionToken || !flow || flow.email) return res.redirect(303, "/booking-widget");
+      const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+      try {
+        await publicFlowServices.sendVerification(sessionToken, email, requestIp(req), String(req.headers["user-agent"] ?? ""));
+      } catch (error) {
+        if (error instanceof TypeError) {
+          return res.status(422).render("pages/public-booking/email", {
+            title: "Verify your email", appTitle: options.appTitle, error: error.message
+          });
+        }
+        throw error;
+      }
+      return res.render("pages/public-booking/email-sent", { title: "Check your email", appTitle: options.appTitle });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.get("/public-booking/verify/:token", async (req, res, next) => {
+    try {
+      res.set("Referrer-Policy", "no-referrer");
+      res.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+      const token = String(req.params.token ?? "");
+      if (!/^[A-Za-z0-9_-]{40,50}$/.test(token) || !await publicFlowServices.getVerification(token)) {
+        return res.status(400).render("pages/public-booking/verify", {
+          title: "Email link expired", appTitle: options.appTitle, token: "", valid: false
+        });
+      }
+      return res.render("pages/public-booking/verify", {
+        title: "Confirm your email", appTitle: options.appTitle, token, valid: true
+      });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post("/public-booking/verify", publicSaveRateLimit, csrfGuard, async (req, res, next) => {
+    try {
+      const token = typeof req.body?.token === "string" ? req.body.token : "";
+      if (!/^[A-Za-z0-9_-]{40,50}$/.test(token)) {
+        return res.status(400).render("pages/public-booking/verify", {
+          title: "Email link expired", appTitle: options.appTitle, token: "", valid: false
+        });
+      }
+      const sessionToken = await publicFlowServices.completeVerification(token);
+      if (!sessionToken) {
+        return res.status(400).render("pages/public-booking/verify", {
+          title: "Email link expired", appTitle: options.appTitle, token: "", valid: false
+        });
+      }
+      res.cookie(PUBLIC_BOOKING_SESSION_COOKIE, sessionToken, {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        path: "/public-booking",
+        maxAge: 60 * 60 * 1000
+      });
+      return res.redirect(303, "/public-booking/form");
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.get(["/public-booking", "/public-booking/form"], async (req, res, next) => {
+    try {
+      const flow = await publicFlowFromRequest(req);
+      if (!flow?.email) return res.redirect(303, flow ? "/public-booking/email" : "/booking-widget");
+      res.locals.publicBookingFlow = flow;
+      const draft = publicBookingDraft(undefined, dependencies.now(), flow);
+      draft.serviceDate = flow.journey.serviceDate;
+      draft.serviceTime = flow.journey.serviceTime;
+      draft.stops.pickup = { ...flow.journey.stops.pickup };
+      draft.stops.dropoff = { ...flow.journey.stops.dropoff };
+      draft.vehicleClassKey = (await loadPublicVehicleClasses())[0]?.key ?? "";
       const reference = await loadPublicReferenceData();
       return await renderPublicBookingForm(res, 200, draft, reference, {});
     } catch (error) {
@@ -362,11 +613,17 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
 
   router.post("/public-booking/quote", publicQuoteRateLimit, async (req, res, next) => {
     try {
-      const draft = publicBookingDraft(req.body, dependencies.now());
-      const emailError = publicEmailError(draft.newCustomerEmail);
-      if (emailError) return res.status(422).json({ ok: false, errors: [emailError] });
+      const flow = await publicFlowFromRequest(req);
+      if (!flow?.email) return res.status(403).json({ ok: false, errors: [{ field: "email", message: "Verify your email before continuing." }] });
+      res.locals.publicBookingFlow = flow;
+      const draft = publicBookingDraft(req.body, dependencies.now(), flow);
+      if (!await onlineBookingAllowed({ serviceDate: draft.serviceDate, serviceTime: draft.serviceTime, now: dependencies.now() })) {
+        return res.status(422).json({ ok: false, errors: [{ field: "serviceTime", message: "Choose a pickup time at least the required online-booking notice period from now." }] });
+      }
       const reference = await loadPublicReferenceData();
-      const { errors, booking } = await validateNewBooking(draft, reference, dependencies, async () => null);
+      const { errors, booking } = await validateNewBooking(draft, reference, dependencies, async (id) =>
+        flow.customer?.customerId === id ? flow.customer : null
+      );
       if (!booking) return res.status(422).json({ ok: false, errors });
       const quote = await quoteJourney(booking, reference, dependencies.computeRoute);
       return res.json({
@@ -384,8 +641,18 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
 
   router.post("/public-booking", publicSaveRateLimit, async (req, res, next) => {
     try {
-      const draft = publicBookingDraft(req.body, dependencies.now());
+      const sessionToken = readCookie(req.headers.cookie, PUBLIC_BOOKING_SESSION_COOKIE);
+      const flow = sessionToken ? await publicFlowServices.getFlow(sessionToken) : null;
+      if (!sessionToken || !flow?.email) return res.status(403).render("pages/unavailable", { title: "Unavailable", appTitle: options.appTitle });
+      res.locals.publicBookingFlow = flow;
+      const draft = publicBookingDraft(req.body, dependencies.now(), flow);
       const reference = await loadPublicReferenceData();
+      if (!await onlineBookingAllowed({ serviceDate: draft.serviceDate, serviceTime: draft.serviceTime, now: dependencies.now() })) {
+        return await renderPublicBookingForm(res, 422, draft, reference, {
+          formError: "Choose a pickup time at least the required online-booking notice period from now.",
+          errors: [{ field: "serviceTime", message: "Choose a pickup time at least the required online-booking notice period from now." }]
+        });
+      }
       const emailError = publicEmailError(draft.newCustomerEmail);
       if (emailError) {
         return await renderPublicBookingForm(res, 422, draft, reference, {
@@ -393,7 +660,9 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
           formError: "Enter a valid contact email address."
         });
       }
-      const { errors, booking } = await validateNewBooking(draft, reference, dependencies, async () => null);
+      const { errors, booking } = await validateNewBooking(draft, reference, dependencies, async (id) =>
+        flow.customer?.customerId === id ? flow.customer : null
+      );
       if (!booking) {
         return await renderPublicBookingForm(res, 422, draft, reference, {
           errors,
@@ -408,8 +677,14 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
           draft,
           { publicBooking: true, email: booking.managerEmail },
           dependencies.now(),
-          { sendPublicNotifications: true }
+          { sendPublicNotifications: true, publicBookingFlowToken: sessionToken }
         );
+        res.clearCookie(PUBLIC_BOOKING_SESSION_COOKIE, {
+          httpOnly: true,
+          sameSite: "lax",
+          secure: process.env.NODE_ENV === "production",
+          path: "/public-booking"
+        });
         return res.status(200).render("pages/public-booking/received", {
           title: "Booking received",
           appTitle: options.appTitle,

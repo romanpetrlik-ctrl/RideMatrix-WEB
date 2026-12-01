@@ -690,6 +690,19 @@ export async function getBookingManagerCandidate(customerId: string): Promise<Bo
   return result.rows[0] ? managerFromRow(result.rows[0]) : null;
 }
 
+export async function getBookingManagerCandidateByEmail(email: string): Promise<BookingManagerCandidate | null> {
+  const result = await query<ManagerRow>(
+    `${MANAGER_SELECT}
+      AND lower(btrim(COALESCE(NULLIF(btrim(b.booker_email), ''), c.email))) = $1
+      ORDER BY c.id
+      LIMIT 2`,
+    [email.trim().toLowerCase()]
+  );
+  return result.rows.length === 1
+    ? { ...managerFromRow(result.rows[0]), email: email.trim().toLowerCase() }
+    : null;
+}
+
 export type BookingActor = { accountId: string; email: string };
 export type PublicBookingActor = { publicBooking: true; email: string };
 
@@ -751,7 +764,7 @@ export async function createNewBooking(
   draft: Pick<NewBookingDraft, "quotedTotal" | "quotedStatus" | "quotedFingerprint" | "saveWithUnresolvedPrice">,
   actor: BookingActor | PublicBookingActor,
   now: Date,
-  options: { sendPublicNotifications?: boolean } = {}
+  options: { sendPublicNotifications?: boolean; publicBookingFlowToken?: string } = {}
 ): Promise<{ id: string; reference: string; customerId: string }> {
   const { price, route } = quote;
   assertQuoteAcknowledged(price, quote.fingerprint, draft);
@@ -761,16 +774,13 @@ export async function createNewBooking(
   return withTransaction(async (client) => {
     const isPublicBooking = "publicBooking" in actor;
     const actorAccountId = isPublicBooking ? null : actor.accountId;
-    if (isPublicBooking && !booking.newCustomer) {
-      throw new Error("A public booking must create a guest customer record.");
-    }
     const newCustomer = booking.newCustomer
       ? await createCustomer({
           ...booking.newCustomer,
-          ...(isPublicBooking ? { email: null, source: "public-booking" } : {})
+          ...(isPublicBooking ? { source: "public-booking" } : {})
         }, client)
       : null;
-    const customerId = isPublicBooking ? newCustomer?.id : newCustomer?.id ?? booking.customerId;
+    const customerId = newCustomer?.id ?? booking.customerId;
     if (!customerId) throw new Error("A booking requires a valid existing or new customer.");
     const reference = await nextBookingReference(client);
     await client.query(
@@ -847,6 +857,18 @@ export async function createNewBooking(
         [randomUUID(), id, booking.passengerName, booking.passengerEmail || actor.email,
           JSON.stringify(payload), actorAccountId, actor.email]
       );
+    }
+    if (isPublicBooking && options.publicBookingFlowToken) {
+      const flowHash = createHash("sha256").update(options.publicBookingFlowToken).digest("hex");
+      const consumed = await client.query(
+        `DELETE FROM public_booking_widget_drafts
+          WHERE flow_token_hash = $1
+            AND submitted_at IS NULL
+            AND expires_at > CURRENT_TIMESTAMP
+          RETURNING id`,
+        [flowHash]
+      );
+      if (!consumed.rowCount) throw new Error("The verified public booking session expired before the booking could be saved.");
     }
     return { id, reference, customerId };
   });

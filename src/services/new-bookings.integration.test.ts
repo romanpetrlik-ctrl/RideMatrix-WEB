@@ -207,13 +207,7 @@ test("new customer, booking payment method and vehicle category persist atomical
   assert.equal(snapshot.rows[0].inputs.vehicleClassKey, "standard_sedan_hatchback");
 });
 
-test("public guest booking keeps its unverified contact off customer accounts and queues only booking received", async () => {
-  const existingCustomer = await createCustomer({
-    givenName: "Existing",
-    surname: "Account",
-    email: "public.passenger@example.test",
-    phone: "+44 7700 900111"
-  } as Parameters<typeof createCustomer>[0]);
+test("public guest booking stores its verified contact on the customer record and queues booking received", async () => {
   const airport = (await airportFeeStore.list())[0];
   assert.ok(airport);
   const draft = readNewBookingDraft({
@@ -250,12 +244,11 @@ test("public guest booking keeps its unverified contact off customer accounts an
     { sendPublicNotifications: true }
   );
 
-  assert.notEqual(saved.customerId, existingCustomer.id);
   const savedCustomer = await query<{ email: string | null; source: string }>(
     "SELECT email, source FROM customers WHERE id = $1",
     [saved.customerId]
   );
-  assert.deepEqual(savedCustomer.rows[0], { email: null, source: "public-booking" });
+  assert.deepEqual(savedCustomer.rows[0], { email: "public.passenger@example.test", source: "public-booking" });
   const savedBooking = await query<{ customer_id: string; manager_email: string }>(
     "SELECT customer_id, booking_manager_email AS manager_email FROM customer_bookings WHERE id = $1",
     [saved.id]

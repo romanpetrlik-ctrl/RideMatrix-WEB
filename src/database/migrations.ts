@@ -2582,6 +2582,30 @@ export const MIGRATIONS: Migration[] = [
       ALTER TABLE whatsapp_booking_notification_settings
         ADD COLUMN IF NOT EXISTS include_operator_details BOOLEAN NOT NULL DEFAULT FALSE;
     `
+  },
+  {
+    id: "0057_public_booking_widget",
+    sql: `
+      CREATE TABLE IF NOT EXISTS public_booking_widget_drafts (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        widget_token_hash TEXT NOT NULL UNIQUE,
+        flow_token_hash TEXT UNIQUE,
+        journey JSONB NOT NULL,
+        email TEXT CHECK (email IS NULL OR email = lower(btrim(email))),
+        created_ip TEXT NOT NULL,
+        expires_at TIMESTAMPTZ NOT NULL,
+        started_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_public_booking_widget_drafts_expiry
+        ON public_booking_widget_drafts (expires_at);
+
+      ALTER TABLE public_booking_email_verifications
+        ADD COLUMN IF NOT EXISTS draft_id UUID
+          REFERENCES public_booking_widget_drafts(id) ON DELETE CASCADE;
+      CREATE INDEX IF NOT EXISTS idx_public_booking_verifications_draft
+        ON public_booking_email_verifications (draft_id, created_at DESC);
+    `
   }
 ];
 
