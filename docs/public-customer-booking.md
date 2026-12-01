@@ -1,10 +1,13 @@
 # Public customer booking
 
-The public booking widget starts at `/` or `/booking-widget`; staff sign-in
-remains available at `/access`. The widget asks for pickup, drop-off, date, and
-time, verifies the selected UK addresses, and shows an indicative price range
-across active vehicle categories. It does not expose a customer-specific
-discount before email ownership is confirmed.
+The anonymous public booking widget is available at
+`https://booking.ridematrix.uk/` and `https://booking.ridematrix.uk/booking-widget`.
+Staff and customer sign-in starts at `https://login.ridematrix.uk/` or
+`https://login.ridematrix.uk/access`. The reserved `app.ridematrix.uk` host does
+not serve RideMatrix application pages. The widget asks for pickup, drop-off,
+date, and time, verifies the selected UK addresses, and shows an indicative
+price range across active vehicle categories. It does not expose a
+customer-specific discount before email ownership is confirmed.
 
 Selecting **Book Now** opens the first-party email step. The customer enters an
 email address and confirms it with a single-use link that expires after 20

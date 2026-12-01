@@ -33,12 +33,14 @@ import { createLayoutContextMiddleware } from "./middleware/layout-context";
 import { createSetupGateMiddleware } from "./middleware/setup-gate";
 import { initializeDatabase } from "./database/connection";
 import { configureTrustedProxies } from "./config/trusted-proxies";
+import { domainRoutingMiddleware } from "./middleware/domain-routing";
 
 dotenv.config();
 
 async function startServer() {
   const app = express();
   configureTrustedProxies(app, process.env.TRUSTED_PROXY_IPS);
+  app.use(domainRoutingMiddleware);
 
   // Fail fast when the database cannot be opened or migrated, instead of
   // surfacing the problem on the first customer request.
@@ -69,10 +71,6 @@ async function startServer() {
   app.use(createLayoutContextMiddleware());
   app.use(createSystemStatusBarViewModelMiddleware());
   app.use(createSetupGateMiddleware());
-
-  app.get("/", (_req, res) => {
-    res.redirect("/booking-widget");
-  });
 
   app.use(createAccessRouter({ appTitle }));
   app.use(createEntryRouter({ appTitle }));
