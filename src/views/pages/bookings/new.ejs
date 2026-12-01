@@ -27,9 +27,18 @@
     <% } %>
 
     <main class="container rm-page-shell new-booking-page <%= isPublicBooking ? "public-booking-page" : "" %>">
+      <% const bookingBranding = typeof publicBranding === "undefined" ? null : publicBranding; %>
+      <% if (isPublicBooking) { %>
+        <div class="public-booking-brand" aria-label="<%= bookingBranding ? bookingBranding.operatorName : appTitle %>">
+          <% if (bookingBranding && bookingBranding.logoMimeType) { %>
+            <img src="/operator/logo?v=<%= encodeURIComponent(bookingBranding.logoUpdatedAt || "") %>" alt="" class="public-booking-brand__logo">
+          <% } %>
+          <strong><%= bookingBranding && bookingBranding.operatorName ? bookingBranding.operatorName : appTitle %></strong>
+        </div>
+      <% } %>
       <div class="new-booking-page__title">
         <h1><%= isPublicBooking ? "Book your journey" : "New Booking" %></h1>
-        <p><%= isPublicBooking ? "No account or email verification is needed. Enter your contact details and journey; we’ll confirm the booking by email." : `All times are in ${serviceTimezone} (24-hour). Prices are calculated on the server from the current Fare Settings, Airport Fees and POI fees.` %></p>
+        <p><%= isPublicBooking ? "No account or email verification is needed. Enter your contact details and journey, then select “Calculate price & route” to see the quote. Your booking is sent only after you select “Send booking”." : `All times are in ${serviceTimezone} (24-hour). Prices are calculated on the server from the current Fare Settings, Airport Fees and POI fees.` %></p>
       </div>
 
       <% if (formError) { %>
@@ -378,7 +387,7 @@
             <% } %>
           </div>
           <div data-price-container aria-live="polite">
-            <%- include("../../partials/booking-price-breakdown", { price: quote ? quote.price : null }) %>
+            <%- include("../../partials/booking-price-breakdown", { price: quote ? quote.price : null, isPublicBooking, hideInactiveLines: true }) %>
           </div>
           <p class="form-hint" data-quote-status></p>
 

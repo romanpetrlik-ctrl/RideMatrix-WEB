@@ -70,6 +70,8 @@ async function withApp(
       actorEmail: string;
     }) => Promise<"updated" | "unchanged" | "not-found" | "not-changeable">;
     resendNotification?: BookingsRouterOptions["resendNotification"];
+    listPublicVehicleClasses?: BookingsRouterOptions["listPublicVehicleClasses"];
+    loadOperatorBranding?: BookingsRouterOptions["loadOperatorBranding"];
   } = {},
   run: (baseUrl: string, saved: Saved[]) => Promise<void>
 ) {
@@ -106,6 +108,8 @@ async function withApp(
     ...(options.archiveBooking ? { archiveBooking: options.archiveBooking } : {}),
     ...(options.changeBookingStatus ? { changeBookingStatus: options.changeBookingStatus } : {}),
     ...(options.resendNotification ? { resendNotification: options.resendNotification } : {}),
+    listPublicVehicleClasses: options.listPublicVehicleClasses ?? (async () => reference().vehicleClasses),
+    loadOperatorBranding: options.loadOperatorBranding ?? (async () => null),
     mapConfiguration: () => ({})
   }));
   const server = app.listen(0);
@@ -168,6 +172,7 @@ test("public booking form and quote are available without any signed-in session"
     assert.equal(response.status, 200);
     assert.match(html, /action="\/public-booking"/);
     assert.match(html, /No account or email verification is needed/);
+    assert.match(html, /select “Calculate price &amp; route” to see the quote/);
     assert.match(html, /Contact email/);
     assert.doesNotMatch(html, /Check your email|Send a secure link/);
     assert.match(html, /data-public-customer-selector hidden/);
@@ -186,6 +191,35 @@ test("public booking form and quote are available without any signed-in session"
       _csrf: csrf
     }), { cookie });
     assert.equal(quote.status, 200);
+    const quoteBody = await quote.json() as { price: { lines: Array<{ status: string; amount: string | null }> } };
+    assert.ok(quoteBody.price.lines.length > 0);
+    assert.doesNotMatch(JSON.stringify(quoteBody.price), /basis|source|fareSettingsVersion/i);
+    assert.ok(quoteBody.price.lines.every((line) => line.status !== "not-applicable" && (line.amount === null || Number(line.amount) !== 0)));
+  });
+});
+
+test("public booking uses only supplied active-vehicle classes for both rendering and quote validation", async () => {
+  await withApp({
+    roles: null,
+    csrf: true,
+    listPublicVehicleClasses: async () => [],
+    loadSession: async () => { throw new Error("Public booking must not require a staff session."); }
+  }, async (baseUrl) => {
+    const page = await fetch(`${baseUrl}/public-booking`);
+    const html = await page.text();
+    assert.equal(page.status, 200);
+    assert.doesNotMatch(html, /value="standard_sedan_hatchback"/);
+    const csrf = html.match(/name="_csrf" value="([^"]+)"/)?.[1];
+    const cookie = page.headers.get("set-cookie")?.split(";")[0];
+    if (!csrf || !cookie) throw new Error("Missing CSRF token or cookie.");
+    const response = await post(`${baseUrl}/public-booking/quote`, form({
+      newCustomerGivenName: "Taylor",
+      newCustomerSurname: "Passenger",
+      newCustomerPhone: "+44 7700 900099",
+      newCustomerEmail: "taylor@example.test",
+      _csrf: csrf
+    }), { cookie });
+    assert.equal(response.status, 422);
   });
 });
 

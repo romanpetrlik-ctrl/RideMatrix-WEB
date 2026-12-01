@@ -2561,6 +2561,27 @@ export const MIGRATIONS: Migration[] = [
           'availability_review', 'booking_accepted', 'driver_assignment', 'customer_welcome'
         ));
     `
+  },
+  {
+    id: "0056_operator_branding",
+    sql: `
+      CREATE TABLE IF NOT EXISTS operator_branding_settings (
+        operator_id TEXT PRIMARY KEY REFERENCES operators(id) ON DELETE CASCADE,
+        contact_email TEXT,
+        contact_phone TEXT,
+        website_url TEXT,
+        logo_data BYTEA,
+        logo_mime_type TEXT CHECK (logo_mime_type IS NULL OR logo_mime_type IN ('image/png', 'image/jpeg', 'image/webp')),
+        logo_updated_at TIMESTAMPTZ,
+        updated_by_user_id TEXT,
+        updated_by_email TEXT,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CHECK ((logo_data IS NULL) = (logo_mime_type IS NULL))
+      );
+
+      ALTER TABLE whatsapp_booking_notification_settings
+        ADD COLUMN IF NOT EXISTS include_operator_details BOOLEAN NOT NULL DEFAULT FALSE;
+    `
   }
 ];
 

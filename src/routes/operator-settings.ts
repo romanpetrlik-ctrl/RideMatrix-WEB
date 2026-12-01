@@ -13,11 +13,20 @@ import {
   SetupValidationError,
   type SetupOverview
 } from "../services/system-setup";
+import {
+  getOperatorBrandingSettings,
+  getOperatorLogo,
+  saveOperatorBranding,
+  type OperatorBrandingInput
+} from "../services/operator-branding";
 import { canAccessWorkspace, systemSettingsModule } from "./role-sections";
 
 type Options = {
   appTitle: string;
   loadSession?: (cookieHeader?: string) => Promise<SessionAccount>;
+  loadBranding?: typeof getOperatorBrandingSettings;
+  loadLogo?: typeof getOperatorLogo;
+  saveBranding?: typeof saveOperatorBranding;
 };
 
 const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
@@ -25,6 +34,11 @@ const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 const documentUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_DOCUMENT_BYTES }
+});
+const LOGO_MAX_BYTES = 2 * 1024 * 1024;
+const logoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: LOGO_MAX_BYTES }
 });
 
 const text = (value: unknown): string => String(value ?? "").trim();
@@ -48,6 +62,9 @@ export function createOperatorSettingsRouter(options: Options): Router {
   const csrf = requireCsrfToken({ appTitle: options.appTitle });
 
   const loadSession = options.loadSession ?? getSessionAccount;
+  const loadBranding = options.loadBranding ?? getOperatorBrandingSettings;
+  const loadLogo = options.loadLogo ?? getOperatorLogo;
+  const saveBranding = options.saveBranding ?? saveOperatorBranding;
   const requireSystemSettings = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const session = await loadSession(req.headers.cookie);
@@ -79,14 +96,27 @@ export function createOperatorSettingsRouter(options: Options): Router {
     });
   };
 
+  const readLogoUpload = (req: Request, res: Response, next: NextFunction) => {
+    logoUpload.single("logo")(req, res, (error: unknown) => {
+      if (error) {
+        res.locals.operatorSettingsUploadError =
+          error instanceof multer.MulterError && error.code === "LIMIT_FILE_SIZE"
+            ? "The logo must be 2 MB or smaller."
+            : "The logo upload could not be read.";
+      }
+      next();
+    });
+  };
+
   async function renderPage(res: Response, email: string, errors: string[] = [], notice = "", status = 200) {
-    const [overview, authorities] = await Promise.all([getSetupOverview(), listLicensingAuthorities()]);
+    const [overview, authorities, branding] = await Promise.all([getSetupOverview(), listLicensingAuthorities(), loadBranding()]);
     return res.status(status).render("pages/operator-settings", {
       title: "Operator & licence",
       appTitle: options.appTitle,
       email,
       overview,
       authorities,
+      branding,
       licenceReason: licenceStatusReason(overview),
       errors,
       notice
@@ -157,6 +187,48 @@ export function createOperatorSettingsRouter(options: Options): Router {
       } else {
         return await renderPage(res, actor.email, ["Unknown settings section."], "", 400);
       }
+      return res.redirect(303, "/settings/operator?notice=saved");
+    } catch (error) {
+      if (error instanceof SetupValidationError) {
+        return await renderPage(res, actor.email, [error.message], "", 400);
+      }
+      return next(error);
+    }
+  });
+
+  router.get("/operator/logo", async (_req, res, next) => {
+    try {
+      const logo = await loadLogo();
+      if (!logo) return res.sendStatus(404);
+      res.set({
+        "Cache-Control": "public, max-age=300",
+        "Content-Type": logo.mimeType,
+        "Content-Length": String(logo.content.length),
+        "Last-Modified": new Date(logo.updatedAt).toUTCString(),
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox"
+      });
+      return res.status(200).send(logo.content);
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post("/settings/operator/branding", requireSystemSettings, readLogoUpload, csrf, async (req, res, next) => {
+    const actor = res.locals.operatorSettingsActor as { userId: string; email: string; roles: string[] };
+    try {
+      if (res.locals.operatorSettingsUploadError) {
+        return await renderPage(res, actor.email, [res.locals.operatorSettingsUploadError], "", 400);
+      }
+      const file = (req as Request & { file?: Express.Multer.File }).file;
+      const input: OperatorBrandingInput = {
+        contactEmail: text(req.body.contactEmail),
+        contactPhone: text(req.body.contactPhone),
+        websiteUrl: text(req.body.websiteUrl),
+        logo: file ? { mimetype: file.mimetype, buffer: file.buffer, size: file.size } : null,
+        removeLogo: req.body.removeLogo === "on"
+      };
+      await saveBranding(actor, input);
       return res.redirect(303, "/settings/operator?notice=saved");
     } catch (error) {
       if (error instanceof SetupValidationError) {

@@ -36,10 +36,15 @@
               <% event.parameters.forEach((key, index) => { %>
                 <li>{{<%= index + 1 %>}} — <%= parameterLabels[key] %></li>
               <% }) %>
+              <% if (setting.includeOperatorDetails) { %>
+                <% ["operatorName", "operatorEmail", "operatorPhone", "operatorWebsite"].forEach((key, index) => { %>
+                  <li>{{<%= event.parameters.length + index + 1 %>}} — <%= parameterLabels[key] %></li>
+                <% }) %>
+              <% } %>
             </ol>
           </dd>
         </dl>
-        <p class="form-hint">Template content and approval are managed in Meta Business Suite.</p>
+        <p class="form-hint">Template content and approval are managed in Meta Business Suite. The optional operator parameters must be added to the Meta template and approved before enabling them here.</p>
       </section>
       <section class="panel rm-card">
         <h2>Sending configuration</h2>
@@ -58,6 +63,13 @@
           <div class="form-field">
             <label for="templateLanguage">Template language</label>
             <input id="templateLanguage" name="templateLanguage" type="text" maxlength="12" value="<%= setting.templateLanguage %>" required>
+          </div>
+          <div class="form-field">
+            <label>
+              <input type="checkbox" name="includeOperatorDetails" value="on" <%= setting.includeOperatorDetails ? "checked" : "" %>>
+              Append operator details after the existing template parameters
+            </label>
+            <p class="form-hint">When enabled, parameters are appended in this order: operator name, contact email, phone, website. Leave off until these four placeholders have been added to the approved Meta template.</p>
           </div>
           <button class="button" type="submit">Save notification</button>
         </form>

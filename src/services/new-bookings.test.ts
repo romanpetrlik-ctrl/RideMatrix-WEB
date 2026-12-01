@@ -343,3 +343,22 @@ test("browser price breakdown escapes labels, keeps lines separate and shows Tot
   assert.match(incomplete, /Not confirmed/);
   assert.match(incomplete, /1 item unresolved/);
 });
+
+test("price displays hide zero and inactive fees and public breakdowns omit pricing basis", () => {
+  const price = {
+    status: "complete",
+    total: "25.00",
+    lines: [
+      { type: "ride-fare", label: "Ride fare", status: "applied", amount: "25.00", basis: "Distance slab £2/mile" },
+      { type: "airport-fee", label: "Airport fee", status: "zero", amount: "0.00", basis: "Disabled" },
+      { type: "poi-fee", label: "Inactive POI", status: "not-applicable", amount: "0.00", basis: "Not configured" }
+    ]
+  };
+  const internal = newBookingClient.priceBreakdownHtml(price);
+  const publicView = newBookingClient.priceBreakdownHtml(price, true);
+  assert.equal((internal.match(/data-price-line=/g) ?? []).length, 1);
+  assert.match(internal, /Distance slab £2\/mile/);
+  assert.equal((publicView.match(/data-price-line=/g) ?? []).length, 1);
+  assert.doesNotMatch(publicView, /Basis|Distance slab|Disabled|Not configured/);
+  assert.match(publicView, /<th scope="col">Item<\/th><th scope="col">Status<\/th><th scope="col" class="booking-price__amount">Amount<\/th>/);
+});

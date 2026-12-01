@@ -17,6 +17,7 @@ import {
   type SendableWhatsAppEventSetting,
   type WhatsAppBookingEventType
 } from "./whatsapp-booking-notifications";
+import { getOperatorBrandingSettings } from "./operator-branding";
 
 type DeliveryEvent = "payment_link" | "payment_paid" | "payment_cancelled" | "customer_reminder_24h" | "driver_reminder_24h" | "live_status"
   | "customer_welcome"
@@ -90,7 +91,29 @@ export async function sendBookingEmail(row: DeliveryRow): Promise<void> {
       row.event_type === "driver_assignment"
     ? await getEmailTemplate(row.event_type)
     : null;
-  const templateValues = { payerName: row.recipient_name, ...row.payload };
+  const branding = await getOperatorBrandingSettings();
+  let logoUrl = "";
+  if (branding?.logoMimeType) {
+    let base: URL;
+    try {
+      base = new URL(String(process.env.APP_BASE_URL ?? "").trim());
+    } catch {
+      throw new Error("APP_BASE_URL must be a public HTTPS URL to include the operator logo in email.");
+    }
+    if (base.protocol !== "https:") {
+      throw new Error("APP_BASE_URL must be a public HTTPS URL to include the operator logo in email.");
+    }
+    logoUrl = new URL("/operator/logo", base).toString();
+  }
+  const templateValues = {
+    payerName: row.recipient_name,
+    ...row.payload,
+    operatorName: branding?.operatorName ?? "",
+    operatorEmail: branding?.contactEmail ?? "",
+    operatorPhone: branding?.contactPhone ?? "",
+    operatorWebsite: branding?.websiteUrl ?? "",
+    operatorLogoUrl: logoUrl
+  };
   const subject = emailTemplate
     ? renderEmailTemplate(emailTemplate.subjectTemplate, templateValues)
     : row.event_type === "payment_link"
@@ -104,15 +127,30 @@ export async function sendBookingEmail(row: DeliveryRow): Promise<void> {
         : row.event_type === "live_status"
           ? `Journey update: ${String(row.payload.reference ?? "")}`
           : `Journey reminder: ${String(row.payload.reference ?? "")}`;
-  const text = emailTemplate
+  const body = emailTemplate
     ? renderEmailTemplate(emailTemplate.bodyTemplate, templateValues)
     : messageText(row);
+  const signature = [
+    branding?.operatorName,
+    branding?.contactEmail ? `Email: ${branding.contactEmail}` : "",
+    branding?.contactPhone ? `Phone: ${branding.contactPhone}` : "",
+    branding?.websiteUrl ? `Website: ${branding.websiteUrl}` : ""
+  ].filter((value): value is string => Boolean(value));
+  const text = [body, ...signature].filter(Boolean).join("\n\n");
+  const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[character] ?? character);
+  const logoHtml = logoUrl
+    ? `<p><img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(branding?.operatorName ?? "Operator logo")}" style="max-width:180px;max-height:80px"></p>`
+    : "";
+  const html = `${logoHtml}<p>${escapeHtml(text).replace(/\n/g, "<br>")}</p>`;
   const transporter = createSmtpTransport(config);
   await transporter.sendMail({
     from: config.from,
     to: row.recipient_contact,
     subject: subject.replace(/[\r\n]+/g, " ").slice(0, 180),
     text,
+    html,
     messageId: `<${row.id}@ridematrix.local>`
   });
 }
@@ -140,7 +178,14 @@ export async function sendBookingWhatsApp(row: DeliveryRow, setting: SendableWha
   }
   const phone = parsePhoneNumberFromString(row.recipient_contact);
   if (!phone?.isValid()) throw new TypeError("WhatsApp recipient must be a valid international phone number.");
-  const templateParams = whatsAppTemplateParams(setting.eventType, row.payload);
+  const branding = setting.includeOperatorDetails ? await getOperatorBrandingSettings() : null;
+  const templateParams = whatsAppTemplateParams(setting.eventType, {
+    ...row.payload,
+    operatorName: branding?.operatorName,
+    operatorEmail: branding?.contactEmail,
+    operatorPhone: branding?.contactPhone,
+    operatorWebsite: branding?.websiteUrl
+  }, setting.includeOperatorDetails);
   const response = await fetch(`https://graph.facebook.com/${encodeURIComponent(apiVersion)}/${encodeURIComponent(phoneNumberId)}/messages`, {
     method: "POST",
     headers: {

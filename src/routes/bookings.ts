@@ -24,6 +24,8 @@ import type { BookingRoute } from "../services/booking-routing";
 import type { BookingPrice, BookingStops } from "../services/booking-pricing";
 import { buildCustomerQuote } from "../services/customer-quote";
 import { readMapConfiguration } from "../services/maps";
+import { getOperatorBrandingSettings, type OperatorBrandingSettings } from "../services/operator-branding";
+import { listVehicleClassesWithActiveVehicles } from "../services/vehicles";
 import {
   BookingNotificationError,
   resendBookingNotification,
@@ -78,6 +80,8 @@ export type BookingsRouterOptions = {
   resendNotification?: typeof resendBookingNotification;
   now?: () => Date;
   mapConfiguration?: () => { browserApiKey?: string; mapId?: string };
+  listPublicVehicleClasses?: typeof listVehicleClassesWithActiveVehicles;
+  loadOperatorBranding?: typeof getOperatorBrandingSettings;
 };
 
 class AuthorizationError extends Error {}
@@ -166,6 +170,16 @@ function serializeRoute(route: BookingRoute) {
   };
 }
 
+function serializePublicPrice(price: BookingPrice) {
+  return {
+    status: price.status,
+    total: price.total,
+    lines: price.lines
+      .filter((line) => line.status !== "not-applicable" && (line.amount === null || line.amount === undefined || Number(line.amount) !== 0))
+      .map(({ type, label, status, amount }) => ({ type, label, status, amount }))
+  };
+}
+
 export function createBookingsRouter(options: BookingsRouterOptions): Router {
   const router = Router();
   router.use("/bookings", noStoreProtectedResponse);
@@ -206,6 +220,11 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       return next(error);
     }
   };
+  const loadPublicVehicleClasses = options.listPublicVehicleClasses ?? listVehicleClassesWithActiveVehicles;
+  const loadPublicReferenceData = async (): Promise<PricingReferenceData> => {
+    const reference = await dependencies.loadReferenceData();
+    return { ...reference, vehicleClasses: await loadPublicVehicleClasses() };
+  };
 
   /** Read-only booking detail: dispatchers may view it, but every mutation keeps the admin-only guard. */
   const requireBookingReadSession = async (req: Request, res: Response, next: NextFunction) => {
@@ -233,6 +252,9 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
     }
   ) {
     const publicContext = res.locals.publicBooking as { email: string } | undefined;
+    const publicBranding: OperatorBrandingSettings | null = publicContext
+      ? await (options.loadOperatorBranding ?? getOperatorBrandingSettings)()
+      : null;
     const actor = (res.locals.bookingActor ?? { accountId: "", email: publicContext?.email ?? "" }) as BookingActor;
     const managers = publicContext ? [] : await listManagers();
     const selected = !publicContext && draft.customerId && !managers.some((manager) => manager.customerId === draft.customerId)
@@ -265,6 +287,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       cargoSummaryText: cargoSummary(counts, draft.childSeatRequired === "yes", draft.boosterRequired === "yes"),
       createdByEmail: actor.email,
       isPublicBooking: Boolean(publicContext),
+      publicBranding,
       publicEmail: publicContext?.email ?? "",
       publicBookingError: res.locals.publicBookingError ?? "",
       quoteEndpoint: publicContext ? "/public-booking/quote" : "/bookings/quote",
@@ -330,7 +353,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
   router.get(["/public-booking", "/public-booking/form"], async (_req, res, next) => {
     try {
       const draft = publicBookingDraft(undefined, dependencies.now());
-      const reference = await dependencies.loadReferenceData();
+      const reference = await loadPublicReferenceData();
       return await renderPublicBookingForm(res, 200, draft, reference, {});
     } catch (error) {
       return next(error);
@@ -342,7 +365,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       const draft = publicBookingDraft(req.body, dependencies.now());
       const emailError = publicEmailError(draft.newCustomerEmail);
       if (emailError) return res.status(422).json({ ok: false, errors: [emailError] });
-      const reference = await dependencies.loadReferenceData();
+      const reference = await loadPublicReferenceData();
       const { errors, booking } = await validateNewBooking(draft, reference, dependencies, async () => null);
       if (!booking) return res.status(422).json({ ok: false, errors });
       const quote = await quoteJourney(booking, reference, dependencies.computeRoute);
@@ -351,7 +374,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
         errors: [],
         stops: serializeStops(booking.stops),
         route: serializeRoute(quote.route),
-        price: quote.price,
+        price: serializePublicPrice(quote.price),
         fingerprint: quote.fingerprint
       });
     } catch (error) {
@@ -362,7 +385,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
   router.post("/public-booking", publicSaveRateLimit, async (req, res, next) => {
     try {
       const draft = publicBookingDraft(req.body, dependencies.now());
-      const reference = await dependencies.loadReferenceData();
+      const reference = await loadPublicReferenceData();
       const emailError = publicEmailError(draft.newCustomerEmail);
       if (emailError) {
         return await renderPublicBookingForm(res, 422, draft, reference, {

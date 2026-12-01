@@ -26,6 +26,7 @@
       <% const registered = overview.addressDetails.registeredPho || {}; %>
       <% const operational = overview.addressDetails.operational || {}; %>
       <% const licence = overview.licence; %>
+      <% const businessBranding = branding || { contactEmail: "", contactPhone: "", websiteUrl: "", logoMimeType: null, logoUpdatedAt: null }; %>
 
       <section class="panel rm-card">
         <h2>Operator</h2>
@@ -46,6 +47,42 @@
           </div>
           <button class="button" type="submit">Save operator</button>
         </form>
+      </section>
+
+      <section class="panel rm-card">
+        <h2>Business contact &amp; branding</h2>
+        <% if (businessBranding.logoMimeType) { %>
+          <p>Current logo:</p>
+          <img src="/operator/logo?v=<%= encodeURIComponent(businessBranding.logoUpdatedAt || "") %>" alt="Current operator logo" class="operator-settings__logo">
+        <% } else { %>
+          <p>No operator logo uploaded.</p>
+        <% } %>
+        <form method="post" action="/settings/operator/branding" enctype="multipart/form-data">
+          <%- locals.csrfField || "" %>
+          <div class="form-field">
+            <label for="contactEmail">Business contact email</label>
+            <input id="contactEmail" name="contactEmail" type="email" maxlength="254" value="<%= businessBranding.contactEmail %>">
+          </div>
+          <div class="form-field">
+            <label for="contactPhone">Business phone</label>
+            <input id="contactPhone" name="contactPhone" type="tel" maxlength="50" value="<%= businessBranding.contactPhone %>">
+          </div>
+          <div class="form-field">
+            <label for="websiteUrl">Website (HTTPS)</label>
+            <input id="websiteUrl" name="websiteUrl" type="url" maxlength="2048" placeholder="https://example.com" value="<%= businessBranding.websiteUrl %>">
+          </div>
+          <div class="form-field">
+            <label for="operatorLogo">Operator logo (PNG, JPEG or WebP, max 2 MB)</label>
+            <input id="operatorLogo" name="logo" type="file" accept="image/png,image/jpeg,image/webp">
+          </div>
+          <% if (businessBranding.logoMimeType) { %>
+            <div class="form-field">
+              <label><input type="checkbox" name="removeLogo" value="on"> Remove current logo</label>
+            </div>
+          <% } %>
+          <button class="button" type="submit">Save contact &amp; branding</button>
+        </form>
+        <p class="form-hint">The operator name is taken from the profile above. These contact details are available to email templates and can optionally be appended to approved WhatsApp templates.</p>
       </section>
 
       <% [
