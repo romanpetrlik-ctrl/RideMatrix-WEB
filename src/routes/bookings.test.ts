@@ -226,6 +226,7 @@ test("public widget loads without a staff session and estimates an indicative cl
     roles: null,
     csrf: true,
     loadSession: async () => { throw new Error("Public booking must not require a staff session."); },
+    loadOperatorBranding: async () => { throw new Error("The anonymous widget must not load operator branding."); },
     publicBookingFlow: {
       ...publicFlowMocks(),
       createWidgetDraft: async (journey) => { savedJourney = journey; return "widget-token"; }
@@ -236,6 +237,8 @@ test("public widget loads without a staff session and estimates an indicative cl
     const html = await response.text();
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("content-security-policy"), "frame-ancestors *");
+    assert.match(html, /<title>Book a journey<\/title>/);
+    assert.doesNotMatch(html, /operator branding|operator logo|<img|RideMatrix/);
     assert.match(html, /data-widget-form/);
     assert.match(html, /From/);
     assert.match(html, /Book Now/);

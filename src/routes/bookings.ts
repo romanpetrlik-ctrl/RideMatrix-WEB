@@ -404,8 +404,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       res.set("Referrer-Policy", "no-referrer");
       return res.status(200).render("pages/public-booking/widget", {
         title: "Book a journey",
-        appTitle: options.appTitle,
-        branding: await (options.loadOperatorBranding ?? getOperatorBrandingSettings)(),
+        appTitle: "",
         mapsBrowserApiKey: maps.browserApiKey ?? ""
       });
     } catch (error) {

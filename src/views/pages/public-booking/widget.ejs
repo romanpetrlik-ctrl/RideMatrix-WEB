@@ -3,12 +3,6 @@
   <%- include("../../partials/head", { title, appTitle }) %>
   <body class="booking-widget-body">
     <main class="booking-widget" data-booking-widget data-maps-key="<%= mapsBrowserApiKey %>">
-      <header class="booking-widget__brand">
-        <% if (branding && branding.logoMimeType) { %>
-          <img src="/operator/logo?v=<%= encodeURIComponent(branding.logoUpdatedAt || "") %>" alt="" class="booking-widget__logo">
-        <% } %>
-        <strong><%= branding && branding.operatorName ? branding.operatorName : appTitle %></strong>
-      </header>
       <h1>Book a journey</h1>
       <p class="booking-widget__intro">Enter your journey details to see an indicative price range across our available vehicle categories.</p>
       <form data-widget-form novalidate>
