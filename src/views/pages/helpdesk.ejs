@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+  <%- include("../partials/head", { title, appTitle }) %>
+  <body>
+    <main class="container public-hub" aria-labelledby="helpdesk-title">
+      <a class="public-hub__back" href="/">← RideMatrix home</a>
+      <section class="panel rm-card public-hub__panel">
+        <p class="eyebrow">RideMatrix</p>
+        <h1 id="helpdesk-title">Helpdesk</h1>
+        <p>If your RideMatrix installation cannot send a request, contact the operator directly using the details below.</p>
+        <% if (branding && branding.contactEmail) { %>
+          <p>Email: <a href="mailto:<%= branding.contactEmail %>"><%= branding.contactEmail %></a></p>
+        <% } %>
+        <% if (branding && branding.contactPhone) { %>
+          <p>Phone: <a href="tel:<%= encodeURIComponent(branding.contactPhone) %>"><%= branding.contactPhone %></a></p>
+        <% } %>
+        <% if (branding && branding.websiteUrl) { %>
+          <p>Website: <a href="<%= branding.websiteUrl %>" rel="noopener noreferrer"><%= branding.websiteUrl %></a></p>
+        <% } %>
+        <% if (!branding || (!branding.contactEmail && !branding.contactPhone && !branding.websiteUrl)) { %>
+          <p>Support contact details have not been configured. Please contact your RideMatrix administrator.</p>
+        <% } %>
+      </section>
+    </main>
+  </body>
+</html>

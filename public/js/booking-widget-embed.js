@@ -3,7 +3,7 @@
 
   var script = document.currentScript;
   if (!script) return;
-  var origin = "https://booking.ridematrix.uk";
+  var origin = "https://app.ridematrix.uk";
   var target = script.dataset.target ? document.getElementById(script.dataset.target) : script.parentElement;
   if (!target) return;
 

@@ -126,12 +126,12 @@ export async function sendPublicBookingVerification(
   if (!config) throw new Error("Email delivery is not configured. Contact the booking operator.");
   let baseUrl: URL;
   try {
-    baseUrl = new URL(String(process.env.PUBLIC_BOOKING_BASE_URL ?? process.env.APP_BASE_URL ?? "").trim());
+    baseUrl = new URL(String(process.env.APP_BASE_URL ?? "").trim());
   } catch {
-    throw new Error("PUBLIC_BOOKING_BASE_URL or APP_BASE_URL must be configured before email verification can be sent.");
+    throw new Error("APP_BASE_URL must be configured before email verification can be sent.");
   }
   if (baseUrl.protocol !== "https:" && baseUrl.hostname !== "localhost" && baseUrl.hostname !== "127.0.0.1") {
-    throw new Error("PUBLIC_BOOKING_BASE_URL or APP_BASE_URL must use HTTPS before email verification can be sent.");
+    throw new Error("APP_BASE_URL must use HTTPS before email verification can be sent.");
   }
 
   const token = newToken();
