@@ -61,14 +61,17 @@ async function startServer() {
   // Issues a signed, cookie-bound CSRF token for every response and validates
   // it on every state-changing request (see docs/csrf-protection.md).
   app.use("/booking-authorization", bookingAuthorizationResponseHeaders);
-  app.use(createCsrfProtection({ appTitle }));
+  app.use(createCsrfProtection({
+    appTitle,
+    skipPaths: ["/public-booking/widget/quote", "/public-booking/start"]
+  }));
   app.use(createBookingAuthorizationRouter({ appTitle }));
   app.use(createLayoutContextMiddleware());
   app.use(createSystemStatusBarViewModelMiddleware());
   app.use(createSetupGateMiddleware());
 
   app.get("/", (_req, res) => {
-    res.redirect("/public-booking");
+    res.redirect("/booking-widget");
   });
 
   app.use(createAccessRouter({ appTitle }));

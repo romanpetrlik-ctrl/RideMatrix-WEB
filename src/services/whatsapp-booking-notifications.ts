@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { query } from "../database/connection";
 
 export type WhatsAppTemplateParameterKey = "reference" | "serviceDateTime" | "pickup" | "dropoff" | "status"
-  | "paymentUrl" | "amount" | "currency" | "driverName" | "vehicleRegistration";
+  | "paymentUrl" | "amount" | "currency" | "driverName" | "vehicleRegistration"
+  | "operatorName" | "operatorEmail" | "operatorPhone" | "operatorWebsite";
 
 export const WHATSAPP_BOOKING_EVENTS = [
   {
@@ -77,7 +78,11 @@ export const WHATSAPP_PARAMETER_LABELS: Record<WhatsAppTemplateParameterKey, str
   amount: "Payment amount",
   currency: "Currency",
   driverName: "Assigned driver",
-  vehicleRegistration: "Vehicle registration"
+  vehicleRegistration: "Vehicle registration",
+  operatorName: "Operator name",
+  operatorEmail: "Operator contact email",
+  operatorPhone: "Operator phone",
+  operatorWebsite: "Operator website"
 };
 
 export type WhatsAppEventSetting = {
@@ -85,6 +90,7 @@ export type WhatsAppEventSetting = {
   enabled: boolean;
   templateName: string | null;
   templateLanguage: string;
+  includeOperatorDetails: boolean;
   updatedAt: string | null;
   updatedByEmail: string | null;
 };
@@ -107,10 +113,19 @@ export function isWhatsAppBookingEventType(eventType: string): eventType is What
   return Boolean(getWhatsAppBookingEvent(eventType));
 }
 
-export function whatsAppTemplateParams(eventType: WhatsAppBookingEventType, values: Record<string, unknown>): string[] {
+export function whatsAppTemplateParams(
+  eventType: WhatsAppBookingEventType,
+  values: Record<string, unknown>,
+  includeOperatorDetails = false
+): string[] {
   const definition = getWhatsAppBookingEvent(eventType);
   if (!definition) throw new TypeError(`Unknown WhatsApp booking event: ${eventType}`);
-  return definition.parameters.map((key) => String(values[key] ?? ""));
+  return [
+    ...definition.parameters.map((key) => String(values[key] ?? "")),
+    ...(includeOperatorDetails
+      ? ["operatorName", "operatorEmail", "operatorPhone", "operatorWebsite"].map((key) => String(values[key] ?? ""))
+      : [])
+  ];
 }
 
 export function validateWhatsAppEventSetting(input: {
@@ -118,7 +133,8 @@ export function validateWhatsAppEventSetting(input: {
   enabled: boolean;
   templateName: string;
   templateLanguage: string;
-}): { enabled: boolean; templateName: string | null; templateLanguage: string } {
+  includeOperatorDetails?: boolean;
+}): { enabled: boolean; templateName: string | null; templateLanguage: string; includeOperatorDetails: boolean } {
   if (!getWhatsAppBookingEvent(input.eventType)) throw new TypeError("Unknown WhatsApp booking notification.");
   const templateName = input.templateName.trim();
   const templateLanguage = input.templateLanguage.trim();
@@ -134,7 +150,8 @@ export function validateWhatsAppEventSetting(input: {
   return {
     enabled: input.enabled,
     templateName: templateName || null,
-    templateLanguage
+    templateLanguage,
+    includeOperatorDetails: Boolean(input.includeOperatorDetails)
   };
 }
 
@@ -151,6 +168,7 @@ type SettingRow = {
   enabled: boolean;
   template_name: string | null;
   template_language: string;
+  include_operator_details: boolean;
   updated_at: string | null;
   updated_by_email: string | null;
 };
@@ -161,6 +179,7 @@ function mapSetting(row: SettingRow): WhatsAppEventSetting {
     enabled: row.enabled,
     templateName: row.template_name,
     templateLanguage: row.template_language,
+    includeOperatorDetails: row.include_operator_details,
     updatedAt: row.updated_at,
     updatedByEmail: row.updated_by_email
   };
@@ -168,7 +187,7 @@ function mapSetting(row: SettingRow): WhatsAppEventSetting {
 
 export async function listWhatsAppBookingNotificationSettings(client?: PoolClient): Promise<WhatsAppEventSetting[]> {
   const result = await runQuery<SettingRow>(client,
-    `SELECT event_type, enabled, template_name, template_language, updated_at, updated_by_email
+    `SELECT event_type, enabled, template_name, template_language, include_operator_details, updated_at, updated_by_email
        FROM whatsapp_booking_notification_settings`
   );
   const byType = new Map(result.rows.map((row) => [row.event_type, mapSetting(row)]));
@@ -177,6 +196,7 @@ export async function listWhatsAppBookingNotificationSettings(client?: PoolClien
     enabled: false,
     templateName: null,
     templateLanguage: "en_GB",
+    includeOperatorDetails: false,
     updatedAt: null,
     updatedByEmail: null
   });
@@ -228,17 +248,18 @@ export async function saveWhatsAppBookingNotificationSetting(input: {
   enabled: boolean;
   templateName: string;
   templateLanguage: string;
+  includeOperatorDetails?: boolean;
   actorId: string;
   actorEmail: string;
 }): Promise<WhatsAppEventSetting> {
   const valid = validateWhatsAppEventSetting(input);
   const result = await query<SettingRow>(
     `UPDATE whatsapp_booking_notification_settings
-        SET enabled = $2, template_name = $3, template_language = $4,
-            updated_by_account_id = $5, updated_by_email = $6, updated_at = CURRENT_TIMESTAMP
+        SET enabled = $2, template_name = $3, template_language = $4, include_operator_details = $5,
+            updated_by_account_id = $6, updated_by_email = $7, updated_at = CURRENT_TIMESTAMP
       WHERE event_type = $1
-      RETURNING event_type, enabled, template_name, template_language, updated_at, updated_by_email`,
-    [input.eventType, valid.enabled, valid.templateName, valid.templateLanguage, input.actorId, input.actorEmail]
+      RETURNING event_type, enabled, template_name, template_language, include_operator_details, updated_at, updated_by_email`,
+    [input.eventType, valid.enabled, valid.templateName, valid.templateLanguage, input.includeOperatorDetails, input.actorId, input.actorEmail]
   );
   const row = result.rows[0];
   if (!row) throw new Error("WhatsApp booking notification settings have not been initialized.");

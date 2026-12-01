@@ -33,7 +33,7 @@ test("unknown events cannot be configured", () => {
 });
 
 test("only enabled settings with a template are sendable", () => {
-  const base = { eventType: "booking_received" as const, templateLanguage: "en_GB", updatedAt: null, updatedByEmail: null };
+  const base = { eventType: "booking_received" as const, templateLanguage: "en_GB", includeOperatorDetails: false, updatedAt: null, updatedByEmail: null };
   assert.equal(isWhatsAppEventSendable({ ...base, enabled: false, templateName: "booking_received" }), false);
   assert.equal(isWhatsAppEventSendable({ ...base, enabled: true, templateName: null }), false);
   assert.equal(isWhatsAppEventSendable(undefined), false);
@@ -63,6 +63,20 @@ test("template parameters follow the documented order for each event", () => {
   assert.deepEqual(whatsAppTemplateParams("booking_accepted", values), ["RM-1", "2030-01-02 09:00", "A", "B"]);
   assert.deepEqual(whatsAppTemplateParams("driver_reminder_24h", values), ["RM-1", "2030-01-02 09:00", "A"]);
   assert.deepEqual(whatsAppTemplateParams("live_status", values), ["RM-1", "En route"]);
+});
+
+test("operator WhatsApp details are appended only when explicitly enabled", () => {
+  const values = {
+    reference: "RM-1",
+    operatorName: "Example Cars",
+    operatorEmail: "bookings@example.test",
+    operatorPhone: "+44 1234 567890",
+    operatorWebsite: "https://example.test"
+  };
+  assert.deepEqual(whatsAppTemplateParams("booking_received", values), ["RM-1", "", "", ""]);
+  assert.deepEqual(whatsAppTemplateParams("booking_received", values, true), [
+    "RM-1", "", "", "", "Example Cars", "bookings@example.test", "+44 1234 567890", "https://example.test"
+  ]);
 });
 
 test("registry includes manually resendable WhatsApp notifications with defined recipients", () => {

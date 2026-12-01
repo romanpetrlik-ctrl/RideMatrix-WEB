@@ -163,6 +163,7 @@ export function createWhatsAppBookingNotificationsRouter(options: WhatsAppSettin
         enabled: req.body?.enabled === "on",
         templateName: String(req.body?.templateName ?? ""),
         templateLanguage: String(req.body?.templateLanguage ?? ""),
+        includeOperatorDetails: req.body?.includeOperatorDetails === "on",
         actorId: actor.id,
         actorEmail: actor.email
       });
@@ -180,6 +181,7 @@ export function createWhatsAppBookingNotificationsRouter(options: WhatsAppSettin
             enabled: req.body?.enabled === "on",
             templateName: String(req.body?.templateName ?? "").trim() || null,
             templateLanguage: String(req.body?.templateLanguage ?? "").trim() || "en_GB",
+            includeOperatorDetails: req.body?.includeOperatorDetails === "on",
             updatedAt: null,
             updatedByEmail: null
           },

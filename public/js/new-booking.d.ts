@@ -26,7 +26,7 @@ declare const newBooking: {
   nextViaToAdd(viaActive: ViaState): "via1" | "via2" | null;
   removeVia(viaActive: ViaState, key: "via1" | "via2"): ViaState & { shiftVia2IntoVia1: boolean };
   routeSummary(route: RouteLike): { distance: string; duration: string; charges: string; message: string };
-  priceBreakdownHtml(price: PriceLike): string;
+  priceBreakdownHtml(price: PriceLike, publicBooking?: boolean): string;
   init(doc: Document): void;
 };
 

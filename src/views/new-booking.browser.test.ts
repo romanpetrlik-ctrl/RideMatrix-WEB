@@ -248,7 +248,7 @@ test("New Booking page keeps passengers in sync, orders vias and renders server 
       ["Pickup: Airport X — Arrivals", "Via: Airport X — Departures", "Via: Typed Lane (unverified — no coordinates)", "Drop-off: Hotel One — Lobby"]
     );
     assert.deepEqual(await page.locator("[data-price-line]").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-price-line"))),
-      ["ride-fare", "airport-pickup-fee", "location-discount", "airport-dropoff-fee"]);
+      ["ride-fare", "airport-pickup-fee", "location-discount"]);
     assert.match(await page.locator("[data-price-total]").textContent() ?? "", /Total payable\s*£41\.80/);
     assert.equal(await value("[data-quoted-total]"), "41.80");
     assert.equal(await page.locator("[data-unresolved-ack]").isVisible(), false);

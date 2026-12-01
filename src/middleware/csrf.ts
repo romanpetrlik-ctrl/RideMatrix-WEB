@@ -33,6 +33,7 @@ export type CsrfProtectionOptions = {
   /** Defaults to true when NODE_ENV=production so the cookie is HTTPS-only. */
   cookieSecure?: boolean;
   maxAgeMs?: number;
+  skipPaths?: readonly string[];
 };
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -120,9 +121,11 @@ export function createCsrfProtection(options: CsrfProtectionOptions = {}): Reque
   const appTitle = options.appTitle || process.env.APP_TITLE || "RideMatrix";
   const maxAgeMs = options.maxAgeMs ?? DEFAULT_TOKEN_MAX_AGE_MS;
   const secure = options.cookieSecure ?? process.env.NODE_ENV === "production";
+  const skipPaths = new Set(options.skipPaths ?? []);
   const validate = requireCsrfToken({ appTitle });
 
   return (req: Request, res: Response, next: NextFunction) => {
+    if (!SAFE_METHODS.has(req.method) && skipPaths.has(req.path)) return next();
     let cookieSecret = readCookie(req.headers.cookie, CSRF_COOKIE_NAME);
 
     if (!cookieSecret) {

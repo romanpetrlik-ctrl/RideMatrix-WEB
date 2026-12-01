@@ -215,7 +215,12 @@ export const EMAIL_TEMPLATE_VARIABLES = {
   amount: "Amount",
   currency: "Currency",
   driverName: "Assigned driver",
-  vehicleRegistration: "Vehicle registration"
+  vehicleRegistration: "Vehicle registration",
+  operatorName: "Operator name",
+  operatorEmail: "Operator contact email",
+  operatorPhone: "Operator phone",
+  operatorWebsite: "Operator website",
+  operatorLogoUrl: "Operator logo URL"
 } as const;
 
 const DEFAULT_EMAIL_TEMPLATES: Record<EmailTemplateEvent, Pick<EmailTemplate, "subjectTemplate" | "bodyTemplate">> = {

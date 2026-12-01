@@ -1049,7 +1049,7 @@ async function syncPostSetupLicenceStatus(
 }
 
 // Appends a full snapshot of the operator, its addresses and PHO licences after a post-setup change.
-async function appendOperatorConfigurationHistory(
+export async function appendOperatorConfigurationHistory(
   operatorId: string,
   changeType: string,
   actor: SetupActor,
@@ -1063,7 +1063,8 @@ async function appendOperatorConfigurationHistory(
        jsonb_build_object(
          'operator', (SELECT to_jsonb(o) FROM operators o WHERE o.id = $3),
          'addresses', COALESCE((SELECT jsonb_agg(to_jsonb(a)) FROM operator_addresses a WHERE a.operator_id = $3), '[]'::jsonb),
-         'licences', COALESCE((SELECT jsonb_agg(to_jsonb(l)) FROM operator_licences l WHERE l.operator_id = $3 AND l.licence_type = 'pho'), '[]'::jsonb)
+         'licences', COALESCE((SELECT jsonb_agg(to_jsonb(l)) FROM operator_licences l WHERE l.operator_id = $3 AND l.licence_type = 'pho'), '[]'::jsonb),
+         'branding', (SELECT to_jsonb(b) - 'logo_data' FROM operator_branding_settings b WHERE b.operator_id = $3)
        ),
        $4, $5, $6
      FROM operator_configuration_history`,

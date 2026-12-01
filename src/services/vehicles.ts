@@ -108,6 +108,24 @@ export async function listVehicleClasses(client?: Queryable): Promise<VehicleCla
   return result.rows;
 }
 
+export async function listVehicleClassesWithActiveVehicles(client?: Queryable): Promise<VehicleClass[]> {
+  const result = await db(client).query<VehicleClass>(
+    `SELECT vc.key, vc.label
+       FROM vehicle_classes vc
+      WHERE vc.active = TRUE
+        AND EXISTS (
+          SELECT 1
+            FROM vehicle_class_assignments vca
+            JOIN vehicles v ON v.id = vca.vehicle_id
+           WHERE vca.vehicle_class_key = vc.key
+             AND vca.unassigned_at IS NULL
+             AND v.status = 'active'
+        )
+      ORDER BY vc.label`
+  );
+  return result.rows;
+}
+
 export async function listVehicleClassesForManagement(client?: Queryable): Promise<ManagedVehicleClass[]> {
   const result = await db(client).query<ManagedVehicleClass>(
     "SELECT key, label, active FROM vehicle_classes ORDER BY label"

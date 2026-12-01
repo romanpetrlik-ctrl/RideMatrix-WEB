@@ -78,6 +78,11 @@ test("manual booking email templates accept confirmation and driver assignment v
     subjectTemplate: "Driver for {{reference}}",
     bodyTemplate: "{{driverName}} · {{vehicleRegistration}}"
   }).eventType, "driver_assignment");
+  assert.equal(validateEmailTemplate({
+    eventType: "booking_received",
+    subjectTemplate: "Booking for {{operatorName}}",
+    bodyTemplate: "{{operatorEmail}} · {{operatorPhone}} · {{operatorWebsite}} · {{operatorLogoUrl}}"
+  }).eventType, "booking_received");
 });
 
 test("integration configuration encryption protects saved email credentials", () => {

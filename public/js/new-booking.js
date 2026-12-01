@@ -103,23 +103,30 @@
     return text.startsWith("-") ? `−£${text.slice(1)}` : `£${text}`;
   }
 
-  /** Mirrors src/views/partials/booking-price-breakdown.ejs. */
-  function priceBreakdownHtml(price) {
+  /**
+   * Mirrors src/views/partials/booking-price-breakdown.ejs.
+   * @param {any} price
+   * @param {boolean} [publicBooking]
+   */
+  function priceBreakdownHtml(price, publicBooking = false) {
     if (!price) {
       return '<div class="booking-price" data-booking-price data-price-status="pending"><p class="booking-price__pending" data-booking-price-pending>Select pickup, drop-off and a service date/time to calculate the itemized price.</p></div>';
     }
-    const rows = price.lines.map((line) => `<tr class="booking-price__line booking-price__line--${escapeHtml(line.status)}" data-price-line="${escapeHtml(line.type)}" data-price-line-status="${escapeHtml(line.status)}">`
+    const visibleLines = price.lines.filter((line) => line.status !== "not-applicable" && (line.amount === null || line.amount === undefined || Number(line.amount) !== 0));
+    const rows = visibleLines.map((line) => `<tr class="booking-price__line booking-price__line--${escapeHtml(line.status)}" data-price-line="${escapeHtml(line.type)}" data-price-line-status="${escapeHtml(line.status)}">`
       + `<th scope="row">${escapeHtml(line.label)}</th>`
       + `<td><span class="booking-price__status booking-price__status--${escapeHtml(line.status)}">${escapeHtml(STATUS_LABELS[line.status] || line.status)}</span></td>`
-      + `<td class="booking-price__basis">${escapeHtml(line.basis)}</td>`
+      + (publicBooking ? "" : `<td class="booking-price__basis">${escapeHtml(line.basis)}</td>`)
       + `<td class="booking-price__amount">${escapeHtml(formatAmount(line.amount))}</td></tr>`).join("");
-    const unresolved = price.lines.filter((line) => line.status === "unresolved").length;
+    const unresolved = visibleLines.filter((line) => line.status === "unresolved").length;
     const total = price.status === "complete" ? escapeHtml(formatAmount(price.total)) : "Not confirmed";
     return `<div class="booking-price" data-booking-price data-price-status="${escapeHtml(price.status)}">`
       + '<table class="booking-price__table"><caption class="visually-hidden">Itemized price breakdown</caption>'
-      + '<thead><tr><th scope="col">Item</th><th scope="col">Status</th><th scope="col">Basis</th><th scope="col" class="booking-price__amount">Amount</th></tr></thead>'
+      + (publicBooking
+        ? '<thead><tr><th scope="col">Item</th><th scope="col">Status</th><th scope="col" class="booking-price__amount">Amount</th></tr></thead>'
+        : '<thead><tr><th scope="col">Item</th><th scope="col">Status</th><th scope="col">Basis</th><th scope="col" class="booking-price__amount">Amount</th></tr></thead>')
       + `<tbody>${rows}</tbody>`
-      + `<tfoot><tr class="booking-price__total" data-price-total><th scope="row" colspan="3">Total payable</th><td class="booking-price__amount"><strong>${total}</strong></td></tr></tfoot></table>`
+      + `<tfoot><tr class="booking-price__total" data-price-total><th scope="row" colspan="${publicBooking ? 2 : 3}">Total payable</th><td class="booking-price__amount"><strong>${total}</strong></td></tr></tfoot></table>`
       + (price.status === "complete" ? "" : `<p class="notice notice--critical booking-price__incomplete" role="status">Price incomplete: ${plural(unresolved, "item", "items")} unresolved. No total is payable or confirmed until every item is resolved.</p>`)
       + "</div>";
   }
@@ -368,7 +375,7 @@
       summary.charges.textContent = text.charges;
       summary.message.textContent = text.message;
       summary.stops.innerHTML = result ? stopListHtml(result.stops) : "";
-      priceContainer.innerHTML = priceBreakdownHtml(result ? result.price : null);
+      priceContainer.innerHTML = priceBreakdownHtml(result ? result.price : null, publicBooking);
       quotedStatus.value = result ? result.price.status : "";
       quotedTotal.value = result && result.price.total ? result.price.total : "";
       quoteFingerprint.value = result ? result.fingerprint : "";
