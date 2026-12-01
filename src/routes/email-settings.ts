@@ -1,9 +1,11 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
+import { rateLimit } from "express-rate-limit";
 import { requireCsrfToken } from "../middleware/csrf";
 import { noStoreProtectedResponse } from "../middleware/no-store";
 import { getSessionAccount, type SessionAccount } from "../services/api";
 import {
   EMAIL_TEMPLATE_EVENTS,
+  EMAIL_TEMPLATE_SAMPLE_VALUES,
   EMAIL_TEMPLATE_VARIABLES,
   getEmailMessagingSettings,
   getEmailTemplate,
@@ -16,7 +18,11 @@ import {
   type EmailTemplate
 } from "../services/email-templates";
 import type { EmailDeliveryMode } from "../services/email-templates";
-import { testEmailDeliveryConnection } from "../services/booking-delivery";
+import {
+  EmailTemplateTestConfigurationError,
+  sendEmailTemplateTest,
+  testEmailDeliveryConnection
+} from "../services/booking-delivery";
 
 type Options = {
   appTitle: string;
@@ -24,6 +30,7 @@ type Options = {
   getSettings?: typeof getEmailMessagingSettings;
   saveSettings?: typeof saveEmailMessagingSettings;
   testConnection?: typeof testEmailDeliveryConnection;
+  sendTemplateTest?: typeof sendEmailTemplateTest;
   markTested?: typeof markEmailDeliveryTested;
   listTemplates?: typeof listEmailTemplates;
   getTemplate?: typeof getEmailTemplate;
@@ -40,6 +47,7 @@ export function createEmailSettingsRouter(options: Options): Router {
   const getSettings = options.getSettings ?? getEmailMessagingSettings;
   const saveSettings = options.saveSettings ?? saveEmailMessagingSettings;
   const testConnection = options.testConnection ?? testEmailDeliveryConnection;
+  const sendTemplateTest = options.sendTemplateTest ?? sendEmailTemplateTest;
   const markTested = options.markTested ?? markEmailDeliveryTested;
   const listTemplates = options.listTemplates ?? listEmailTemplates;
   const getTemplate = options.getTemplate ?? getEmailTemplate;
@@ -47,6 +55,12 @@ export function createEmailSettingsRouter(options: Options): Router {
   const isDeliveryConfigured = options.isDeliveryConfigured ?? ((mode) => isEmailDeliveryConfigured(mode));
   router.use(BASE_PATH, noStoreProtectedResponse);
   const csrf = requireCsrfToken({ appTitle: options.appTitle });
+  const templateTestRateLimit = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 5,
+    standardHeaders: true,
+    legacyHeaders: false
+  });
 
   const requireSuperuser = async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -172,13 +186,7 @@ export function createEmailSettingsRouter(options: Options): Router {
     try {
       const template = await getTemplate(String(req.params.eventType));
       if (!template) return res.status(404).render("pages/unavailable", { title: "Not found", appTitle: options.appTitle });
-      const sampleValues = {
-        payerName: "Alex Passenger",
-        reference: "RM-2030",
-        paymentUrl: "https://checkout.stripe.com/example",
-        amount: "125.00",
-        currency: "GBP"
-      };
+      const sampleValues = EMAIL_TEMPLATE_SAMPLE_VALUES;
       return res.render("pages/email-template-edit", {
         title: "Edit email template",
         appTitle: options.appTitle,
@@ -189,11 +197,33 @@ export function createEmailSettingsRouter(options: Options): Router {
           subject: renderEmailTemplate(template.subjectTemplate, sampleValues),
           body: renderEmailTemplate(template.bodyTemplate, sampleValues)
         },
-        notice: req.query.notice === "saved" ? "saved" : "",
+        notice: ["saved", "test-email-sent", "invalid-recipient", "delivery-not-ready", "test-email-failed"]
+          .includes(String(req.query.notice)) ? String(req.query.notice) : "",
         error: ""
       });
     } catch (error) {
       return next(error);
+    }
+  });
+
+  router.post(`${TEMPLATE_PATH}/:eventType/test-send`, requireSuperuser, csrf, templateTestRateLimit, async (req, res) => {
+    const eventType = String(req.params.eventType);
+    if (!EMAIL_TEMPLATE_EVENTS.includes(eventType as (typeof EMAIL_TEMPLATE_EVENTS)[number])) {
+      return res.status(404).render("pages/unavailable", { title: "Not found", appTitle: options.appTitle });
+    }
+    const recipient = String(req.body?.recipient ?? "").trim();
+    if (recipient.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
+      return res.redirect(303, `${TEMPLATE_PATH}/${encodeURIComponent(eventType)}?notice=invalid-recipient`);
+    }
+    try {
+      await sendTemplateTest({ eventType: eventType as (typeof EMAIL_TEMPLATE_EVENTS)[number], recipient });
+      return res.redirect(303, `${TEMPLATE_PATH}/${encodeURIComponent(eventType)}?notice=test-email-sent`);
+    } catch (error) {
+      if (error instanceof EmailTemplateTestConfigurationError) {
+        return res.redirect(303, `${TEMPLATE_PATH}/${encodeURIComponent(eventType)}?notice=delivery-not-ready`);
+      }
+      console.error("Email template test send failed:", error);
+      return res.redirect(303, `${TEMPLATE_PATH}/${encodeURIComponent(eventType)}?notice=test-email-failed`);
     }
   });
 
@@ -222,13 +252,7 @@ export function createEmailSettingsRouter(options: Options): Router {
           updatedAt: null,
           updatedByEmail: null
         };
-        const sampleValues = {
-          payerName: "Alex Passenger",
-          reference: "RM-2030",
-          paymentUrl: "https://checkout.stripe.com/example",
-          amount: "125.00",
-          currency: "GBP"
-        };
+        const sampleValues = EMAIL_TEMPLATE_SAMPLE_VALUES;
         return res.status(400).render("pages/email-template-edit", {
           title: "Edit email template",
           appTitle: options.appTitle,
