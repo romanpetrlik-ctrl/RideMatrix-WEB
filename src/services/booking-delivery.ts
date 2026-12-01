@@ -79,6 +79,16 @@ function createSmtpTransport(config: EmailDeliveryConfig) {
   });
 }
 
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[character] ?? character);
+}
+
+export function renderBookingEmailHtml(text: string, logoHtml: string): string {
+  return `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Helvetica Neue',Arial,sans-serif;font-size:16px;line-height:1.5;color:#222">${logoHtml}<p>${escapeHtml(text).replace(/\n/g, "<br>")}</p></div>`;
+}
+
 export async function sendBookingEmail(row: DeliveryRow): Promise<void> {
   const config = await getStoredEmailDeliveryConfig(row.email_delivery_mode);
   if (!config) {
@@ -137,13 +147,10 @@ export async function sendBookingEmail(row: DeliveryRow): Promise<void> {
     branding?.websiteUrl ? `Website: ${branding.websiteUrl}` : ""
   ].filter((value): value is string => Boolean(value));
   const text = [body, ...signature].filter(Boolean).join("\n\n");
-  const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (character) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-  })[character] ?? character);
   const logoHtml = logoUrl
     ? `<p><img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(branding?.operatorName ?? "Operator logo")}" style="max-width:180px;max-height:80px"></p>`
     : "";
-  const html = `${logoHtml}<p>${escapeHtml(text).replace(/\n/g, "<br>")}</p>`;
+  const html = renderBookingEmailHtml(text, logoHtml);
   const transporter = createSmtpTransport(config);
   await transporter.sendMail({
     from: config.from,
