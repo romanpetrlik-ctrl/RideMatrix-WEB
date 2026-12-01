@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import express from "express";
 import { createPublicHubRouter } from "./public-hub";
+
+const appCss = readFileSync(path.join(process.cwd(), "public/css/app.css"), "utf8");
 
 async function withHub(run: (baseUrl: string) => Promise<void>): Promise<void> {
   const app = express();
@@ -39,6 +42,11 @@ test("public app hub links to login, full booking, helpdesk and the future websi
     assert.match(html, /href="\/helpdesk"/);
     assert.match(html, /href="\/main-website"/);
   });
+});
+
+test("public hub is centered in the viewport with a centered responsive tile grid", () => {
+  assert.match(appCss, /\.public-hub\s*\{[^}]*min-height:\s*100vh;[^}]*flex-direction:\s*column;[^}]*align-items:\s*center;[^}]*justify-content:\s*center;/s);
+  assert.match(appCss, /\.public-hub \.workspace-tile-grid\s*\{[^}]*max-width:\s*62rem;[^}]*margin-inline:\s*auto;/s);
 });
 
 test("helpdesk shows configured contact routes", async () => {
