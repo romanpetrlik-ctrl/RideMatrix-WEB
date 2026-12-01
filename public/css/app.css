@@ -1296,6 +1296,7 @@ button:visited,
 }
 
 .workspace-tile__description {
+  margin: 0;
   color: var(--rm-text-soft);
   font-size: 0.93rem;
   line-height: 1.4;
@@ -1329,6 +1330,19 @@ button:visited,
 .public-hub .workspace-tile-grid {
   max-width: 62rem;
   margin-inline: auto;
+}
+
+.public-hub .workspace-tile {
+  cursor: default;
+}
+
+.public-hub .workspace-tile__title {
+  margin: 0;
+}
+
+.public-hub .workspace-tile:focus-within {
+  border-left-color: var(--rm-dark-cyan);
+  background: rgba(255, 255, 255, 0.88);
 }
 
 .public-hub__header h1,
