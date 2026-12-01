@@ -41,6 +41,9 @@ test("public app hub links to login, full booking, helpdesk and the future websi
     assert.match(html, /href="\/booking"/);
     assert.match(html, /href="\/helpdesk"/);
     assert.match(html, /href="\/main-website"/);
+    assert.match(html, /<h2 class="workspace-tile__title"><a href="\/login">Login<\/a><\/h2>/);
+    assert.match(html, /<p class="workspace-tile__description">Sign in and open your workspace\.<\/p>/);
+    assert.match(html, /<a class="workspace-tile__action" href="\/login">Go to login<\/a>/);
   });
 });
 
