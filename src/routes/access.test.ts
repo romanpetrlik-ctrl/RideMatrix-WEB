@@ -20,6 +20,7 @@ before(async () => {
   app.use(
     createAccessRouter({
       appTitle: "RideMatrix",
+      loadSession: async () => ({ authenticated: false }),
       requestAccess: async (email: string) => {
         requestCalls.push(email);
       },
@@ -71,4 +72,21 @@ test("POST /access continues to submit access requests when sink policy passes",
 
   assert.equal(response.status, 200);
   assert.deepEqual(requestCalls, ["test.customer@ridematrix.uk"]);
+});
+
+test("GET and POST /login provide the existing sign-in flow", async () => {
+  requestCalls = [];
+  blockTestSink = false;
+
+  const page = await fetch(`${baseUrl}/login`);
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /<form method="post" action="\/login">/);
+
+  const response = await fetch(`${baseUrl}/login`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: "email=staff%40ridematrix.uk"
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(requestCalls, ["staff@ridematrix.uk"]);
 });

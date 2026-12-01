@@ -7,6 +7,7 @@ import { getLandingRoute } from "./auth-callback";
 
 type AccessRouterOptions = {
   appTitle: string;
+  loadSession?: typeof getSessionAccount;
   logLogin?: typeof logStaffLogin;
   assertTestSink?: (email: string) => Promise<void>;
   requestAccess?: (email: string) => Promise<void>;
@@ -15,6 +16,7 @@ type AccessRouterOptions = {
 export function createAccessRouter(options: AccessRouterOptions): Router {
   const router = Router();
   const auditLogin = options.logLogin ?? logStaffLogin;
+  const loadSession = options.loadSession ?? getSessionAccount;
   const assertTestSink = options.assertTestSink ?? assertSafeNotificationSinkForTestEmail;
   const requestAccess = options.requestAccess ?? submitAccessRequest;
   const loginRateLimit = rateLimit({
@@ -24,9 +26,9 @@ export function createAccessRouter(options: AccessRouterOptions): Router {
     legacyHeaders: false
   });
 
-  router.get("/access", loginRateLimit, async (req, res, next) => {
+  router.get(["/login", "/access"], loginRateLimit, async (req, res, next) => {
     try {
-      const session = await getSessionAccount(req.headers.cookie);
+      const session = await loadSession(req.headers.cookie);
 
       if (session.authenticated && session.user) {
         const roles = Array.isArray(session.user.roles) ? session.user.roles : [];
@@ -59,7 +61,7 @@ export function createAccessRouter(options: AccessRouterOptions): Router {
     }
   });
 
-  router.post("/access", loginRateLimit, async (req, res, next) => {
+  router.post(["/login", "/access"], loginRateLimit, async (req, res, next) => {
     try {
       const email = String(req.body.email || "").trim();
       await assertTestSink(email);

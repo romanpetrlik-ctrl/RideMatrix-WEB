@@ -20,12 +20,15 @@ Events are written by the web layer only:
   without roles.
 - `GET /access` records `staff_login_failed` when the external session lookup
   itself fails.
+- `/login` is the canonical sign-in URL and provides the same flow as the
+  backwards-compatible `/access` route.
 
-The sign-in link e-mailed by `POST /access` is generated and verified by the
-external auth API (`API_BASE_URL`), so whether a successful sign-in reaches
-`/auth/callback` depends on that API's post-verification redirect. Sessions
-that land directly on `/entry`, `/access`, or a workspace page are **not**
-recorded. To check whether successful events are being stored, run:
+The sign-in link e-mailed by `POST /login` (or its `/access` alias) is generated
+and verified by the external auth API (`API_BASE_URL`), so whether a successful
+sign-in reaches `/auth/callback` depends on that API's post-verification
+redirect. Sessions that land directly on `/entry`, `/access`, or a workspace
+page are **not** recorded. To check whether successful events are being stored,
+run:
 
 ```sql
 SELECT occurred_at, event_name, account_id, success

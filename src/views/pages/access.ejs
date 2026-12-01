@@ -2,7 +2,7 @@
   title,
   appTitle,
   currentUserEmail: null,
-  currentUserHref: "/access",
+  currentUserHref: "/login",
   pageTitle: "Welcome",
   pageMeta: "Sign in to the RideMatrix platform.",
   showContextBar: false,
@@ -23,7 +23,7 @@
 
     <section class="panel panel--compact">
       <h2>Sign in</h2>
-      <form method="post" action="/access">
+      <form method="post" action="/login">
         ${locals.csrfField || ""}
         <label for="email">Email address</label>
         <input
