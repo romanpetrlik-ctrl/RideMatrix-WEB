@@ -1308,13 +1308,27 @@ button:visited,
 }
 
 .public-hub {
-  max-width: 62rem;
-  padding-top: clamp(2rem, 8vh, 5rem);
+  display: flex;
+  min-height: 100vh;
+  min-height: 100svh;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  max-width: none;
+  margin: 0;
+  padding: 2rem max(var(--rm-page-edge-space), 1rem);
 }
 
 .public-hub__header {
+  width: 100%;
+  max-width: 62rem;
   margin-bottom: 1.5rem;
   text-align: center;
+}
+
+.public-hub .workspace-tile-grid {
+  max-width: 62rem;
+  margin-inline: auto;
 }
 
 .public-hub__header h1,
