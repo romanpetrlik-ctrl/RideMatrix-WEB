@@ -49,6 +49,7 @@
                 <% customer.bookings.forEach((booking) => { %>
                   <tr>
                     <td>
+                      <%- include("../../partials/booking-payment-rail", { indicator: booking.paymentIndicator }) %>
                       <strong><%= booking.reference %></strong>
                       <% if (booking.isTestBooking) { %>
                         <span class="status-pill status-pill--critical">TEST</span>
@@ -60,7 +61,7 @@
                     <td><%= booking.licensingAuthorityName || "Unassigned / unresolved" %></td>
                     <td><%= booking.vehicleLicenseType === "hackney_carriage" ? "Hackney Carriage" : booking.vehicleLicenseType === "private_hire" ? "Private Hire" : "—" %></td>
                     <td><%= booking.vehicleLicenseBadge || (booking.vehicleLicenseType ? "Missing vehicle licence badge" : "—") %></td>
-                    <td><span class="status-pill status-pill--booking"><%= booking.status %></span></td>
+                    <td><span class="status-pill status-pill--booking"><%- include("../../partials/booking-status-label", { status: booking.status, driverName: booking.driverName }) %></span></td>
                     <td>
                       <% if (booking.isOperational) { %>
                         <a href="/customers/<%= encodeURIComponent(customer.id) %>/bookings/<%= encodeURIComponent(booking.id) %>/assignment">Assign / view</a>

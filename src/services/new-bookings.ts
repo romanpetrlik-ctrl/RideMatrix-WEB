@@ -23,6 +23,7 @@ import { listVehicleClasses, type VehicleClass } from "./vehicles";
 import { enqueueWhatsAppBookingLifecycleNotification } from "./whatsapp-booking-notifications";
 import { buildBookingReference, getBookingReferenceSettings } from "./booking-reference-settings";
 import { formatEuropeanServiceDateTime } from "./date-time-format";
+import { bookingPaymentIndicator, type BookingPaymentIndicator } from "./booking-display";
 
 export const BOOKING_COUNT_MAX = 7;
 export const NEW_CUSTOMER_SELECTION_VALUE = "__create_new_customer__";
@@ -1050,12 +1051,16 @@ export type SavedNewBooking = {
   serviceTime: string | null;
   serviceTimezone: string | null;
   status: string;
+  driverName?: string | null;
+  paymentStatus?: string;
+  paymentLinkSent?: boolean;
   managerName: string | null;
   managerPhone: string | null;
   managerEmail: string | null;
   vehicleClassKey: string | null;
   vehicleClassLabel: string | null;
   paymentMethod: BookingPaymentMethod | null;
+  paymentIndicator?: BookingPaymentIndicator;
   passengerIsManager: boolean | null;
   passengerName: string | null;
   passengerPhone: string | null;
@@ -1080,9 +1085,10 @@ function amountText(value: string | number | null): string | null {
 
 export async function getNewBooking(id: string): Promise<SavedNewBooking | null> {
   const bookingResult = await query(
-    `SELECT b.*, vc.label AS vehicle_class_label
+    `SELECT b.*, vc.label AS vehicle_class_label, dp.short_name AS driver_name
        FROM customer_bookings b
        LEFT JOIN vehicle_classes vc ON vc.key = b.vehicle_class_key
+       LEFT JOIN driver_profiles dp ON dp.driver_id = b.driver_id
       WHERE b.id = $1`,
     [id]
   );
@@ -1106,6 +1112,14 @@ export async function getNewBooking(id: string): Promise<SavedNewBooking | null>
     serviceTime: row.service_time,
     serviceTimezone: row.service_timezone,
     status: row.status,
+    driverName: row.driver_name,
+    paymentStatus: row.payment_status,
+    paymentLinkSent: Boolean(row.stripe_checkout_session_id || row.payment_link_sent_at),
+    paymentIndicator: bookingPaymentIndicator(
+      row.payment_method,
+      row.payment_status,
+      Boolean(row.stripe_checkout_session_id || row.payment_link_sent_at)
+    ),
     managerName: row.booking_manager_name,
     managerPhone: row.booking_manager_phone,
     managerEmail: row.booking_manager_email,

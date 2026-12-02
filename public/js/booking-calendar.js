@@ -21,7 +21,7 @@
       dateTime.textContent = [eventButton.dataset.serviceDate, eventButton.dataset.serviceTime, "Europe/London"].filter(Boolean).join(" · ");
       pickup.textContent = eventButton.dataset.pickup || "";
       dropoff.textContent = eventButton.dataset.dropoff || "";
-      status.textContent = eventButton.dataset.status || "";
+      status.textContent = eventButton.dataset.statusLabel || eventButton.dataset.status || "";
       liveStatus.textContent = eventButton.dataset.liveStatus || "Not set";
       if (liveRow) liveRow.hidden = !eventButton.dataset.liveStatus;
       if (driverRow) {

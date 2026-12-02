@@ -275,7 +275,7 @@
                       <li class="customer-bookings-panel__booking">
                         <div class="customer-bookings-panel__booking-header">
                           <strong><%= booking.formattedServiceDate %></strong>
-                          <span class="status-pill status-pill--booking"><%= booking.status %></span>
+                          <span class="status-pill status-pill--booking"><%- include("../../partials/booking-status-label", { status: booking.status, driverName: booking.driverName }) %></span>
                         </div>
                         <span class="customer-bookings-panel__reference"><%= booking.reference %></span>
                         <span class="customer-bookings-panel__route"><%= booking.pickup %> → <%= booking.dropoff %></span>

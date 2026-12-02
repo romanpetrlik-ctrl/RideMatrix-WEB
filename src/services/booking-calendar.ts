@@ -1,5 +1,6 @@
 import { query } from "../database/connection";
 import { SERVICE_TIMEZONE, serviceLocalToUtc } from "./new-bookings";
+import { bookingPaymentIndicator, type BookingPaymentIndicator } from "./booking-display";
 
 export const BOOKING_CALENDAR_VIEWS = ["month", "week", "day"] as const;
 export type BookingCalendarView = (typeof BOOKING_CALENDAR_VIEWS)[number];
@@ -16,6 +17,7 @@ export type BookingCalendarEvent = {
   pickup: string;
   dropoff: string;
   status: string;
+  paymentIndicator?: BookingPaymentIndicator;
   liveStatus: string | null;
   driverName: string | null;
   driverId: string | null;
@@ -86,6 +88,9 @@ type CalendarBookingRow = {
   pickup: string;
   dropoff: string;
   status: string;
+  payment_method?: string | null;
+  payment_status?: string;
+  payment_link_sent?: boolean;
   live_status: string | null;
   driver_name: string | null;
   driver_id: string | null;
@@ -97,7 +102,7 @@ type CalendarBookingRow = {
 /**
  * Lists non-archived bookings in the date range. Driver scope is enforced in SQL by `driver_id`,
  * so callers must derive the scope from the server-side session, never from request parameters.
- * Driver names are only selected for the `all` scope.
+ * Driver names are selected only for the bookings in the authorized scope.
  */
 export async function listBookingCalendarEvents(
   scope: BookingCalendarScope,
@@ -111,12 +116,14 @@ export async function listBookingCalendarEvents(
   const result = await run<CalendarBookingRow>(
     `SELECT b.id, b.reference, b.service_date, b.service_time, b.service_timezone, b.pickup, b.dropoff,
             b.status, b.live_status,
-            ${scope.kind === "all" ? "dp.short_name" : "NULL::text"} AS driver_name,
+            dp.short_name AS driver_name,
+            b.payment_method, b.payment_status,
+            (b.stripe_checkout_session_id IS NOT NULL OR b.payment_link_sent_at IS NOT NULL) AS payment_link_sent,
             ${scope.kind === "all" ? "b.driver_id" : "NULL::text"} AS driver_id,
             ${scope.kind === "all" ? "dp.calendar_color" : "NULL::text"} AS driver_calendar_color,
             pickup_stop.postcode AS pickup_postcode, dropoff_stop.postcode AS dropoff_postcode
        FROM customer_bookings b
-       ${scope.kind === "all" ? "LEFT JOIN driver_profiles dp ON dp.driver_id = b.driver_id" : ""}
+       LEFT JOIN driver_profiles dp ON dp.driver_id = b.driver_id
        LEFT JOIN LATERAL (
          SELECT postcode FROM booking_journey_stops
           WHERE booking_id = b.id AND stop_type = 'pickup'
@@ -149,6 +156,7 @@ export function mapCalendarBooking(row: CalendarBookingRow): BookingCalendarEven
     pickup: row.pickup,
     dropoff: row.dropoff,
     status: row.status,
+    paymentIndicator: bookingPaymentIndicator(row.payment_method, row.payment_status, Boolean(row.payment_link_sent)),
     liveStatus: row.live_status,
     driverName: row.driver_name,
     driverId: row.driver_id,

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+  <%- include("../partials/head", { title, appTitle }) %>
+  <body class="public-booking-body">
+    <main class="public-booking-email-page payment-return-page">
+      <section class="panel rm-card public-booking-email-card payment-return-card" aria-labelledby="payment-return-title">
+        <p class="public-booking-eyebrow"><%= appTitle %></p>
+        <% if (cancelled) { %>
+          <h1 id="payment-return-title">Payment not completed</h1>
+          <p>Your payment was not completed. To try again, reopen the original payment link from your email, or contact the booking team for help.</p>
+        <% } else { %>
+          <h1 id="payment-return-title">Payment received</h1>
+          <p>Thank you. We are confirming your payment and updating your booking. You can check its latest status in your customer account.</p>
+        <% } %>
+        <nav class="payment-return-actions" aria-label="Next steps">
+          <a class="button" href="/account">Return to customer account</a>
+          <a class="button button--secondary" href="/">Return to RideMatrix home</a>
+        </nav>
+      </section>
+    </main>
+  </body>
+</html>

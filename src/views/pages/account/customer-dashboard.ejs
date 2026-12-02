@@ -76,10 +76,10 @@
                 <tbody>
                   <% upcoming.slice(0, 5).forEach((booking) => { %>
                     <tr>
-                      <td><% if (booking.isOperational) { %><a href="/account/bookings/<%= encodeURIComponent(booking.id) %>"><strong><%= booking.reference %></strong></a><% } else { %><strong><%= booking.reference %></strong><% } %></td>
+                      <td><%- include("../../partials/booking-payment-rail", { indicator: booking.paymentIndicator }) %><% if (booking.isOperational) { %><a href="/account/bookings/<%= encodeURIComponent(booking.id) %>"><strong><%= booking.reference %></strong></a><% } else { %><strong><%= booking.reference %></strong><% } %></td>
                       <td><%= formatEuropeanServiceDateTime(booking.serviceDate, booking.serviceTime) %></td>
                       <td><%= booking.pickup %></td><td><%= booking.dropoff %></td>
-                      <td><span class="status-pill status-pill--booking"><%= booking.status %></span></td>
+                      <td><span class="status-pill status-pill--booking"><%- include("../../partials/booking-status-label", { status: booking.status, driverName: booking.driverName }) %></span></td>
                     </tr>
                   <% }) %>
                 </tbody>

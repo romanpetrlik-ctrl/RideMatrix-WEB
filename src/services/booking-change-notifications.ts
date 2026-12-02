@@ -15,8 +15,8 @@ function displayValue(value: string | null): string {
 export function formatBookingCustomerChanges(changes: BookingCustomerChange[]): string {
   return changes
     .filter((change) => displayValue(change.from) !== displayValue(change.to))
-    .map((change) => `${change.field}: ${displayValue(change.from)} -> ${displayValue(change.to)}`)
-    .join("\n");
+    .map((change) => `${change.field}:\nPrevious value: ${displayValue(change.from)}\nNew value: ${displayValue(change.to)}`)
+    .join("\n\n");
 }
 
 export async function recordBookingCustomerChanges(
