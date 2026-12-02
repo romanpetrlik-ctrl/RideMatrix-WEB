@@ -43,7 +43,7 @@ test("only enabled settings with a template are sendable", () => {
 test("template parameters follow the documented order for each event", () => {
   const values = {
     reference: "RM-1",
-    serviceDateTime: "2030-01-02 09:00",
+    serviceDateTime: "02-01-2030 09:00",
     pickup: "A",
     dropoff: "B",
     status: "En route",
@@ -53,15 +53,15 @@ test("template parameters follow the documented order for each event", () => {
     driverName: "Alex Driver",
     vehicleRegistration: "AB12 CDE"
   };
-  assert.deepEqual(whatsAppTemplateParams("booking_received", values), ["RM-1", "2030-01-02 09:00", "A", "B"]);
+  assert.deepEqual(whatsAppTemplateParams("booking_received", values), ["RM-1", "02-01-2030 09:00", "A", "B"]);
   assert.deepEqual(whatsAppTemplateParams("payment_link", values), [
     "RM-1", "https://checkout.stripe.com/pay/example", "42.00", "GBP"
   ]);
   assert.deepEqual(whatsAppTemplateParams("driver_assignment", values), [
-    "RM-1", "2030-01-02 09:00", "Alex Driver", "AB12 CDE"
+    "RM-1", "02-01-2030 09:00", "Alex Driver", "AB12 CDE"
   ]);
-  assert.deepEqual(whatsAppTemplateParams("booking_accepted", values), ["RM-1", "2030-01-02 09:00", "A", "B"]);
-  assert.deepEqual(whatsAppTemplateParams("driver_reminder_24h", values), ["RM-1", "2030-01-02 09:00", "A"]);
+  assert.deepEqual(whatsAppTemplateParams("booking_accepted", values), ["RM-1", "02-01-2030 09:00", "A", "B"]);
+  assert.deepEqual(whatsAppTemplateParams("driver_reminder_24h", values), ["RM-1", "02-01-2030 09:00", "A"]);
   assert.deepEqual(whatsAppTemplateParams("live_status", values), ["RM-1", "En route"]);
 });
 

@@ -14,6 +14,7 @@ import {
 import { getOperatorBrandingSettings } from "../services/operator-branding";
 import type { OperatorBrandingSettings } from "../services/operator-branding";
 import { createBookingConfirmationPdf } from "../services/booking-confirmation-pdf";
+import { format24HourTime, formatEuropeanDate, formatEuropeanServiceDateTime } from "../services/date-time-format";
 
 type CustomerPortalRouterOptions = {
   appTitle: string;
@@ -100,7 +101,10 @@ export function createCustomerPortalRouter(options: CustomerPortalRouterOptions)
         email: user.email,
         account,
         view,
-        changeRequestHref
+        changeRequestHref,
+        formatEuropeanDate,
+        format24HourTime,
+        formatEuropeanServiceDateTime
       });
     } catch (error) {
       return next(error);
@@ -156,7 +160,9 @@ export function createCustomerPortalRouter(options: CustomerPortalRouterOptions)
         email: user.email,
         booking: details.booking,
         confirmationHref: `/account/bookings/${encodeURIComponent(bookingId)}/confirmation.pdf`,
-        changeRequestHref
+        changeRequestHref,
+        formatEuropeanDate,
+        format24HourTime
       });
     } catch (error) {
       return next(error);

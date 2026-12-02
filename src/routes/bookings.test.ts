@@ -889,11 +889,12 @@ test("booking detail shows the saved reference, actor and snapshot lines with To
   await withApp({}, async (baseUrl) => {
     const html = await (await fetch(`${baseUrl}/bookings/booking-uuid?notice=created`)).text();
     assert.match(html, /data-booking-id>RMB-000042/);
-    assert.match(html, /data-booking-created>2027-03-10 09:00 \(Europe\/London\)/);
+    assert.match(html, /data-booking-created>10-03-2027 09:00 \(Europe\/London\)/);
     assert.match(html, /data-booking-created-by>dispatcher@example\.test/);
     assert.match(html, /Fare Settings version 4/);
     assert.ok(html.lastIndexOf("data-price-line=") < html.indexOf("Total payable"));
     assert.match(html, /£33\.0/);
+    assert.match(html, /Service:<\/strong> 10-03-2027 14:30 \(Europe\/London\)/);
     assert.match(html, /\/customers\/cust-b\/bookings\/booking-uuid\/assignment/);
     assert.equal((await fetch(`${baseUrl}/bookings/unknown`)).status, 404);
   });

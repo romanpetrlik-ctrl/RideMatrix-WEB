@@ -2705,6 +2705,17 @@ export const MIGRATIONS: Migration[] = [
         ON customer_portal_accounts (user_id)
         WHERE revoked_at IS NULL;
     `
+  },
+  {
+    id: "0062_booking_reference_settings",
+    sql: `
+      ALTER TABLE operator_branding_settings
+        ADD COLUMN IF NOT EXISTS booking_reference_mode TEXT NOT NULL DEFAULT 'ridematrix'
+          CHECK (booking_reference_mode IN ('ridematrix', 'custom')),
+        ADD COLUMN IF NOT EXISTS booking_reference_prefix TEXT NOT NULL DEFAULT 'RMB',
+        ADD COLUMN IF NOT EXISTS booking_reference_padding INTEGER NOT NULL DEFAULT 6
+          CHECK (booking_reference_padding BETWEEN 1 AND 12);
+    `
   }
 ];
 

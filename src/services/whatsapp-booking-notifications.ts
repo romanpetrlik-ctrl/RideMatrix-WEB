@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import { randomUUID } from "node:crypto";
 import { query } from "../database/connection";
+import { formatEuropeanServiceDateTime } from "./date-time-format";
 
 export type WhatsAppTemplateParameterKey = "reference" | "serviceDateTime" | "pickup" | "dropoff" | "status"
   | "paymentUrl" | "amount" | "currency" | "driverName" | "vehicleRegistration"
@@ -301,7 +302,7 @@ export async function enqueueWhatsAppBookingLifecycleNotification(client: PoolCl
   if (!booking || !booking.passenger_whatsapp_opt_in || !booking.passenger_phone?.trim()) return false;
   const payload = {
     reference: booking.reference,
-    serviceDateTime: `${booking.service_date}${booking.service_time ? ` ${booking.service_time}` : ""}`,
+    serviceDateTime: formatEuropeanServiceDateTime(booking.service_date, booking.service_time),
     pickup: booking.pickup,
     dropoff: booking.dropoff
   };

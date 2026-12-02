@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-GB">
   <%- include("../../partials/head", { title, appTitle }) %>
   <body>
     <%- include("../../partials/system-status-bar", {
@@ -24,7 +24,7 @@
       <section class="panel">
         <h1>Assign booking <%= page.booking.reference %></h1>
         <p><strong>Customer:</strong> <%= page.booking.customerName %></p>
-        <p><strong>Service date:</strong> <%= page.booking.serviceDate %></p>
+        <p><strong>Service date:</strong> <%= formatEuropeanDate(page.booking.serviceDate) %></p>
         <p><strong>Pickup:</strong> <%= page.booking.pickup %> <strong>Dropoff:</strong> <%= page.booking.dropoff %></p>
 
         <h2>Current saved assignment</h2>

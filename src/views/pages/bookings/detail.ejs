@@ -10,7 +10,7 @@
   const paymentMethodLabels = { "card-online": "Card / online payment", "bank-transfer": "Bank transfer", card: "Card", "payment-link": "Payment link" };
 %>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-GB">
   <%- include("../../partials/head", { title, appTitle }) %>
   <body>
     <%- include("../../partials/system-status-bar", {
@@ -111,7 +111,7 @@
 
       <section class="panel rm-card new-booking-block" aria-labelledby="detail-journey-title">
         <h2 id="detail-journey-title">3. Journey</h2>
-        <p><strong>Service:</strong> <%= booking.serviceDate %><%= booking.serviceTime ? ` ${booking.serviceTime}` : "" %> (<%= serviceTimezone %>)</p>
+        <p><strong>Service:</strong> <%= formatEuropeanDate(booking.serviceDate) %><%= booking.serviceTime ? ` ${format24HourTime(booking.serviceTime)}` : "" %> (<%= serviceTimezone %>)</p>
         <p><strong>Vehicle category:</strong> <%= booking.vehicleClassLabel || booking.vehicleClassKey || "Not recorded" %></p>
         <ol class="new-booking-map__stops" data-route-stops>
           <% booking.stops.forEach((stop) => { %>
@@ -138,7 +138,7 @@
       <section class="panel rm-card new-booking-block" aria-labelledby="detail-fare-title">
         <h2 id="detail-fare-title">5. Fare and itemized breakdown (saved snapshot)</h2>
         <% if (booking.price) { %>
-          <p class="form-hint">Quoted <%= booking.price.createdAt ? new Date(booking.price.createdAt).toISOString() : "" %> by <%= booking.price.createdByEmail %> using Fare Settings version <%= booking.price.fareSettingsVersion ?? "unavailable" %>. Later configuration edits do not change this snapshot.</p>
+          <p class="form-hint">Quoted <%= booking.price.createdAt ? formatEuropeanDateTime(booking.price.createdAt, serviceTimezone) : "" %> by <%= booking.price.createdByEmail %> using Fare Settings version <%= booking.price.fareSettingsVersion ?? "unavailable" %>. Later configuration edits do not change this snapshot.</p>
           <%- include("../../partials/booking-price-breakdown", { price: { status: booking.price.status, total: booking.price.total, lines: booking.price.lines } }) %>
         <% } else { %>
           <p class="notice notice--warning">No price snapshot was recorded for this booking.</p>

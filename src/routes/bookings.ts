@@ -24,6 +24,7 @@ import {
 import type { BookingRoute } from "../services/booking-routing";
 import { formatFareTotal, priceBooking, type BookingPrice, type BookingStops } from "../services/booking-pricing";
 import { buildCustomerQuote } from "../services/customer-quote";
+import { format24HourTime, formatEuropeanDate, formatEuropeanDateTime } from "../services/date-time-format";
 import { readMapConfiguration } from "../services/maps";
 import { getOperatorBrandingSettings, type OperatorBrandingSettings } from "../services/operator-branding";
 import { listVehicleClassesWithActiveVehicles } from "../services/vehicles";
@@ -792,6 +793,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
         ],
         bookings,
         integrationAlerts,
+        formatEuropeanDateTime,
         view,
         search,
         notice: typeof req.query.notice === "string" ? req.query.notice : "",
@@ -1082,7 +1084,10 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
         returnBookingId,
         returnBookingReference,
         notice: typeof req.query.notice === "string" ? req.query.notice : "",
-        createdAtDisplay: formatInServiceTimezone(booking.createdAt),
+        createdAtDisplay: formatEuropeanDateTime(booking.createdAt, booking.serviceTimezone ?? SERVICE_TIMEZONE),
+        formatEuropeanDate,
+        format24HourTime,
+        formatEuropeanDateTime,
         serviceTimezone: booking.serviceTimezone ?? SERVICE_TIMEZONE,
         cargoSummaryText: cargoSummary(counts, booking.childSeatRequired === true, booking.boosterRequired === true),
         mapsBrowserApiKey: maps.browserApiKey ?? "",

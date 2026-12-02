@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-GB">
   <%- include("../../partials/head", { title, appTitle }) %>
   <body>
     <%- include("../../partials/system-status-bar", { appTitle, systemStatus: "System status: Healthy", currentUserEmail: email, currentUserHref: "/account" }) %>
@@ -89,7 +89,7 @@
                 <span>Status: <span data-status-text><%= initialLabel %></span></span>
                 <% if (document.files.length) { %>
                   <% document.files.forEach((file) => { %>
-                    <span>Uploaded: <strong><%= file.original_filename %></strong><%= file.uploaded_at ? ` (${String(file.uploaded_at)})` : "" %></span>
+                    <span>Uploaded: <strong><%= file.original_filename %></strong><%= file.uploaded_at ? ` (${formatEuropeanDateTime(String(file.uploaded_at))})` : "" %></span>
                     <% if (file.legacy) { %>
                       <span><a href="/vehicles/documents/<%= file.id %>">View</a> · <a href="/vehicles/documents/<%= file.id %>?download=1">Download</a></span>
                     <% } else { %>
@@ -133,8 +133,8 @@
                   <dt>Vehicle licence type</dt><dd><%= license.licenseType === "hackney_carriage" ? "Hackney Carriage" : license.licenseType === "private_hire" ? "Private Hire" : "Type not set" %></dd>
                   <dt>Vehicle licence badge</dt><dd><%= license.vehicleLicenseBadge || "—" %></dd>
                   <dt>Licence reference</dt><dd><%= license.licenseReference || "—" %></dd>
-                  <dt>Valid from</dt><dd><%= String(license.validFrom).slice(0, 10) %></dd>
-                  <dt>Valid until</dt><dd><%= license.validUntil ? String(license.validUntil).slice(0, 10) : "—" %></dd>
+                  <dt>Valid from</dt><dd><%= formatEuropeanDate(String(license.validFrom)) %></dd>
+                  <dt>Valid until</dt><dd><%= license.validUntil ? formatEuropeanDate(String(license.validUntil)) : "—" %></dd>
                   <dt>Notes</dt><dd><%= license.notes || "—" %></dd>
                   <dt>Status</dt><dd><%= license.active ? "Active" : "Inactive" %></dd>
                 </dl>

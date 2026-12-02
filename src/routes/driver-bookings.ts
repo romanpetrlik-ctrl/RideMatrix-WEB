@@ -13,6 +13,7 @@ import {
   updateDriverBookingStatus
 } from "../services/driver-bookings";
 import { BOOKING_LIVE_STATUSES, type BookingLiveStatus } from "../services/booking-dashboard";
+import { format24HourTime, formatEuropeanDate, formatEuropeanDateTime } from "../services/date-time-format";
 import {
   beginDriverCalendarOAuth,
   calendarOAuthProvider,
@@ -51,7 +52,12 @@ export function createDriverBookingsRouter(options: DriverBookingsRouterOptions)
       return res.render("pages/driver-bookings", {
         title: "Driver journey board",
         appTitle: options.appTitle,
-        bookings: await listDriverBookings(session.user.id),
+        bookings: (await listDriverBookings(session.user.id)).map((booking) => ({
+          ...booking,
+          serviceDate: formatEuropeanDate(booking.serviceDate),
+          serviceTime: booking.serviceTime ? format24HourTime(booking.serviceTime) : null,
+          airportWaitStartedAt: booking.airportWaitStartedAt ? formatEuropeanDateTime(booking.airportWaitStartedAt) : null
+        })),
         driverOnline: await isDriverOnline(session.user.id),
         whatsappSettings: await getDriverWhatsAppSettings(session.user.id),
         calendarConnection: await getDriverCalendarConnection(session.user.id),

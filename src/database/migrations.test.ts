@@ -131,6 +131,16 @@ test("Stripe credentials and payment email templates have encrypted storage and 
   assert.doesNotMatch(migration.sql, /sk_live_|sk_test_|whsec_/);
 });
 
+test("booking reference settings default to RideMatrix numbering with a bounded numeric width", () => {
+  const migration = MIGRATIONS.find((item) => item.id === "0062_booking_reference_settings");
+  assert.ok(migration);
+  assert.match(migration.sql, /booking_reference_mode TEXT NOT NULL DEFAULT 'ridematrix'/);
+  assert.match(migration.sql, /booking_reference_prefix TEXT NOT NULL DEFAULT 'RMB'/);
+  assert.match(migration.sql, /booking_reference_padding INTEGER NOT NULL DEFAULT 6/);
+  assert.match(migration.sql, /booking_reference_mode IN \('ridematrix', 'custom'\)/);
+  assert.match(migration.sql, /booking_reference_padding BETWEEN 1 AND 12/);
+});
+
 test("email delivery migration adds SES and Mailpit mode with SES as the safe existing default", () => {
   const migration = MIGRATIONS.find((item) => item.id === "0051_email_delivery_mode");
   assert.ok(migration);

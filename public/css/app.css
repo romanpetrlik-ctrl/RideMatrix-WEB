@@ -2197,11 +2197,11 @@ button:visited,
 
 .customers-table__actions-list {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: flex-end;
   gap: var(--rm-control-gap);
   align-items: center;
-  white-space: normal;
+  white-space: nowrap;
 }
 
 .pagination-bar {

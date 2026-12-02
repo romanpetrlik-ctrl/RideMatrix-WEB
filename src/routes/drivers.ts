@@ -28,6 +28,7 @@ import {
 import { canManageStaff } from "../services/staff";
 import { listLicensingAuthoritiesForManagement } from "../services/licensing";
 import { VEHICLE_DOCUMENT_MAX_BYTES } from "../services/vehicles";
+import { formatEuropeanDate } from "../services/date-time-format";
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: VEHICLE_DOCUMENT_MAX_BYTES } });
 
@@ -170,6 +171,7 @@ export function createDriversRouter(options: Options): Router {
       title: driver.displayName,
       appTitle: options.appTitle,
       email: res.locals.driverUser.email,
+      formatEuropeanDate,
       notice,
       driver,
       calendarColorOptions: DRIVER_CALENDAR_COLORS,

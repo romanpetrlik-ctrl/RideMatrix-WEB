@@ -1,6 +1,7 @@
 import PDFDocument from "pdfkit";
 import type { SavedNewBooking } from "./new-bookings";
 import type { OperatorBrandingSettings } from "./operator-branding";
+import { formatEuropeanServiceDateTime } from "./date-time-format";
 
 function printable(value: string | null | undefined): string {
   return String(value || "Not provided")
@@ -44,7 +45,7 @@ export async function createBookingConfirmationPdf(
     line("Status", booking.status);
     line("Customer", customerName);
     line("Booking manager", booking.managerName);
-    line("Service date", `${booking.serviceDate}${booking.serviceTime ? ` ${booking.serviceTime}` : ""}${booking.serviceTimezone ? ` (${booking.serviceTimezone})` : ""}`);
+    line("Service date", `${formatEuropeanServiceDateTime(booking.serviceDate, booking.serviceTime)}${booking.serviceTimezone ? ` (${booking.serviceTimezone})` : ""}`);
     line("Passenger", booking.passengerName || booking.managerName);
     line("Passenger contact", booking.passengerPhone);
     line("Vehicle category", booking.vehicleClassLabel || booking.vehicleClassKey);

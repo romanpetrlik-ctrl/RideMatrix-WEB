@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-GB">
   <%- include("../../partials/head", { title, appTitle }) %>
   <body>
     <%- include("../../partials/system-status-bar", { appTitle, systemStatus: "System status: Healthy", currentUserEmail: email, currentUserHref: "/account" }) %>
@@ -29,8 +29,8 @@
           <dt>Short name</dt><dd><%= driver.shortName || "Not provided" %></dd>
           <dt>Email</dt><dd><%= driver.email || "Not provided" %></dd>
           <dt>Status</dt><dd><%= (driver.status || "Unknown").replace(/_/g, " ") %></dd>
-          <dt>Created</dt><dd><%= driver.createdAt ? String(driver.createdAt).slice(0, 10) : "Unknown" %></dd>
-          <dt>Updated</dt><dd><%= driver.updatedAt ? String(driver.updatedAt).slice(0, 10) : "Unknown" %></dd>
+          <dt>Created</dt><dd><%= driver.createdAt ? formatEuropeanDate(String(driver.createdAt)) : "Unknown" %></dd>
+          <dt>Updated</dt><dd><%= driver.updatedAt ? formatEuropeanDate(String(driver.updatedAt)) : "Unknown" %></dd>
         </dl></article>
         <article class="vehicle-card" aria-labelledby="driver-calendar-color-heading">
           <h2 id="driver-calendar-color-heading">Calendar colour</h2>
@@ -86,8 +86,8 @@
                 <dl>
                   <dt>Licensing authority</dt><dd><%= license.licensingAuthorityName || "Not specified" %></dd>
                   <dt>Licence reference</dt><dd><%= license.licenseReference || "—" %></dd>
-                  <dt>Valid from</dt><dd><%= String(license.validFrom || "").slice(0, 10) || "Unknown" %></dd>
-                  <dt>Valid until</dt><dd><%= license.validUntil ? String(license.validUntil).slice(0, 10) : "—" %></dd>
+                  <dt>Valid from</dt><dd><%= license.validFrom ? formatEuropeanDate(String(license.validFrom)) : "Unknown" %></dd>
+                  <dt>Valid until</dt><dd><%= license.validUntil ? formatEuropeanDate(String(license.validUntil)) : "—" %></dd>
                   <dt>Notes</dt><dd><%= license.notes || "—" %></dd>
                   <dt>Status</dt><dd><%= license.active ? "Active" : "Inactive" %></dd>
                 </dl>
@@ -111,7 +111,7 @@
             <button class="button button--secondary" type="submit">Upload document</button>
           </form>
           <h3>Uploaded documents</h3>
-          <% if (documents.length) { %><div class="vehicle-document-list"><% documents.forEach((document) => { %><div class="vehicle-document-row"><div class="vehicle-document-row__heading"><strong><%= (documentLabels.find((item) => item.category === document.category)?.label) || document.category %></strong><span class="document-status-badge document-status-badge--uploaded"><span class="document-status-badge__icon" aria-hidden="true">✓</span><span>Uploaded</span></span></div><span><%= document.original_filename %> (<%= String(document.uploaded_at).slice(0, 10) %>)</span><span><a href="/drivers/documents/<%= document.id %>/view">View</a> · <a href="/drivers/documents/<%= document.id %>/download">Download</a></span></div><% }) %></div><% } else { %><p>No driver documents uploaded yet.</p><% } %>
+          <% if (documents.length) { %><div class="vehicle-document-list"><% documents.forEach((document) => { %><div class="vehicle-document-row"><div class="vehicle-document-row__heading"><strong><%= (documentLabels.find((item) => item.category === document.category)?.label) || document.category %></strong><span class="document-status-badge document-status-badge--uploaded"><span class="document-status-badge__icon" aria-hidden="true">✓</span><span>Uploaded</span></span></div><span><%= document.original_filename %> (<%= formatEuropeanDate(String(document.uploaded_at)) %>)</span><span><a href="/drivers/documents/<%= document.id %>/view">View</a> · <a href="/drivers/documents/<%= document.id %>/download">Download</a></span></div><% }) %></div><% } else { %><p>No driver documents uploaded yet.</p><% } %>
         </article>
       </section>
       <% if (driver.status !== "archived") { %><dialog id="archive-driver" aria-labelledby="archive-driver-title"><form method="post" action="/drivers/<%= encodeURIComponent(driver.id) %>/archive"><%- locals.csrfField || "" %><h2 id="archive-driver-title">Archive <%= driver.displayName %>?</h2><p>This driver will be removed from the default list and assignment candidates.</p><label for="archive-reason">Reason</label><textarea id="archive-reason" name="reason" required maxlength="2000" rows="4"></textarea><div><button class="button button--primary" type="submit">Save note and archive</button> <button class="button button--secondary" type="button" data-archive-close>Cancel</button></div></form></dialog><% } %>
