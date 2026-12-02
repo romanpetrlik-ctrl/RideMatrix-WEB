@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+  <%- include("../../partials/head", { title, appTitle }) %>
+  <body>
+    <%- include("../../partials/system-status-bar", {
+      appTitle,
+      systemStatus: "System status: Healthy",
+      currentUserEmail: email,
+      currentUserHref: "/account"
+    }) %>
+    <%- include("../../partials/header", { appTitle }) %>
+
+    <main class="container rm-page-shell">
+      <header class="panel panel--compact dashboard-hero">
+        <p class="eyebrow">Customer account</p>
+        <h1>Welcome, <%= account ? account.givenName : "customer" %></h1>
+        <p>Manage your RideMatrix details and bookings.</p>
+      </header>
+
+      <% if (!account) { %>
+        <section class="panel" role="status">
+          <h2>Customer profile unavailable</h2>
+          <p>Your sign-in is not linked to an active customer profile. <a href="<%= supportHref %>">Contact support</a> if you believe this is incorrect.</p>
+        </section>
+      <% } else { %>
+        <% if (profileUpdated) { %><section class="notice" role="status">Your customer details have been updated.</section><% } %>
+        <section class="panel" aria-labelledby="customer-details-title">
+          <h2 id="customer-details-title">Customer details</h2>
+          <dl class="customer-detail-list">
+            <div><dt>Name</dt><dd><%= account.givenName %> <%= account.surname %></dd></div>
+            <% if (account.company) { %><div><dt>Company</dt><dd><%= account.company %></dd></div><% } %>
+            <div><dt>Email</dt><dd><%= account.email %> <span class="form-hint">Contact support to change your sign-in email.</span></dd></div>
+            <div><dt>Phone</dt><dd><%= account.phone || "Not provided" %></dd></div>
+            <div><dt>Address</dt><dd><%= account.address || "Not provided" %></dd></div>
+            <div><dt>Preferred contact</dt><dd><%= account.preferredContact %></dd></div>
+          </dl>
+        </section>
+
+        <nav class="workspace-tile-grid" aria-label="Customer account actions">
+          <article class="workspace-tile">
+            <h2 class="workspace-tile__title"><a href="/account/bookings?view=past">View past bookings</a></h2>
+            <p class="workspace-tile__description">Review previous journeys and download available booking confirmations.</p>
+            <a class="workspace-tile__action" href="/account/bookings?view=past">Open past bookings →</a>
+          </article>
+          <article class="workspace-tile">
+            <h2 class="workspace-tile__title"><a href="/booking">Create new booking</a></h2>
+            <p class="workspace-tile__description">Start a new booking request using the secure booking form.</p>
+            <a class="workspace-tile__action" href="/booking">Start booking →</a>
+          </article>
+          <article class="workspace-tile">
+            <h2 class="workspace-tile__title"><a href="/account/bookings?view=upcoming">Amend or change a booking</a></h2>
+            <p class="workspace-tile__description">Choose a booking and send a pre-filled request to the dispatcher. Staff will confirm any changes.</p>
+            <a class="workspace-tile__action" href="/account/bookings?view=upcoming">Choose a booking →</a>
+          </article>
+          <article class="workspace-tile">
+            <h2 class="workspace-tile__title"><a href="<%= supportHref %>">Contact support / dispatcher</a></h2>
+            <p class="workspace-tile__description">Get in touch with the operator about your account or journey.</p>
+            <a class="workspace-tile__action" href="<%= supportHref %>">Contact support →</a>
+          </article>
+          <article class="workspace-tile">
+            <h2 class="workspace-tile__title"><a href="/account/profile/edit">Edit customer details</a></h2>
+            <p class="workspace-tile__description">Update your name, phone number, address, and preferred contact method.</p>
+            <a class="workspace-tile__action" href="/account/profile/edit">Edit details →</a>
+          </article>
+        </nav>
+
+        <section class="panel" aria-labelledby="upcoming-bookings-title">
+          <h2 id="upcoming-bookings-title">Upcoming bookings</h2>
+          <% const upcoming = account.bookings.filter((booking) => booking.serviceDate.slice(0, 10) >= today && !["Completed", "Cancelled", "No Show"].includes(booking.status)); %>
+          <% if (!upcoming.length) { %>
+            <p>You have no upcoming bookings.</p>
+          <% } else { %>
+            <div class="customers-table-wrapper">
+              <table class="customers-table">
+                <thead><tr><th scope="col">Reference</th><th scope="col">Date and time</th><th scope="col">Pickup</th><th scope="col">Drop-off</th><th scope="col">Status</th></tr></thead>
+                <tbody>
+                  <% upcoming.slice(0, 5).forEach((booking) => { %>
+                    <tr>
+                      <td><% if (booking.isOperational) { %><a href="/account/bookings/<%= encodeURIComponent(booking.id) %>"><strong><%= booking.reference %></strong></a><% } else { %><strong><%= booking.reference %></strong><% } %></td>
+                      <td><%= booking.serviceDate %><%= booking.serviceTime ? ` ${booking.serviceTime}` : "" %></td>
+                      <td><%= booking.pickup %></td><td><%= booking.dropoff %></td>
+                      <td><span class="status-pill status-pill--booking"><%= booking.status %></span></td>
+                    </tr>
+                  <% }) %>
+                </tbody>
+              </table>
+            </div>
+          <% } %>
+          <p><a href="/account/bookings?view=upcoming">View all upcoming bookings</a></p>
+        </section>
+      <% } %>
+    </main>
+    <%- include("../../partials/footer") %>
+  </body>
+</html>

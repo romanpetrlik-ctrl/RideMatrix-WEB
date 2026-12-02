@@ -3,6 +3,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import test, { after, before, describe } from "node:test";
 import express from "express";
+import type { CustomerPortalAccount } from "../services/customer-portal";
 import { createAccountRouter } from "./account";
 
 describe("GET /account (personal account page)", () => {
@@ -20,6 +21,17 @@ describe("GET /account (personal account page)", () => {
   let appServer: http.Server;
   let baseUrl: string;
   let mockSession: MockSession = { authenticated: false };
+  const customerAccount: CustomerPortalAccount = {
+    name: "Customer Example",
+    givenName: "Customer",
+    surname: "Example",
+    email: "customer@example.com",
+    phone: "+447700900123",
+    company: null,
+    address: "London",
+    preferredContact: "Email",
+    bookings: []
+  };
 
   before(async () => {
     // getSessionAccount() reads API_BASE_URL once at import time (defaulting
@@ -42,7 +54,11 @@ describe("GET /account (personal account page)", () => {
     const app = express();
     app.set("view engine", "ejs");
     app.set("views", `${process.cwd()}/src/views`);
-    app.use(createAccountRouter({ appTitle: "RideMatrix Test" }));
+    app.use(createAccountRouter({
+      appTitle: "RideMatrix Test",
+      loadPortalAccount: async () => customerAccount,
+      loadBranding: async () => null
+    }));
 
     appServer = app.listen(0);
     await new Promise<void>((resolve) => appServer.once("listening", resolve));
@@ -96,7 +112,7 @@ describe("GET /account (personal account page)", () => {
     assert.match(body, /Signed in as:.*admin@ridematrix\.com/);
   });
 
-  test("offers the customer booking portal only to customer-role accounts", async () => {
+  test("renders the customer dashboard, details, and action tiles for customer-role accounts", async () => {
     mockSession = {
       authenticated: true,
       user: { id: "u-customer", email: "customer@example.com", roles: ["customer"], active_role: "customer" }
@@ -106,6 +122,13 @@ describe("GET /account (personal account page)", () => {
     const body = await response.text();
 
     assert.equal(response.status, 200);
-    assert.match(body, /href="\/account\/bookings">View my bookings/);
+    assert.match(body, /Customer details/);
+    assert.match(body, /customer@example\.com/);
+    assert.match(body, /View past bookings/);
+    assert.match(body, /Create new booking/);
+    assert.match(body, /Amend or change a booking/);
+    assert.match(body, /Contact support \/ dispatcher/);
+    assert.match(body, /Edit customer details/);
+    assert.match(body, /class="workspace-tile"/);
   });
 });

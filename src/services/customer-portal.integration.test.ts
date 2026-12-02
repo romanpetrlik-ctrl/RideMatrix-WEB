@@ -7,7 +7,8 @@ import {
   enableCustomerPortalAccess,
   getCustomerPortalAccountForUser,
   getCustomerPortalAccessStatus,
-  revokeCustomerPortalAccess
+  revokeCustomerPortalAccess,
+  updateCustomerPortalProfileForUser
 } from "./customer-portal";
 
 let context: TestDatabaseContext | undefined;
@@ -49,7 +50,16 @@ test("enabling access creates a role-backed identity linked only to the selected
   const account = await getCustomerPortalAccountForUser(user.rows[0].id);
   assert.deepEqual(account, {
     name: "Test Customer",
+    givenName: "Test",
+    surname: "Customer",
+    email: "test.c.private@ridematrix.uk",
+    phone: null,
+    company: null,
+    address: null,
+    preferredContact: "Unknown",
     bookings: [{
+      id: "portal-booking-1",
+      isOperational: true,
       reference: "RM-PORTAL-1",
       serviceDate: "2027-01-15",
       serviceTime: "22:45",
@@ -59,6 +69,21 @@ test("enabling access creates a role-backed identity linked only to the selected
     }]
   });
   assert.equal(await getCustomerPortalAccountForUser(adminId), null);
+
+  await updateCustomerPortalProfileForUser(user.rows[0].id, {
+    givenName: "Casey",
+    surname: "Customer",
+    phone: "+44 7700 900123",
+    company: "",
+    address: "10 High Street, London",
+    preferredContact: "Phone"
+  });
+  const updated = await getCustomerPortalAccountForUser(user.rows[0].id);
+  assert.equal(updated?.givenName, "Casey");
+  assert.equal(updated?.phone, "+447700900123");
+  assert.equal(updated?.address, "10 High Street, London");
+  assert.equal(updated?.preferredContact, "Phone");
+  assert.equal(updated?.email, "test.c.private@ridematrix.uk", "sign-in email stays tied to the verified identity");
 });
 
 test("duplicate active customer emails cannot be linked and revoked access returns no account", async () => {

@@ -241,8 +241,13 @@ Enabling access creates or reuses the auth identity for the customer's email (or
 business booking manager's email) and records a one-to-one link to that CRM profile.
 The address must identify exactly one active profile. The customer portal checks the
 linked user, active profile, and current email match before returning bookings, and
-revoking the link immediately removes portal access. No other customers' bookings are
-returned based only on a shared email or a customer role.
+revoking the link immediately removes portal access. Customers can edit their own
+name, phone, company, plain-text address, and preferred contact method; the verified
+sign-in email and internal customer fields remain staff-managed. A changed address
+clears the previous structured address and map coordinates. Customers can request
+booking changes from the dispatcher, but cannot edit bookings directly. Operational
+bookings have downloadable PDF confirmations; imported history remains read-only.
+No other customers' bookings are returned based only on a shared email or a customer role.
 
 ## Import durability and deduplication
 

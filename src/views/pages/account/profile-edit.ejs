@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+  <%- include("../../partials/head", { title, appTitle }) %>
+  <body>
+    <%- include("../../partials/system-status-bar", {
+      appTitle,
+      systemStatus: "System status: Healthy",
+      currentUserEmail: email,
+      currentUserHref: "/account"
+    }) %>
+    <%- include("../../partials/header", { appTitle }) %>
+
+    <main class="container rm-page-shell">
+      <section class="panel panel--compact">
+        <p class="eyebrow">Customer account</p>
+        <h1>Edit customer details</h1>
+        <p>Your sign-in email cannot be changed here. Contact support if it needs updating.</p>
+      </section>
+      <% if (Object.keys(fieldErrors).length) { %>
+        <section class="notice notice--critical" role="alert">
+          <strong>Please correct the highlighted details.</strong>
+          <ul><% Object.values(fieldErrors).forEach((message) => { %><li><%= message %></li><% }) %></ul>
+        </section>
+      <% } %>
+      <section class="panel">
+        <form method="post" action="/account/profile/edit" class="form-stack">
+          <%- locals.csrfField || "" %>
+          <div class="form-row form-row--two">
+            <div class="form-field">
+              <label for="givenName">First name *</label>
+              <input id="givenName" name="givenName" value="<%= formData.givenName %>" maxlength="100" required autocomplete="given-name" aria-invalid="<%= Boolean(fieldErrors.givenName) %>">
+              <% if (fieldErrors.givenName) { %><p class="form-hint"><%= fieldErrors.givenName %></p><% } %>
+            </div>
+            <div class="form-field">
+              <label for="surname">Surname *</label>
+              <input id="surname" name="surname" value="<%= formData.surname %>" maxlength="100" required autocomplete="family-name" aria-invalid="<%= Boolean(fieldErrors.surname) %>">
+              <% if (fieldErrors.surname) { %><p class="form-hint"><%= fieldErrors.surname %></p><% } %>
+            </div>
+          </div>
+          <div class="form-field">
+            <label for="email">Sign-in email</label>
+            <input id="email" type="email" value="<%= account.email %>" readonly>
+          </div>
+          <div class="form-row form-row--two">
+            <div class="form-field">
+              <label for="phone">Phone</label>
+              <input id="phone" name="phone" type="tel" value="<%= formData.phone %>" maxlength="50" autocomplete="tel" aria-invalid="<%= Boolean(fieldErrors.phone) %>">
+              <% if (fieldErrors.phone) { %><p class="form-hint"><%= fieldErrors.phone %></p><% } %>
+            </div>
+            <div class="form-field">
+              <label for="company">Company</label>
+              <input id="company" name="company" value="<%= formData.company %>" maxlength="200" autocomplete="organization" aria-invalid="<%= Boolean(fieldErrors.company) %>">
+              <% if (fieldErrors.company) { %><p class="form-hint"><%= fieldErrors.company %></p><% } %>
+            </div>
+          </div>
+          <div class="form-field">
+            <label for="address">Address</label>
+            <textarea id="address" name="address" rows="3" maxlength="1000" autocomplete="street-address" aria-invalid="<%= Boolean(fieldErrors.address) %>"><%= formData.address %></textarea>
+            <% if (fieldErrors.address) { %><p class="form-hint"><%= fieldErrors.address %></p><% } %>
+          </div>
+          <div class="form-field">
+            <label for="preferredContact">Preferred contact method</label>
+            <select id="preferredContact" name="preferredContact" aria-invalid="<%= Boolean(fieldErrors.preferredContact) %>">
+              <% ["Unknown", "Email", "Phone", "WhatsApp"].forEach((option) => { %>
+                <option value="<%= option %>" <%= formData.preferredContact === option ? "selected" : "" %>><%= option %></option>
+              <% }) %>
+            </select>
+            <% if (fieldErrors.preferredContact) { %><p class="form-hint"><%= fieldErrors.preferredContact %></p><% } %>
+          </div>
+          <div class="context-toolbar__actions">
+            <a class="button button--secondary" href="/account">Cancel</a>
+            <button class="button button--primary" type="submit">Save details</button>
+          </div>
+        </form>
+      </section>
+    </main>
+    <%- include("../../partials/footer") %>
+  </body>
+</html>
