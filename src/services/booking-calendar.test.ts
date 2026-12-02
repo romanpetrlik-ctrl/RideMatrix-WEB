@@ -14,6 +14,7 @@ function event(overrides: Partial<BookingCalendarEvent>): BookingCalendarEvent {
   return {
     id: "b-1", reference: "RMB-000001", serviceDate: "2026-03-10", serviceTime: "09:00", startsAt: null,
     pickup: "Heathrow", dropoff: "Canary Wharf", status: "Accepted", liveStatus: null, driverName: null,
+    driverId: null, driverCalendarColor: null, pickupShort: "Heathrow", dropoffShort: "Canary Wharf",
     ...overrides
   };
 }
@@ -58,21 +59,28 @@ test("bookings are placed on their local service date and marked today", () => {
 test("service times convert from Europe/London, switching offset at the BST boundary", () => {
   const winter = mapCalendarBooking({
     id: "w", reference: "R1", service_date: "2026-03-28", service_time: "09:00", service_timezone: null,
-    pickup: "A", dropoff: "B", status: "Accepted", live_status: null, driver_name: null
+    pickup: "A", dropoff: "B", status: "Accepted", live_status: null, driver_name: null,
+    driver_id: "driver-1", driver_calendar_color: "#bf3989", pickup_postcode: "BH1 1AA", dropoff_postcode: null
   });
   const summer = mapCalendarBooking({
     id: "s", reference: "R2", service_date: "2026-03-29", service_time: "09:00", service_timezone: "Europe/London",
-    pickup: "A", dropoff: "B", status: "Accepted", live_status: null, driver_name: null
+    pickup: "A", dropoff: "B", status: "Accepted", live_status: null, driver_name: null,
+    driver_id: "driver-2", driver_calendar_color: null, pickup_postcode: null, dropoff_postcode: null
   });
   assert.equal(winter.startsAt, "2026-03-28T09:00:00.000Z");
   assert.equal(summer.startsAt, "2026-03-29T08:00:00.000Z");
   assert.equal(summer.serviceDate, "2026-03-29");
+  assert.equal(winter.pickupShort, "BH1 1AA");
+  assert.equal(winter.dropoffShort, "B");
+  assert.equal(winter.driverId, "driver-1");
+  assert.equal(winter.driverCalendarColor, "#bf3989");
 });
 
 test("bookings without a service time have no start instant", () => {
   const row = mapCalendarBooking({
     id: "n", reference: "R3", service_date: "2026-03-29", service_time: null, service_timezone: null,
-    pickup: "A", dropoff: "B", status: "New", live_status: null, driver_name: null
+    pickup: "A", dropoff: "B", status: "New", live_status: null, driver_name: null,
+    driver_id: null, driver_calendar_color: null, pickup_postcode: null, dropoff_postcode: null
   });
   assert.equal(row.startsAt, null);
 });
@@ -99,5 +107,6 @@ test("dispatch scope includes all non-archived bookings with driver names", asyn
   await listBookingCalendarEvents({ kind: "all" }, "2026-03-01", "2026-03-31", run);
   assert.doesNotMatch(calls[0].sql, /driver_id = \$3/);
   assert.match(calls[0].sql, /dp\.short_name/);
+  assert.match(calls[0].sql, /dp\.calendar_color/);
   assert.deepEqual(calls[0].params, ["2026-03-01", "2026-03-31"]);
 });

@@ -168,6 +168,28 @@ test("Microsoft dispatch calendar credentials are encrypted and disabled until t
   assert.match(migration.sql, /INSERT INTO microsoft_dispatch_calendar_settings \(id\)/);
 });
 
+test("booking change emails use an append-only audit and the existing delivery outbox", () => {
+  const migration = MIGRATIONS.find((item) => item.id === "0058_booking_change_emails");
+  assert.ok(migration);
+  assert.match(migration.sql, /CREATE TABLE IF NOT EXISTS booking_customer_change_audit/);
+  assert.match(migration.sql, /booking_customer_change_audit_append_only/);
+  assert.match(migration.sql, /'booking_changed'/);
+  assert.match(migration.sql, /{{changes}}/);
+  assert.match(migration.sql, /INSERT INTO email_templates/);
+});
+
+test("customer portal access is explicitly linked, one-to-one, revocable, and attributed", () => {
+  const migration = MIGRATIONS.find((item) => item.id === "0061_customer_portal_accounts");
+  assert.ok(migration);
+  assert.match(migration.sql, /customer_id TEXT NOT NULL REFERENCES customers\(id\) ON DELETE CASCADE/);
+  assert.match(migration.sql, /user_id UUID NOT NULL REFERENCES users\(id\) ON DELETE CASCADE/);
+  assert.match(migration.sql, /granted_by_user_id UUID REFERENCES users\(id\)/);
+  assert.match(migration.sql, /revoked_by_user_id UUID REFERENCES users\(id\)/);
+  assert.match(migration.sql, /WHERE revoked_at IS NULL/);
+  assert.match(migration.sql, /idx_customer_portal_accounts_active_customer/);
+  assert.match(migration.sql, /idx_customer_portal_accounts_active_user/);
+});
+
 test("POI migration keeps fees optional, linked by internal ID, audited, and outside booking pricing", () => {
   const migration = MIGRATIONS.find((item) => item.id === "0029_poi_management");
   assert.ok(migration);

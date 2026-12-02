@@ -22,7 +22,7 @@ import {
   type SessionAccount
 } from "../services/api";
 import type { BookingRoute } from "../services/booking-routing";
-import { priceBooking, type BookingPrice, type BookingStops } from "../services/booking-pricing";
+import { formatFareTotal, priceBooking, type BookingPrice, type BookingStops } from "../services/booking-pricing";
 import { buildCustomerQuote } from "../services/customer-quote";
 import { readMapConfiguration } from "../services/maps";
 import { getOperatorBrandingSettings, type OperatorBrandingSettings } from "../services/operator-branding";
@@ -51,11 +51,13 @@ import {
   getNewBooking,
   listBookingManagerCandidates,
   NEW_CUSTOMER_SELECTION_VALUE,
+  quoteNewBooking,
   quoteJourney,
   readNewBookingDraft,
   routeStops,
   serviceLocalToUtc,
-  serviceTimeOptions,
+  serviceTimeHourOptions,
+  serviceTimeMinuteOptions,
   validateJourney,
   validateNewBooking,
   type BookingActor,
@@ -63,6 +65,7 @@ import {
   type BookingManagerCandidate,
   type NewBookingDependencies,
   type NewBookingDraft,
+  type NewBookingQuote,
   type PricingReferenceData,
   type SavedNewBooking,
   type ValidatedBooking
@@ -153,6 +156,9 @@ function emptyDraft(now: Date): NewBookingDraft {
     passengerWhatsappOptIn: false,
     serviceDate: service.date,
     serviceTime: service.time,
+    returnJourney: false,
+    returnServiceDate: "",
+    returnServiceTime: "",
     vehicleClassKey: "",
     paymentMethod: "",
     stops: { pickup: { ...emptyStop }, via1: { ...emptyStop }, via2: { ...emptyStop }, dropoff: { ...emptyStop } },
@@ -292,7 +298,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
     extras: {
       errors?: BookingFieldError[];
       formError?: string;
-      quote?: { route: BookingRoute; price: BookingPrice; fingerprint: string; stops: BookingStops } | null
+      quote?: NewBookingQuote & { stops: BookingStops } | null
     }
   ) {
     const publicContext = res.locals.publicBooking as { email: string; customer?: BookingManagerCandidate | null } | undefined;
@@ -328,7 +334,8 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       vehicleClasses: reference.vehicleClasses,
       paymentMethods: BOOKING_PAYMENT_METHODS,
       payerTypes: BOOKING_PAYER_TYPES,
-      timeOptions: serviceTimeOptions(),
+      timeHourOptions: serviceTimeHourOptions(),
+      timeMinuteOptions: serviceTimeMinuteOptions(),
       serviceTimezone: SERVICE_TIMEZONE,
       cargoSummaryText: cargoSummary(counts, draft.childSeatRequired === "yes", draft.boosterRequired === "yes"),
       createdByEmail: actor.email,
@@ -340,7 +347,14 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       mapsBrowserApiKey: maps.browserApiKey ?? "",
       mapsMapId: maps.mapId ?? "",
       quote: extras.quote
-        ? { route: serializeRoute(extras.quote.route), price: extras.quote.price, fingerprint: extras.quote.fingerprint, stops: serializeStops(extras.quote.stops) }
+        ? {
+          ...extras.quote,
+          route: serializeRoute(extras.quote.route),
+          returnQuote: extras.quote.returnQuote
+            ? { ...extras.quote.returnQuote, route: serializeRoute(extras.quote.returnQuote.route) }
+            : undefined,
+          stops: serializeStops(extras.quote.stops)
+        }
         : null
     });
   }
@@ -429,7 +443,9 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       return res.status(200).render("pages/public-booking/widget", {
         title: "Book a journey",
         appTitle: "",
-        mapsBrowserApiKey: maps.browserApiKey ?? ""
+        mapsBrowserApiKey: maps.browserApiKey ?? "",
+        timeHourOptions: serviceTimeHourOptions(),
+        timeMinuteOptions: serviceTimeMinuteOptions()
       });
     } catch (error) {
       return next(error);
@@ -505,8 +521,8 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
           dropoff: { ...draft.stops.dropoff }
         },
         estimate: {
-          minimum: Math.min(...totals).toFixed(2),
-          maximum: Math.max(...totals).toFixed(2)
+          minimum: formatFareTotal(Math.min(...totals).toFixed(2)),
+          maximum: formatFareTotal(Math.max(...totals).toFixed(2))
         }
       };
       const token = await publicFlowServices.createWidgetDraft(journeyDraft, requestIp(req));
@@ -643,18 +659,25 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       if (!await onlineBookingAllowed({ serviceDate: draft.serviceDate, serviceTime: draft.serviceTime, now: dependencies.now() })) {
         return res.status(422).json({ ok: false, errors: [{ field: "serviceTime", message: "Choose a pickup time at least the required online-booking notice period from now." }] });
       }
+      if (draft.returnJourney && !await onlineBookingAllowed({ serviceDate: draft.returnServiceDate, serviceTime: draft.returnServiceTime, now: dependencies.now() })) {
+        return res.status(422).json({ ok: false, errors: [{ field: "returnServiceTime", message: "Choose a return pickup time at least the required online-booking notice period from now." }] });
+      }
       const reference = await loadPublicReferenceData();
       const { errors, booking } = await validateNewBooking(draft, reference, dependencies, async (id) =>
         flow.customer?.customerId === id ? flow.customer : null
       );
       if (!booking) return res.status(422).json({ ok: false, errors });
-      const quote = await quoteJourney(booking, reference, dependencies.computeRoute);
+      const quote = await quoteNewBooking(booking, reference, dependencies.computeRoute);
       return res.json({
         ok: true,
         errors: [],
         stops: serializeStops(booking.stops),
         route: serializeRoute(quote.route),
         price: serializePublicPrice(quote.price),
+        returnRoute: quote.returnQuote ? serializeRoute(quote.returnQuote.route) : null,
+        returnPrice: quote.returnQuote ? serializePublicPrice(quote.returnQuote.price) : null,
+        status: quote.status ?? quote.price.status,
+        total: quote.total !== undefined ? quote.total : quote.price.total,
         fingerprint: quote.fingerprint
       });
     } catch (error) {
@@ -676,6 +699,12 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
           errors: [{ field: "serviceTime", message: "Choose a pickup time at least the required online-booking notice period from now." }]
         });
       }
+      if (draft.returnJourney && !await onlineBookingAllowed({ serviceDate: draft.returnServiceDate, serviceTime: draft.returnServiceTime, now: dependencies.now() })) {
+        return await renderPublicBookingForm(res, 422, draft, reference, {
+          formError: "Choose a return pickup time at least the required online-booking notice period from now.",
+          errors: [{ field: "returnServiceTime", message: "Choose a return pickup time at least the required online-booking notice period from now." }]
+        });
+      }
       const emailError = publicEmailError(draft.newCustomerEmail);
       if (emailError) {
         return await renderPublicBookingForm(res, 422, draft, reference, {
@@ -692,7 +721,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
           formError: "Correct the highlighted fields before submitting your booking."
         });
       }
-      const quote = await quoteJourney(booking, reference, dependencies.computeRoute);
+      const quote = await quoteNewBooking(booking, reference, dependencies.computeRoute);
       try {
         const saved = await saveBooking(
           booking,
@@ -712,14 +741,15 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
           title: "Booking received",
           appTitle: options.appTitle,
           reference: saved.reference,
+          returnReference: saved.returnReference ?? null,
           customerName: draft.managerName
         });
       } catch (error) {
         if (error instanceof BookingPriceChangedError || error instanceof UnresolvedPriceNotAcknowledgedError) {
           const refreshed: NewBookingDraft = {
             ...draft,
-            quotedStatus: quote.price.status,
-            quotedTotal: quote.price.total ?? "",
+            quotedStatus: quote.status ?? quote.price.status,
+            quotedTotal: (quote.total !== undefined ? quote.total : quote.price.total) ?? "",
             quotedFingerprint: quote.fingerprint
           };
           return await renderPublicBookingForm(res, 409, refreshed, reference, {
@@ -872,13 +902,17 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       const reference = await dependencies.loadReferenceData();
       const { errors, booking } = await validateNewBooking(draft, reference, dependencies, getManager);
       if (!booking) return res.status(422).json({ ok: false, errors });
-      const quote = await quoteJourney(booking, reference, dependencies.computeRoute);
+      const quote = await quoteNewBooking(booking, reference, dependencies.computeRoute);
       return res.json({
         ok: true,
         errors: [],
         stops: serializeStops(booking.stops),
         route: serializeRoute(quote.route),
         price: quote.price,
+        returnRoute: quote.returnQuote ? serializeRoute(quote.returnQuote.route) : null,
+        returnPrice: quote.returnQuote?.price ?? null,
+        status: quote.status ?? quote.price.status,
+        total: quote.total !== undefined ? quote.total : quote.price.total,
         fingerprint: quote.fingerprint
       });
     } catch (error) {
@@ -895,16 +929,19 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       if (!booking) {
         return await renderForm(res, 422, draft, reference, { errors, formError: "Correct the highlighted fields before saving." });
       }
-      const quote = await quoteJourney(booking, reference, dependencies.computeRoute);
+      const quote = await quoteNewBooking(booking, reference, dependencies.computeRoute);
       try {
         const saved = await saveBooking(booking as ValidatedBooking, quote, draft, actor, dependencies.now());
-        return res.redirect(303, `/bookings/${encodeURIComponent(saved.id)}?notice=created`);
+        const returnQuery = saved.returnId && saved.returnReference
+          ? `&returnBookingId=${encodeURIComponent(saved.returnId)}&returnBookingReference=${encodeURIComponent(saved.returnReference)}`
+          : "";
+        return res.redirect(303, `/bookings/${encodeURIComponent(saved.id)}?notice=created${returnQuery}`);
       } catch (error) {
         if (error instanceof BookingPriceChangedError || error instanceof UnresolvedPriceNotAcknowledgedError) {
           const refreshed: NewBookingDraft = {
             ...draft,
-            quotedStatus: quote.price.status,
-            quotedTotal: quote.price.total ?? "",
+            quotedStatus: quote.status ?? quote.price.status,
+            quotedTotal: (quote.total !== undefined ? quote.total : quote.price.total) ?? "",
             quotedFingerprint: quote.fingerprint,
             saveWithUnresolvedPrice: error instanceof BookingPriceChangedError ? false : draft.saveWithUnresolvedPrice
           };
@@ -1028,6 +1065,10 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       const actor = res.locals.bookingActor as BookingActor;
       const booking = await loadBooking(String(req.params.bookingId));
       if (!booking) return res.status(404).render("pages/unavailable", { title: "Unavailable", appTitle: options.appTitle });
+      const returnBookingId = typeof req.query.returnBookingId === "string" && /^[0-9a-f-]{36}$/i.test(req.query.returnBookingId)
+        ? req.query.returnBookingId : null;
+      const returnBookingReference = returnBookingId && typeof req.query.returnBookingReference === "string"
+        ? req.query.returnBookingReference.slice(0, 40) : null;
       const maps = mapConfiguration();
       const session = await loadSession(req.headers.cookie);
       const counts = Object.fromEntries(BOOKING_COUNT_FIELDS.map(([field]) => [field, booking.counts[field] ?? 0])) as Parameters<typeof cargoSummary>[0];
@@ -1038,6 +1079,8 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
         canManageBooking: session.user?.roles.includes("admin") ?? false,
         canResendNotifications: session.user?.roles.some((role) => role === "admin" || role === "dispatcher") ?? false,
         booking,
+        returnBookingId,
+        returnBookingReference,
         notice: typeof req.query.notice === "string" ? req.query.notice : "",
         createdAtDisplay: formatInServiceTimezone(booking.createdAt),
         serviceTimezone: booking.serviceTimezone ?? SERVICE_TIMEZONE,

@@ -1,5 +1,6 @@
 import { query, withTransaction } from "../database/connection";
 import { changeBookingStatus } from "./booking-dashboard";
+import { formatFareTotal } from "./booking-pricing";
 import {
   enqueueDelivery,
   recordBookingIntegrationAlert
@@ -90,7 +91,7 @@ async function markBookingPaid(bookingId: string, sessionId: string): Promise<vo
           JSON.stringify({
             reference: booking.reference,
             payerName: booking.payer_name,
-            amount: Number(booking.total_fare_amount ?? 0).toFixed(2),
+            amount: formatFareTotal(Number(booking.total_fare_amount ?? 0).toFixed(2)),
             currency: "GBP"
           })
         ]

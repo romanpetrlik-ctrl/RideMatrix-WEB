@@ -58,6 +58,12 @@ import {
   VEHICLE_LICENSE_TYPES,
   type VehicleLicenseType
 } from "../services/licensing";
+import {
+  CustomerPortalAccessError,
+  enableCustomerPortalAccess,
+  getCustomerPortalAccessStatus,
+  revokeCustomerPortalAccess
+} from "../services/customer-portal";
 
 type CustomersRouterOptions = {
   appTitle: string;
@@ -71,6 +77,9 @@ type CustomersRouterOptions = {
   createBusinessCustomer?: typeof createBusinessCustomer;
   getBusinessCustomer?: typeof getBusinessCustomer;
   updateBusinessCustomer?: typeof updateBusinessCustomer;
+  getPortalAccessStatus?: typeof getCustomerPortalAccessStatus;
+  enablePortalAccess?: typeof enableCustomerPortalAccess;
+  revokePortalAccess?: typeof revokeCustomerPortalAccess;
 };
 
 type NoticeTone = "warning" | "critical";
@@ -378,6 +387,37 @@ function getNotice(code: unknown, customer?: CustomerRecord): PageNotice | undef
         tone: "critical",
         message: `${name} could not be deleted.`
       };
+    case "portal-access-enabled":
+      return {
+        tone: "warning",
+        message: `Customer portal access is enabled for ${name}. They can now request a sign-in link.`
+      };
+    case "portal-access-revoked":
+      return {
+        tone: "warning",
+        message: `Customer portal access has been revoked for ${name}.`
+      };
+    default:
+      return undefined;
+  }
+}
+
+function getPortalAccessErrorMessage(code: unknown): string | undefined {
+  switch (String(code || "")) {
+    case "customer-not-active":
+      return "Portal access can only be enabled for an active customer profile.";
+    case "missing-contact-email":
+      return "Portal access requires a customer or booking-manager email address.";
+    case "invalid-contact-email":
+      return "The customer or booking-manager email address is invalid. Correct the CRM contact details first.";
+    case "ambiguous-contact-email":
+      return "This email does not identify exactly one active customer profile. Resolve duplicate customer records first.";
+    case "customer-already-linked":
+      return "This customer profile is already linked to a different sign-in account.";
+    case "user-already-linked":
+      return "This sign-in account is already linked to a different customer profile.";
+    case "customer-role-unavailable":
+      return "The customer sign-in role is not configured. Contact system support.";
     default:
       return undefined;
   }
@@ -704,6 +744,9 @@ export function createCustomersRouter(options: CustomersRouterOptions): Router {
   const saveBusinessCustomer = options.createBusinessCustomer ?? createBusinessCustomer;
   const loadBusinessCustomer = options.getBusinessCustomer ?? getBusinessCustomer;
   const saveBusinessCustomerUpdate = options.updateBusinessCustomer ?? updateBusinessCustomer;
+  const loadPortalAccessStatus = options.getPortalAccessStatus ?? getCustomerPortalAccessStatus;
+  const enablePortalAccess = options.enablePortalAccess ?? enableCustomerPortalAccess;
+  const revokePortalAccess = options.revokePortalAccess ?? revokeCustomerPortalAccess;
   const bookingAssignmentRateLimit = rateLimit({
     windowMs: 60_000,
     limit: 60,
@@ -1147,11 +1190,14 @@ export function createCustomersRouter(options: CustomersRouterOptions): Router {
       }
 
       const business = customer.source === "business" ? await loadBusinessCustomer(customer.id) : null;
+      const portalAccess = await loadPortalAccessStatus(customer.id);
       const detailViewModel = {
         title: customer.source === "business" ? customer.company || customer.givenName : `${customer.surname}, ${customer.givenName}`,
         appTitle: options.appTitle,
         email: session.email,
         business,
+        portalAccess,
+        portalAccessError: getPortalAccessErrorMessage(req.query.portalError),
         customer: {
           ...customer,
           formattedCreatedAt: formatDate(customer.createdAt),
@@ -1169,7 +1215,11 @@ export function createCustomersRouter(options: CustomersRouterOptions): Router {
           deleteHref: `/customers/${customer.id}/delete?returnTo=${encodeURIComponent(backToCustomersHref)}${isChildWindow ? "&layout=child" : ""}`,
           bookingsHref: buildCustomerBookingsHref(customer.id, backToCustomersHref, undefined, isChildWindow ? "child" : undefined),
           newBookingHref: `/bookings/new?customerId=${encodeURIComponent(customer.id)}`,
-          editHref: buildCustomerEditHref(customer.id, backToCustomersHref, isChildWindow ? "child" : undefined)
+          editHref: buildCustomerEditHref(customer.id, backToCustomersHref, isChildWindow ? "child" : undefined),
+          portalAccessActionHref: `/customers/${encodeURIComponent(customer.id)}/portal-access?returnTo=${encodeURIComponent(backToCustomersHref)}${isChildWindow ? "&layout=child" : ""}`,
+          portalAccessRevokeHref: `/customers/${encodeURIComponent(customer.id)}/portal-access/revoke?returnTo=${encodeURIComponent(backToCustomersHref)}${isChildWindow ? "&layout=child" : ""}`,
+          portalAccessEnabled: portalAccess.enabled,
+          portalAccessEmail: portalAccess.email
         },
         backToCustomersHref,
         isChildWindow,
@@ -1234,6 +1284,68 @@ export function createCustomersRouter(options: CustomersRouterOptions): Router {
         });
       }
 
+      return next(error);
+    }
+  });
+
+  router.post("/customers/:customerId/portal-access", async (req, res, next) => {
+    try {
+      const session = await requireAdminSession(req.headers.cookie, loadSession);
+      const customer = await loadCustomerById(req.params.customerId);
+      if (!customer) {
+        return res.status(404).render("pages/unavailable", {
+          title: "Unavailable",
+          appTitle: options.appTitle
+        });
+      }
+
+      await enablePortalAccess(customer.id, session.id);
+      const returnTo = resolveReturnTo(req.query.returnTo, "/customers");
+      return res.redirect(buildCustomerHref(customer.id, {
+        returnTo,
+        notice: "portal-access-enabled",
+        layout: isChildWindowLayout(req.query.layout) ? "child" : undefined
+      }));
+    } catch (error) {
+      if (error instanceof Error && error.message === "unauthenticated") return res.redirect("/access");
+      if (error instanceof Error && error.message === "forbidden") {
+        return res.status(403).render("pages/unavailable", { title: "Unavailable", appTitle: options.appTitle });
+      }
+      if (error instanceof CustomerPortalAccessError) {
+        const returnTo = resolveReturnTo(req.query.returnTo, "/customers");
+        const href = buildCustomerHref(req.params.customerId, {
+          returnTo,
+          layout: isChildWindowLayout(req.query.layout) ? "child" : undefined
+        });
+        return res.redirect(`${href}${href.includes("?") ? "&" : "?"}portalError=${encodeURIComponent(error.code)}`);
+      }
+      return next(error);
+    }
+  });
+
+  router.post("/customers/:customerId/portal-access/revoke", async (req, res, next) => {
+    try {
+      const session = await requireAdminSession(req.headers.cookie, loadSession);
+      const customer = await loadCustomerById(req.params.customerId);
+      if (!customer) {
+        return res.status(404).render("pages/unavailable", {
+          title: "Unavailable",
+          appTitle: options.appTitle
+        });
+      }
+
+      await revokePortalAccess(customer.id, session.id);
+      const returnTo = resolveReturnTo(req.query.returnTo, "/customers");
+      return res.redirect(buildCustomerHref(customer.id, {
+        returnTo,
+        notice: "portal-access-revoked",
+        layout: isChildWindowLayout(req.query.layout) ? "child" : undefined
+      }));
+    } catch (error) {
+      if (error instanceof Error && error.message === "unauthenticated") return res.redirect("/access");
+      if (error instanceof Error && error.message === "forbidden") {
+        return res.status(403).render("pages/unavailable", { title: "Unavailable", appTitle: options.appTitle });
+      }
       return next(error);
     }
   });

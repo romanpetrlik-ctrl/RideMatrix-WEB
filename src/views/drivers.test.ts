@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
 import ejs from "ejs";
+import { DRIVER_CALENDAR_COLORS } from "../services/drivers";
 
 const driverId = "4f241bd2-bdf8-4f46-b040-7d8092aef316";
 
@@ -49,6 +50,7 @@ async function renderLegacyDriverDetail(licences: Array<Record<string, unknown>>
       firstName: null,
       lastName: null,
       shortName: null,
+      calendarColor: null,
       displayName: "l***",
       profileComplete: false,
       createdAt: null,
@@ -56,6 +58,7 @@ async function renderLegacyDriverDetail(licences: Array<Record<string, unknown>>
     },
     documents: [],
     licences,
+    calendarColorOptions: DRIVER_CALENDAR_COLORS,
     documentLabels: [],
     authorities: [],
     editingLicenseId: "",

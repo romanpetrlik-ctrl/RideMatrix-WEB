@@ -67,6 +67,7 @@ test("email templates reject unsupported events, variables, and malformed placeh
 
 test("manual booking email templates accept confirmation and driver assignment variables", () => {
   assert.ok(EMAIL_TEMPLATE_EVENTS.includes("booking_received"));
+  assert.ok(EMAIL_TEMPLATE_EVENTS.includes("booking_changed"));
   assert.ok(EMAIL_TEMPLATE_EVENTS.includes("driver_assignment"));
   assert.equal(validateEmailTemplate({
     eventType: "booking_received",
@@ -78,6 +79,11 @@ test("manual booking email templates accept confirmation and driver assignment v
     subjectTemplate: "Driver for {{reference}}",
     bodyTemplate: "{{driverName}} · {{vehicleRegistration}}"
   }).eventType, "driver_assignment");
+  assert.equal(validateEmailTemplate({
+    eventType: "booking_changed",
+    subjectTemplate: "Update to booking {{reference}}",
+    bodyTemplate: "{{passengerName}} · {{changes}}"
+  }).eventType, "booking_changed");
   assert.equal(validateEmailTemplate({
     eventType: "booking_received",
     subjectTemplate: "Booking for {{operatorName}}",

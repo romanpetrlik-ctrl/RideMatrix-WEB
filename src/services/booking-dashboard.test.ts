@@ -10,8 +10,21 @@ test("cancelling an assigned booking releases its driver and vehicle in the same
       if (sql.includes("SELECT status, archived_at, service_date, driver_id, vehicle_id")) {
         return { rows: [{ status: "Accepted", archived_at: null, service_date: "2026-07-01", driver_id: "driver-1", vehicle_id: "vehicle-1" }] };
       }
-      if (sql.includes("SELECT operator_id, driver_id FROM customer_bookings")) {
-        return { rows: [{ operator_id: "operator-1", driver_id: "driver-1" }] };
+      if (sql.includes("SELECT b.operator_id, b.driver_id")) {
+        return { rows: [{
+          operator_id: "operator-1", driver_id: "driver-1", vehicle_id: "vehicle-1",
+          driver_name: "Jamie Driver", vehicle_registration: "AB12 CDE"
+        }] };
+      }
+      if (sql.includes("SELECT reference, passenger_name")) {
+        return { rows: [{
+          reference: "RMB-000001",
+          passenger_name: "Alex Passenger",
+          passenger_email: "passenger@example.test",
+          booking_manager_name: null,
+          booking_manager_email: null,
+          notify_booking_manager: false
+        }] };
       }
       return { rows: [], rowCount: 1 };
     }
@@ -35,6 +48,15 @@ test("cancelling an assigned booking releases its driver and vehicle in the same
   assert.ok(calls.some(({ sql, params }) =>
     sql.includes("INSERT INTO booking_status_audit") && params.includes("Customer requested cancellation")
   ));
+  const changeAudit = calls.find(({ sql }) => sql.includes("INSERT INTO booking_customer_change_audit"));
+  const changeEmail = calls.find(({ sql }) => sql.includes("INSERT INTO booking_delivery_outbox"));
+  assert.ok(changeAudit);
+  assert.ok(changeEmail);
+  assert.deepEqual(JSON.parse(String(changeAudit.params[3])), [
+    { field: "Booking status", from: "Accepted", to: "Cancelled" }
+  ]);
+  assert.equal(changeEmail.params[5], "passenger@example.test");
+  assert.equal(JSON.parse(String(changeEmail.params[6])).changes, "Booking status: Accepted -> Cancelled");
 });
 
 test("completed and cancelled bookings cannot be moved to another workflow status", async () => {
@@ -64,8 +86,11 @@ test("marking an assigned booking as no show releases its driver and vehicle", a
       if (sql.includes("SELECT status, archived_at, service_date, driver_id, vehicle_id")) {
         return { rows: [{ status: "Accepted", archived_at: null, service_date: "2026-07-01", driver_id: "driver-1", vehicle_id: "vehicle-1" }] };
       }
-      if (sql.includes("SELECT operator_id, driver_id FROM customer_bookings")) {
-        return { rows: [{ operator_id: "operator-1", driver_id: "driver-1" }] };
+      if (sql.includes("SELECT b.operator_id, b.driver_id")) {
+        return { rows: [{
+          operator_id: "operator-1", driver_id: "driver-1", vehicle_id: "vehicle-1",
+          driver_name: "Jamie Driver", vehicle_registration: "AB12 CDE"
+        }] };
       }
       return { rows: [], rowCount: 1 };
     }

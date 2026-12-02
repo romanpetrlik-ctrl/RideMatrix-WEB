@@ -15,7 +15,8 @@
   var estimateVersion = 0;
   var mapKey = root.dataset.mapsKey || "";
   var dateInput = root.querySelector("#widget-date");
-  var timeInput = root.querySelector("#widget-time");
+  var hourInput = root.querySelector("#widget-hour");
+  var minuteInput = root.querySelector("#widget-minute");
 
   function resize() {
     var height = Math.ceil(Math.max(root.scrollHeight, document.documentElement.scrollHeight));
@@ -128,17 +129,24 @@
       time: parts.hour + ":" + parts.minute
     };
   }
+  function selectedServiceTime() {
+    return hourInput.value && minuteInput.value ? hourInput.value + ":" + minuteInput.value : "";
+  }
   dateInput.min = londonDateTime(new Date()).date;
-  timeInput.value = londonDateTime(new Date(Math.ceil(Date.now() / 300000) * 300000)).time;
+  var initialTime = londonDateTime(new Date(Math.ceil(Date.now() / 300000) * 300000)).time.split(":");
+  hourInput.value = initialTime[0];
+  minuteInput.value = initialTime[1];
   dateInput.addEventListener("input", invalidateEstimate);
-  timeInput.addEventListener("input", invalidateEstimate);
+  hourInput.addEventListener("change", invalidateEstimate);
+  minuteInput.addEventListener("change", invalidateEstimate);
 
   function requestEstimate(showValidation) {
     if (!selected.pickup || !selected.dropoff) {
       if (showValidation) announce("Select both pickup and drop-off addresses from the suggestions.");
       return;
     }
-    if (!dateInput.value || !timeInput.value) {
+    var time = selectedServiceTime();
+    if (!dateInput.value || !time) {
       if (showValidation) announce("Choose a date and time for your journey.");
       return;
     }
@@ -152,7 +160,7 @@
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         serviceDate: dateInput.value,
-        serviceTime: timeInput.value,
+        serviceTime: time,
         pickupPlaceId: selected.pickup.placeId,
         pickupLabel: selected.pickup.label,
         pickupHouseNameNumber: selected.pickup.houseNameNumber,
@@ -187,12 +195,13 @@
 
   function scheduleEstimate() {
     window.clearTimeout(estimateTimer);
-    if (!selected.pickup || !selected.dropoff || !dateInput.value || !timeInput.value) return;
+    if (!selected.pickup || !selected.dropoff || !dateInput.value || !selectedServiceTime()) return;
     estimateTimer = window.setTimeout(function () { requestEstimate(false); }, 350);
   }
 
   dateInput.addEventListener("input", scheduleEstimate);
-  timeInput.addEventListener("input", scheduleEstimate);
+  hourInput.addEventListener("change", scheduleEstimate);
+  minuteInput.addEventListener("change", scheduleEstimate);
   form.addEventListener("submit", function (event) {
     event.preventDefault();
     window.clearTimeout(estimateTimer);

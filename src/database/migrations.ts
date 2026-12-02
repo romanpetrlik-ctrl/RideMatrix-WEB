@@ -2606,6 +2606,105 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX IF NOT EXISTS idx_public_booking_verifications_draft
         ON public_booking_email_verifications (draft_id, created_at DESC);
     `
+  },
+  {
+    id: "0058_booking_change_emails",
+    sql: `
+      CREATE TABLE IF NOT EXISTS booking_customer_change_audit (
+        id TEXT PRIMARY KEY,
+        booking_id TEXT NOT NULL REFERENCES customer_bookings(id),
+        source TEXT NOT NULL,
+        changes JSONB NOT NULL
+          CHECK (jsonb_typeof(changes) = 'array' AND jsonb_array_length(changes) > 0),
+        actor_account_id TEXT NOT NULL,
+        actor_email TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_booking_customer_change_audit_booking
+        ON booking_customer_change_audit (booking_id, created_at DESC);
+      DROP TRIGGER IF EXISTS booking_customer_change_audit_append_only
+        ON booking_customer_change_audit;
+      CREATE TRIGGER booking_customer_change_audit_append_only
+        BEFORE UPDATE OR DELETE ON booking_customer_change_audit
+        FOR EACH ROW EXECUTE FUNCTION rm_reject_booking_lifecycle_audit_mutation();
+
+      ALTER TABLE email_templates
+        DROP CONSTRAINT IF EXISTS email_templates_event_type_check,
+        ADD CONSTRAINT email_templates_event_type_check
+          CHECK (event_type IN (
+            'booking_received', 'booking_changed', 'customer_welcome',
+            'payment_link', 'payment_paid', 'payment_cancelled', 'driver_assignment'
+          ));
+      INSERT INTO email_templates (event_type, subject_template, body_template) VALUES
+        ('booking_changed', 'Update to booking {{reference}}',
+          E'Hello {{passengerName}},\\n\\nThere has been an update to your booking {{reference}}:\\n\\n{{changes}}\\n\\nPlease contact us if you have any questions.')
+      ON CONFLICT (event_type) DO NOTHING;
+
+      ALTER TABLE booking_delivery_outbox
+        DROP CONSTRAINT IF EXISTS booking_delivery_outbox_event_type_check,
+        ADD CONSTRAINT booking_delivery_outbox_event_type_check CHECK (event_type IN (
+          'payment_link', 'payment_paid', 'payment_cancelled', 'customer_reminder_24h',
+          'driver_reminder_24h', 'live_status', 'booking_received',
+          'availability_review', 'booking_accepted', 'driver_assignment',
+          'customer_welcome', 'booking_changed'
+        ));
+    `
+  },
+  {
+    id: "0059_linked_return_bookings",
+    sql: `
+        CREATE TABLE IF NOT EXISTS booking_journey_groups (
+          id UUID PRIMARY KEY,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          created_by_account_id TEXT,
+          created_by_email TEXT NOT NULL
+        );
+
+        ALTER TABLE customer_bookings
+          ADD COLUMN IF NOT EXISTS journey_group_id UUID
+            REFERENCES booking_journey_groups(id) ON DELETE SET NULL;
+        ALTER TABLE customer_bookings
+          ADD COLUMN IF NOT EXISTS journey_leg TEXT
+            CHECK (journey_leg IN ('outbound', 'return'));
+        CREATE INDEX IF NOT EXISTS idx_customer_bookings_journey_group
+          ON customer_bookings (journey_group_id)
+          WHERE journey_group_id IS NOT NULL;
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_customer_bookings_journey_group_leg
+          ON customer_bookings (journey_group_id, journey_leg)
+          WHERE journey_group_id IS NOT NULL;
+    `
+  },
+  {
+    id: "0060_driver_calendar_color",
+    sql: `
+      ALTER TABLE driver_profiles
+        ADD COLUMN IF NOT EXISTS calendar_color TEXT
+          CHECK (calendar_color IS NULL OR calendar_color IN (
+            '#005cc5', '#9a6700', '#8250df', '#1a7f37',
+            '#bf3989', '#bc4c00', '#0969da', '#6f42c1'
+          ));
+    `
+  },
+  {
+    id: "0061_customer_portal_accounts",
+    sql: `
+      CREATE TABLE IF NOT EXISTS customer_portal_accounts (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+        user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        granted_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+        granted_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        revoked_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+        revoked_at TIMESTAMPTZ
+      );
+
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_customer_portal_accounts_active_customer
+        ON customer_portal_accounts (customer_id)
+        WHERE revoked_at IS NULL;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_customer_portal_accounts_active_user
+        ON customer_portal_accounts (user_id)
+        WHERE revoked_at IS NULL;
+    `
   }
 ];
 

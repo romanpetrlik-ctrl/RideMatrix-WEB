@@ -10,9 +10,12 @@ import {
   cargoSummary,
   defaultServiceDateTime,
   isFiveMinuteTime,
+  quoteNewBooking,
   quoteJourney,
   readNewBookingDraft,
   serviceLocalToUtc,
+  serviceTimeHourOptions,
+  serviceTimeMinuteOptions,
   serviceTimeOptions,
   validateJourney,
   validateNewBooking,
@@ -96,6 +99,8 @@ test("time options are 24-hour HH:mm in five-minute steps, in the service timezo
   assert.equal(options[156], "13:00");
   assert.equal(options.at(-1), "23:55");
   assert.ok(options.every(isFiveMinuteTime));
+  assert.deepEqual(serviceTimeHourOptions(), Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, "0")));
+  assert.deepEqual(serviceTimeMinuteOptions(), Array.from({ length: 12 }, (_, minute) => String(minute * 5).padStart(2, "0")));
   for (const invalid of ["10:07", "24:00", "9:00", "1:00 PM", "12:60"]) assert.equal(isFiveMinuteTime(invalid), false, invalid);
   assert.equal(serviceLocalToUtc("2027-01-15", "10:00").toISOString(), "2027-01-15T10:00:00.000Z");
   assert.equal(serviceLocalToUtc("2027-07-15", "10:00").toISOString(), "2027-07-15T09:00:00.000Z");
@@ -259,6 +264,55 @@ test("journey keeps structured stop IDs, ordered vias and rejects invalid date/t
   }
 });
 
+test("return journeys reverse all stops, use their own date/time and require a later pickup", async () => {
+  const draft = readNewBookingDraft(body({
+    via1Active: "yes", via1Kind: "airport", via1AirportId: "airport-1",
+    via2Active: "yes", via2Kind: "address", via2Label: "Via Lane", via2PlaceId: "via-place",
+    returnJourney: "yes", returnServiceDate: "2027-03-10",
+    returnServiceTimeHour: "14", returnServiceTimeMinute: "30"
+  }));
+  const { errors, booking } = await validateNewBooking(draft, reference, dependencies, loadManager);
+  assert.deepEqual(errors, []);
+  assert.ok(booking?.returnJourney);
+  assert.equal(booking.returnJourney.serviceTime, "14:30");
+  assert.equal(booking.returnJourney.stops.pickup.label, booking.stops.dropoff.label);
+  assert.equal(booking.returnJourney.stops.dropoff.label, booking.stops.pickup.label);
+  assert.deepEqual(
+    booking.returnJourney.stops.vias.map((stop) => stop.label),
+    [...booking.stops.vias].reverse().map((stop) => stop.label)
+  );
+
+  const routeCalls: Array<Array<{ latitude: number; longitude: number }>> = [];
+  const quote = await quoteNewBooking(booking, reference, async (points) => {
+    routeCalls.push(points);
+    return {
+      status: "resolved",
+      provider: "google-routes",
+      distanceMeters: 16093,
+      distanceMiles: "10.000000",
+      durationSeconds: 1800,
+      trafficModel: "traffic-aware",
+      path: points,
+      tollsReported: false,
+      zones: [],
+      tunnelCrossings: [],
+      computedAt: timestamp
+    };
+  });
+  assert.equal(routeCalls.length, 2);
+  assert.deepEqual(routeCalls[1], [...routeCalls[0]].reverse());
+  assert.equal(quote.status, "complete");
+  assert.equal(quote.total, "53.00");
+  assert.ok(quote.returnQuote);
+
+  const sameTime = await validateNewBooking(readNewBookingDraft(body({
+    returnJourney: "yes", returnServiceDate: "2027-03-10",
+    returnServiceTimeHour: "12", returnServiceTimeMinute: "05"
+  })), reference, dependencies, loadManager);
+  assert.equal(sameTime.booking, null);
+  assert.ok(sameTime.errors.some((error) => error.field === "returnServiceDate"));
+});
+
 test("address stops require a house name or number and save it in the resolved stop label", async () => {
   const verifiedWithoutHouse: OperationalPlaceVerification = {
     status: "verified",
@@ -338,7 +392,16 @@ test("browser price breakdown escapes labels, keeps lines separate and shows Tot
   assert.equal((html.match(/data-price-line=/g) ?? []).length, 3);
   assert.match(html, /&lt;b&gt;Hotel&lt;\/b&gt;/);
   assert.match(html, /−£2\.50/);
+  assert.match(html, /Total payable[\s\S]*£27\.5/);
   assert.ok(html.lastIndexOf("data-price-line=") < html.indexOf("Total payable"));
+  const returnHtml = newBookingClient.priceBreakdownHtml(
+    { status: "complete", total: "27.50", lines: [] },
+    false,
+    { status: "complete", total: "15.30", lines: [] },
+    "complete",
+    "42.80"
+  );
+  assert.match(returnHtml, /Outbound journey[\s\S]*Return journey[\s\S]*<strong>Combined total:<\/strong>\s*£42\.8/);
   const incomplete = newBookingClient.priceBreakdownHtml({ status: "incomplete", total: null, lines: [{ type: "road-charge", label: "London ULEZ daily charge", status: "unresolved", amount: null, basis: "" }] });
   assert.match(incomplete, /Not confirmed/);
   assert.match(incomplete, /1 item unresolved/);

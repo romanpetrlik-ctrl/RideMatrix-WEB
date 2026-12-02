@@ -18,6 +18,7 @@ const legacyDriver: DriverProfile = {
   shortName: "Driver #driver-legacy",
   displayName: "l***",
   profileComplete: false,
+  calendarColor: null,
   createdAt: null,
   updatedAt: null
 };
@@ -164,6 +165,51 @@ test("legacy driver detail opens and exposes a complete-profile edit flow", asyn
     assert.equal(updatedDetail.status, 200);
     assert.match(updatedHtml, /Riley Example/);
     assert.match(updatedHtml, /Driver updated\./);
+  } finally {
+    await closeServer(server);
+  }
+});
+
+test("driver detail saves a calendar colour for calendar use", async () => {
+  let selectedColor: unknown = null;
+  let currentDriver = legacyDriver;
+  const { server, baseUrl } = await makeServer(["admin"], async () => {}, {
+    getDriverById: async () => currentDriver,
+    updateDriverCalendarColor: async (_driverId, color) => {
+      selectedColor = color;
+      currentDriver = { ...currentDriver, calendarColor: color as DriverProfile["calendarColor"] };
+      return currentDriver;
+    },
+    listDriverEntityDocuments: async () => [],
+    listDriverLicenses: async () => [],
+    listLicensingAuthoritiesForManagement: async () => []
+  });
+
+  try {
+    const detail = await fetch(`${baseUrl}/drivers/driver-legacy`);
+    const detailHtml = await detail.text();
+    assert.equal(detail.status, 200);
+    assert.match(detailHtml, /Calendar colour/);
+    assert.match(detailHtml, /Used only for this driver's assigned bookings in the booking calendar\./);
+    assert.match(detailHtml, /name="calendarColor" value="" checked/);
+
+    const tokenResponse = await fetch(`${baseUrl}/csrf`);
+    const { token } = await tokenResponse.json() as { token: string };
+    const cookie = tokenResponse.headers.get("set-cookie")?.split(";")[0] || "";
+    const response = await fetch(`${baseUrl}/drivers/driver-legacy/calendar-color`, {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ _csrf: token, calendarColor: "#bf3989" }),
+      redirect: "manual"
+    });
+
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get("location"), "/drivers/driver-legacy?notice=calendar-color-updated");
+    assert.equal(selectedColor, "#bf3989");
+    const updatedDetail = await fetch(`${baseUrl}/drivers/driver-legacy?notice=calendar-color-updated`);
+    const updatedHtml = await updatedDetail.text();
+    assert.match(updatedHtml, /Calendar colour updated\./);
+    assert.match(updatedHtml, /name="calendarColor" value="#bf3989" checked/);
   } finally {
     await closeServer(server);
   }

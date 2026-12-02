@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { AirportFeeRecord } from "./airport-fees";
-import { priceBooking, type BookingPricingContext, type BookingPricingInputs, type BookingStop, type PriceLine } from "./booking-pricing";
+import { formatFareTotal, priceBooking, type BookingPricingContext, type BookingPricingInputs, type BookingStop, type PriceLine } from "./booking-pricing";
 import type { BookingRoute, RoadChargeZoneDetection } from "./booking-routing";
 import { EARTH_RADIUS_MILES, type OperationalBase } from "./dead-mileage";
 import {
@@ -312,6 +312,22 @@ test("every component is its own line and the total equals the sum of resolved l
   assert.equal(pennies(price.total!), sum);
   assert.equal(price.total, "34.50");
   assert.equal(price.fareSettingsVersion, 7);
+});
+
+test("the payable total is floored to a tenth without rounding individual price lines", () => {
+  const price = priceBooking(
+    inputs({
+      stops: { pickup: addressStop(51.2, null), vias: [poiStop("poi-a")], dropoff: addressStop(51.3, null) }
+    }),
+    context({ poiFees: [poiFee("fee-a", "poi-a", { amount: "1.03" })], route: route("12") })
+  );
+  const linesTotal = price.lines.reduce((sum, line) => sum + (line.amount === null ? 0 : pennies(line.amount)), 0);
+  assert.equal(one(price.lines, "poi-fee").amount, "1.03");
+  assert.equal(linesTotal, 2403);
+  assert.equal(price.total, "24.00");
+  assert.equal(pennies(price.total!), 2400);
+  assert.equal(formatFareTotal(price.total), "24.0");
+  assert.equal(formatFareTotal("24.03"), "24.03");
 });
 
 test("unresolved route, tolls, zones, parking and waiting make the price incomplete without a total", () => {

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { getPool, withTransaction } from "../database/connection";
+import { recordBookingCustomerChanges } from "./booking-change-notifications";
 
 type Queryable = Pool | PoolClient;
 const db = (client?: Queryable): Queryable => client || getPool();
@@ -502,8 +503,23 @@ export async function assignBookingWithLicensing(input: {
   if (!input.licensingAuthorityId.trim()) throw new BookingAssignmentError("Select a common licensing authority.");
   if (!input.actorId.trim()) throw new BookingAssignmentError("Authenticated actor is required for assignment.");
   const work = async (runner: Queryable) => {
-    const booking = await runner.query<{ service_date: string; status: string }>(
-      "SELECT service_date, status FROM customer_bookings WHERE id = $1 FOR UPDATE",
+    const booking = await runner.query<{
+      service_date: string;
+      status: string;
+      driver_id: string | null;
+      vehicle_id: string | null;
+      driver_name: string | null;
+      vehicle_registration: string | null;
+    }>(
+      `SELECT b.service_date, b.status, b.driver_id, b.vehicle_id,
+              COALESCE(NULLIF(btrim(dp.short_name), ''), NULLIF(btrim(u.email), '')) AS driver_name,
+              v.registration AS vehicle_registration
+         FROM customer_bookings b
+         LEFT JOIN users u ON u.id::text = b.driver_id::text
+         LEFT JOIN driver_profiles dp ON dp.driver_id = b.driver_id::text
+         LEFT JOIN vehicles v ON v.id = b.vehicle_id
+        WHERE b.id = $1
+        FOR UPDATE OF b`,
       [input.bookingId]
     );
     if (!booking.rows[0]) throw new BookingAssignmentError("Booking was not found.");
@@ -535,8 +551,8 @@ export async function assignBookingWithLicensing(input: {
     if (!operator.rows[0]) {
       throw new BookingAssignmentError("The configured operator has no active, documented licence from that authority on the service date.");
     }
-    const driver = await runner.query(
-      `SELECT u.id
+    const driver = await runner.query<{ id: string; display_name: string | null }>(
+      `SELECT u.id, COALESCE(NULLIF(btrim(dp.short_name), ''), NULLIF(btrim(u.email), '')) AS display_name
          FROM users u
          JOIN user_roles ur ON ur.user_id = u.id
          JOIN roles r ON r.id = ur.role_id AND r.key = 'driver'
@@ -642,6 +658,31 @@ export async function assignBookingWithLicensing(input: {
         [randomUUID(), input.bookingId, previousStatus, input.actorId, actorEmail, assignedAt]
       );
     }
+    const changes: Array<{ field: "Booking status" | "Driver" | "Vehicle"; from: string | null; to: string | null }> = [];
+    if (booking.rows[0].driver_id !== input.driverId) {
+      changes.push({
+        field: "Driver",
+        from: booking.rows[0].driver_name ?? (booking.rows[0].driver_id ? "Assigned driver" : "Not assigned"),
+        to: driver.rows[0].display_name ?? "Assigned driver"
+      });
+    }
+    if (booking.rows[0].vehicle_id !== vehicleId) {
+      changes.push({
+        field: "Vehicle",
+        from: booking.rows[0].vehicle_registration ?? (booking.rows[0].vehicle_id ? "Assigned vehicle" : "Not assigned"),
+        to: vehicleLicense.rows[0].registration
+      });
+    }
+    if (previousStatus !== "Driver assigned") {
+      changes.push({ field: "Booking status", from: previousStatus, to: "Driver assigned" });
+    }
+    await recordBookingCustomerChanges(runner, {
+      bookingId: input.bookingId,
+      actorId: input.actorId,
+      actorEmail,
+      source: input.source || "dispatch",
+      changes
+    });
     return selected;
   };
   if (client) return work(client);
@@ -657,8 +698,22 @@ export async function unassignBookingVehicle(input: {
 }, client?: Queryable): Promise<void> {
   if (!input.actorId.trim()) throw new BookingAssignmentError("Authenticated actor is required for assignment changes.");
   const work = async (runner: Queryable) => {
-    const booking = await runner.query<{ operator_id: string | null; driver_id: string | null }>(
-      "SELECT operator_id, driver_id FROM customer_bookings WHERE id = $1 FOR UPDATE",
+    const booking = await runner.query<{
+      operator_id: string | null;
+      driver_id: string | null;
+      vehicle_id: string | null;
+      driver_name: string | null;
+      vehicle_registration: string | null;
+    }>(
+      `SELECT b.operator_id, b.driver_id, b.vehicle_id,
+              COALESCE(NULLIF(btrim(dp.short_name), ''), NULLIF(btrim(u.email), '')) AS driver_name,
+              v.registration AS vehicle_registration
+         FROM customer_bookings b
+         LEFT JOIN users u ON u.id::text = b.driver_id::text
+         LEFT JOIN driver_profiles dp ON dp.driver_id = b.driver_id::text
+         LEFT JOIN vehicles v ON v.id = b.vehicle_id
+        WHERE b.id = $1
+        FOR UPDATE OF b`,
       [input.bookingId]
     );
     if (!booking.rows[0]) throw new BookingAssignmentError("Booking was not found.");
@@ -702,6 +757,34 @@ export async function unassignBookingVehicle(input: {
         [randomUUID(), input.bookingId, input.reason?.trim() || "Driver assignment removed.",
           input.actorId, actor.rows[0]?.email || input.actorId, unassignedAt]
       );
+    }
+    if (!input.source?.startsWith("booking-status-")) {
+      const changes: Array<{ field: "Booking status" | "Driver" | "Vehicle"; from: string | null; to: string | null }> = [];
+      if (booking.rows[0].driver_id) {
+        changes.push({
+          field: "Driver",
+          from: booking.rows[0].driver_name ?? "Assigned driver",
+          to: "Not assigned"
+        });
+      }
+      if (booking.rows[0].vehicle_id) {
+        changes.push({
+          field: "Vehicle",
+          from: booking.rows[0].vehicle_registration ?? "Assigned vehicle",
+          to: "Not assigned"
+        });
+      }
+      if (bookingState.rows[0]?.status === "Driver assigned") {
+        changes.push({ field: "Booking status", from: "Driver assigned", to: "Accepted" });
+      }
+      const actorEmail = actor.rows[0]?.email || input.actorId;
+      await recordBookingCustomerChanges(runner, {
+        bookingId: input.bookingId,
+        actorId: input.actorId,
+        actorEmail,
+        source: input.source || "dispatch",
+        changes
+      });
     }
   };
   if (client) return work(client);

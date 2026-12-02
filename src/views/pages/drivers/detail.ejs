@@ -10,6 +10,8 @@
       <% const noticeMessage = new Map([
         ["created", ["Driver created.", false]],
         ["updated", ["Driver updated.", false]],
+        ["calendar-color-updated", ["Calendar colour updated.", false]],
+        ["calendar-color-invalid", ["Choose a valid calendar colour.", true]],
         ["licence-saved", ["Driver licence saved.", false]],
         ["document-added", ["Driver document uploaded.", false]],
         ["document-required", ["Choose a category and file to upload.", true]],
@@ -30,6 +32,29 @@
           <dt>Created</dt><dd><%= driver.createdAt ? String(driver.createdAt).slice(0, 10) : "Unknown" %></dd>
           <dt>Updated</dt><dd><%= driver.updatedAt ? String(driver.updatedAt).slice(0, 10) : "Unknown" %></dd>
         </dl></article>
+        <article class="vehicle-card" aria-labelledby="driver-calendar-color-heading">
+          <h2 id="driver-calendar-color-heading">Calendar colour</h2>
+          <p>Used only for this driver's assigned bookings in the booking calendar.</p>
+          <form method="post" action="/drivers/<%= encodeURIComponent(driver.id) %>/calendar-color">
+            <%- locals.csrfField || "" %>
+            <fieldset class="driver-calendar-color-options">
+              <legend>Choose a colour</legend>
+              <label>
+                <input type="radio" name="calendarColor" value="" <%= driver.calendarColor ? "" : "checked" %>>
+                <span class="driver-calendar-color-options__swatch driver-calendar-color-options__swatch--automatic" aria-hidden="true"></span>
+                <span>Automatic</span>
+              </label>
+              <% calendarColorOptions.forEach((option) => { %>
+                <label>
+                  <input type="radio" name="calendarColor" value="<%= option.value %>" <%= driver.calendarColor === option.value ? "checked" : "" %>>
+                  <span class="driver-calendar-color-options__swatch" style="--driver-calendar-color: <%= option.value %>" aria-hidden="true"></span>
+                  <span><%= option.name %></span>
+                </label>
+              <% }) %>
+            </fieldset>
+            <button class="button button--secondary" type="submit">Save calendar colour</button>
+          </form>
+        </article>
         <article class="vehicle-card"><h2>Driver licences</h2>
           <% licences.forEach((license) => { %>
             <% const isEditingLicense = editingLicenseId === license.id; %>

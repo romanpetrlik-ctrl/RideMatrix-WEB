@@ -95,4 +95,17 @@ describe("GET /account (personal account page)", () => {
     assert.match(body, /Account/);
     assert.match(body, /Signed in as:.*admin@ridematrix\.com/);
   });
+
+  test("offers the customer booking portal only to customer-role accounts", async () => {
+    mockSession = {
+      authenticated: true,
+      user: { id: "u-customer", email: "customer@example.com", roles: ["customer"], active_role: "customer" }
+    };
+
+    const response = await fetch(`${baseUrl}/account`);
+    const body = await response.text();
+
+    assert.equal(response.status, 200);
+    assert.match(body, /href="\/account\/bookings">View my bookings/);
+  });
 });

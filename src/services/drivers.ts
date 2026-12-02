@@ -7,6 +7,17 @@ import { validateVehicleDocumentUpload, VEHICLE_DOCUMENT_MAX_BYTES } from "./veh
 
 export const DRIVER_STATUS_FILTERS = ["pending_review", "active", "rejected", "suspended", "archived"] as const;
 export type DriverLifecycleStatus = (typeof DRIVER_STATUS_FILTERS)[number];
+export const DRIVER_CALENDAR_COLORS = [
+  { value: "#005cc5", name: "Blue" },
+  { value: "#9a6700", name: "Ochre" },
+  { value: "#8250df", name: "Violet" },
+  { value: "#1a7f37", name: "Green" },
+  { value: "#bf3989", name: "Magenta" },
+  { value: "#bc4c00", name: "Burnt orange" },
+  { value: "#0969da", name: "Bright blue" },
+  { value: "#6f42c1", name: "Purple" }
+] as const;
+export type DriverCalendarColor = (typeof DRIVER_CALENDAR_COLORS)[number]["value"];
 export const DRIVER_DOCUMENT_CATEGORIES = [
   "driver_licence",
   "private_hire_badge",
@@ -45,6 +56,7 @@ export type DriverProfile = {
   firstName: string | null;
   lastName: string | null;
   shortName: string | null;
+  calendarColor: DriverCalendarColor | null;
   displayName: string;
   profileComplete: boolean;
   createdAt: string | null;
@@ -344,6 +356,7 @@ export async function getDriverById(driverId: string, client?: Queryable): Promi
     first_name: string | null;
     last_name: string | null;
     short_name: string | null;
+    calendar_color: string | null;
     created_at: string | null;
     updated_at: string | null;
   }>(
@@ -354,6 +367,7 @@ export async function getDriverById(driverId: string, client?: Queryable): Promi
        COALESCE(NULLIF(btrim(dp.first_name), ''), NULLIF(btrim(to_jsonb(u) ->> 'first_name'), '')) AS first_name,
        COALESCE(NULLIF(btrim(dp.last_name), ''), NULLIF(btrim(to_jsonb(u) ->> 'last_name'), '')) AS last_name,
        dp.short_name,
+       dp.calendar_color,
        dp.created_at,
        dp.updated_at
      FROM users u
@@ -379,6 +393,7 @@ export async function getDriverById(driverId: string, client?: Queryable): Promi
     firstName,
     lastName,
     shortName,
+    calendarColor: isDriverCalendarColor(row.calendar_color) ? row.calendar_color : null,
     displayName: resolveDriverDisplayName(firstName, lastName, shortName, email),
     profileComplete: Boolean(firstName && lastName && shortName),
     createdAt: row.created_at,
@@ -402,6 +417,37 @@ async function ensureDriverAccount(driverId: string, client?: Queryable): Promis
 }
 
 export class DriverValidationError extends Error {}
+
+function isDriverCalendarColor(value: unknown): value is DriverCalendarColor {
+  return DRIVER_CALENDAR_COLORS.some((color) => color.value === value);
+}
+
+function normalizeDriverCalendarColor(value: unknown): DriverCalendarColor | null {
+  const color = text(value);
+  if (!color) return null;
+  if (!isDriverCalendarColor(color)) throw new DriverValidationError("Choose a calendar colour from the available options.");
+  return color;
+}
+
+export async function updateDriverCalendarColor(
+  driverId: string,
+  value: unknown,
+  client?: Queryable
+): Promise<DriverProfile | null> {
+  if (!isValidDriverId(driverId)) return null;
+  const calendarColor = normalizeDriverCalendarColor(value);
+  if (!(await ensureDriverAccount(driverId, client))) return null;
+  const now = new Date().toISOString();
+  await db(client).query(
+    `INSERT INTO driver_profiles (driver_id, calendar_color, created_at, updated_at)
+     VALUES ($1, $2, $3, $3)
+     ON CONFLICT (driver_id) DO UPDATE SET
+       calendar_color = EXCLUDED.calendar_color,
+       updated_at = EXCLUDED.updated_at`,
+    [driverId, calendarColor, now]
+  );
+  return getDriverById(driverId, client);
+}
 
 const DRIVER_STATUS_TRANSITIONS: Record<DriverLifecycleStatus, DriverLifecycleStatus[]> = {
   pending_review: ["active", "rejected", "archived"],

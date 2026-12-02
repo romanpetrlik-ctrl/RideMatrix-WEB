@@ -11,6 +11,7 @@ import {
   type BookingCalendarEvent,
   type BookingCalendarScope
 } from "../services/booking-calendar";
+import { DRIVER_CALENDAR_COLORS } from "../services/drivers";
 import { formatInServiceTimezone } from "../services/new-bookings";
 
 export const CALENDAR_ALL_SCOPE_ROLES = ["admin", "dispatcher"] as const;
@@ -21,6 +22,17 @@ type BookingCalendarRouterOptions = {
   listEvents?: (scope: BookingCalendarScope, fromDate: string, toDate: string) => Promise<BookingCalendarEvent[]>;
   now?: () => Date;
 };
+
+function driverColor(driverId: string, selectedColor?: string | null): string {
+  const selected = DRIVER_CALENDAR_COLORS.find((color) => color.value === selectedColor);
+  if (selected) return selected.value;
+  let hash = 2166136261;
+  for (const character of driverId) {
+    hash ^= character.charCodeAt(0);
+    hash = Math.imul(hash, 16777619);
+  }
+  return DRIVER_CALENDAR_COLORS[(hash >>> 0) % DRIVER_CALENDAR_COLORS.length].value;
+}
 
 /** Resolves the calendar scope from the server-side session. Returns null when the user may not view the calendar. */
 export function calendarScopeForSession(session: SessionAccount): BookingCalendarScope | null {
@@ -52,6 +64,14 @@ export function createBookingCalendarRouter(options: BookingCalendarRouterOption
       const events = await listEvents(scope, dates[0], dates[dates.length - 1]);
       const days = buildCalendarDays(view, anchor, events, today);
       const isDriverView = scope.kind === "driver";
+      const driverLegend = isDriverView ? [] : Array.from(new Map(
+        events.filter((event) => event.driverId && event.driverName)
+          .map((event) => [event.driverId!, {
+            id: event.driverId!,
+            name: event.driverName!,
+            color: driverColor(event.driverId!, event.driverCalendarColor)
+          }])
+      ).values());
 
       return res.render("pages/bookings/calendar", {
         title: "Booking calendar",
@@ -61,6 +81,8 @@ export function createBookingCalendarRouter(options: BookingCalendarRouterOption
         anchor,
         today,
         days,
+        driverLegend,
+        driverColor,
         isDriverView,
         eventCount: events.length,
         previousHref: calendarHref(view, shiftCalendarAnchor(view, anchor, -1)),

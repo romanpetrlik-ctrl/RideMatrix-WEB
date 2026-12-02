@@ -3,6 +3,11 @@
     const negative = String(amount).startsWith("-");
     return `${negative ? "−" : ""}£${negative ? String(amount).slice(1) : amount}`;
   };
+  const formatCustomerTotal = (amount) => {
+    const text = String(amount).replace(/(\.\d)0$/, "$1");
+    const negative = text.startsWith("-");
+    return `${negative ? "−" : ""}£${negative ? text.slice(1) : text}`;
+  };
 %>
 <div class="customer-quote" data-customer-quote data-customer-quote-status="<%= customerQuote.status %>">
   <p class="notice customer-quote__preview-notice" data-customer-quote-preview>Preview only — this has not been sent to the customer. RideMatrix has no active customer quote delivery channel.</p>
@@ -26,7 +31,7 @@
       <tr class="booking-price__total" data-customer-quote-total>
         <% if (customerQuote.status === "confirmed") { %>
           <th scope="row">Total payable</th>
-          <td class="booking-price__amount"><strong><%= formatCustomerAmount(customerQuote.total) %></strong></td>
+          <td class="booking-price__amount"><strong><%= formatCustomerTotal(customerQuote.total) %></strong></td>
         <% } else { %>
           <th scope="row">Total</th>
           <td class="booking-price__amount"><strong>Not yet confirmed</strong></td>

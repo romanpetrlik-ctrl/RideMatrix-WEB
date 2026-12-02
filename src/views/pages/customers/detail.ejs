@@ -21,6 +21,11 @@
           <%= notice.message %>
         </section>
       <% } %>
+      <% if (portalAccessError) { %>
+        <section class="notice notice--critical" role="alert">
+          <%= portalAccessError %>
+        </section>
+      <% } %>
 
       <%- include("../../partials/customer-detail-content", {
         customer, business, mapView, mapBrowserApiKey, mapId, mapEmptyTitle, mapEmptyMessage

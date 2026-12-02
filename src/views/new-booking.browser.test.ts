@@ -11,7 +11,8 @@ import {
   BOOKING_PAYER_TYPES,
   cargoSummary,
   NEW_CUSTOMER_SELECTION_VALUE,
-  serviceTimeOptions
+  serviceTimeHourOptions,
+  serviceTimeMinuteOptions
 } from "../services/new-bookings";
 
 const ORIGIN = "http://booking.test";
@@ -28,6 +29,7 @@ async function renderNewBooking(isPublicBooking = false): Promise<string> {
       passengerWhatsappOptIn: false, bookingManagerWhatsappOptIn: false, payerType: "booking_manager",
       payerName: "", payerEmail: "", payerPhone: "",
       serviceDate: "2027-03-10", serviceTime: "14:30",
+      returnJourney: false, returnServiceDate: "", returnServiceTime: "",
       vehicleClassKey: "standard_sedan_hatchback", paymentMethod: "invoice",
       newCustomerGivenName: "", newCustomerSurname: "", newCustomerPhone: "", newCustomerEmail: "",
       stops: { pickup: { ...emptyStop }, via1: { ...emptyStop }, via2: { ...emptyStop }, dropoff: { ...emptyStop } },
@@ -54,7 +56,8 @@ async function renderNewBooking(isPublicBooking = false): Promise<string> {
     stopKeys: ["pickup", "via1", "via2", "dropoff"],
     countFields: BOOKING_COUNT_FIELDS,
     countMax: BOOKING_COUNT_MAX,
-    timeOptions: serviceTimeOptions(),
+    timeHourOptions: serviceTimeHourOptions(),
+    timeMinuteOptions: serviceTimeMinuteOptions(),
     serviceTimezone: "Europe/London",
     cargoSummaryText: cargoSummary({ adults: 0, children: 0, sportsEquipment: 0, xlBaggage: 0, lBaggage: 0, cabinHandBags: 0, backpacks: 0 }, false, false),
     createdByEmail: "dispatcher@example.test",
@@ -249,7 +252,7 @@ test("New Booking page keeps passengers in sync, orders vias and renders server 
     );
     assert.deepEqual(await page.locator("[data-price-line]").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-price-line"))),
       ["ride-fare", "airport-pickup-fee", "location-discount"]);
-    assert.match(await page.locator("[data-price-total]").textContent() ?? "", /Total payable\s*£41\.80/);
+    assert.match(await page.locator("[data-price-total]").textContent() ?? "", /Total payable\s*£41\.8/);
     assert.equal(await value("[data-quoted-total]"), "41.80");
     assert.equal(await page.locator("[data-unresolved-ack]").isVisible(), false);
     assert.equal(await page.locator("[data-booking-map-unavailable]").isVisible(), true);
@@ -276,19 +279,22 @@ test("New Booking page keeps passengers in sync, orders vias and renders server 
     await page.check("#saveWithUnresolvedPrice");
 
     // Editing a priced input invalidates the shown quote until the server recalculates it.
-    await page.selectOption("#serviceTime", "15:05");
+    await page.selectOption("#serviceTimeHour", "15");
+    await page.selectOption("#serviceTimeMinute", "05");
     assert.equal(await value("[data-quoted-status]"), "");
     assert.equal(await page.locator("#saveWithUnresolvedPrice").isChecked(), false);
     delayNextQuote = true;
-    await page.selectOption("#serviceTime", "15:10");
+    await page.selectOption("#serviceTimeMinute", "10");
     await delayedQuoteReady;
     assert.equal(await value("[data-quoted-status]"), "", "no quote is shown while the new request is in flight");
     assert.equal(await value("[data-quote-fingerprint]"), "");
     releaseDelayedQuote();
     await page.waitForTimeout(100);
     await page.waitForFunction(() => (document.querySelector("[data-quoted-status]") as HTMLInputElement).value === "incomplete");
-    const times = await page.locator("#serviceTime option").allTextContents();
-    assert.ok(times.every((time) => /^([01]\d|2[0-3]):[0-5][05]$/.test(time)));
+    const hours = await page.locator("#serviceTimeHour option").allTextContents();
+    const minutes = await page.locator("#serviceTimeMinute option").allTextContents();
+    assert.deepEqual(hours, Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, "0")));
+    assert.deepEqual(minutes, Array.from({ length: 12 }, (_, minute) => String(minute * 5).padStart(2, "0")));
 
     // The journey and map sit side by side on desktop.
     const [formBox, mapBox] = await Promise.all([
@@ -306,6 +312,23 @@ test("New Booking page keeps passengers in sync, orders vias and renders server 
     assert.ok(layout.pageWidth <= layout.viewportWidth + 1, "desktop form should not overflow horizontally");
     assert.ok(layout.titleFontSize <= 28, "New Booking title should be compact");
     assert.ok(layout.blockHeadingFontSize <= 20, "form block headings should be compact");
+
+    nextQuote = {
+      ...resolvedQuote,
+      returnPrice: resolvedQuote.price,
+      status: "complete",
+      total: "83.60"
+    };
+    await page.check("#returnJourney");
+    assert.equal(await page.locator("[data-return-fields]").isVisible(), true);
+    await page.selectOption("#returnServiceTimeHour", "16");
+    await page.waitForFunction(() => (document.querySelector("[data-quoted-status]") as HTMLInputElement).value === "complete");
+    const roundTripRequest = quoteRequests.at(-1)!;
+    assert.equal(roundTripRequest.get("returnJourney"), "yes");
+    assert.equal(roundTripRequest.get("returnServiceDate"), "2027-03-10");
+    assert.equal(roundTripRequest.get("returnServiceTime"), "16:10");
+    assert.equal(await page.locator("[data-price-container]").getByText("Return journey").count(), 1);
+    assert.match(await page.locator("[data-price-total]").textContent() ?? "", /Combined total:\s*£83\.6/);
 
     assert.deepEqual(pageErrors, []);
   } finally {

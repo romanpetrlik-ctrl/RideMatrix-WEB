@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { query, withTransaction } from "../database/connection";
+import { formatFareTotal } from "./booking-pricing";
 import { enqueueDelivery } from "./booking-delivery";
 import { getStripeCredentials, isValidStripeReturnUrl } from "./stripe-settings";
 
@@ -197,7 +198,7 @@ export async function handleStripeWebhookEvent(event: {
               JSON.stringify({
                 reference: booking.reference,
                 payerName: booking.payer_name,
-                amount: Number(booking.total_fare_amount ?? 0).toFixed(2),
+                amount: formatFareTotal(Number(booking.total_fare_amount ?? 0).toFixed(2)),
                 currency: "GBP"
               })
             ]
@@ -278,7 +279,7 @@ export async function sendBookingPaymentLink(input: {
   const payload = {
     reference: booking.reference,
     paymentUrl,
-    amount: amount.toFixed(2),
+    amount: formatFareTotal(amount.toFixed(2)),
     currency: "GBP"
   };
   await enqueueDelivery({

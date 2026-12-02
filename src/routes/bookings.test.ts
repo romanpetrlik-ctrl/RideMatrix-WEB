@@ -256,10 +256,10 @@ test("public widget loads without a staff session and estimates an indicative cl
     });
     assert.equal(quote.status, 200, await quote.clone().text());
     assert.deepEqual(await quote.json(), {
-      ok: true, estimate: { minimum: "20.00", maximum: "20.00" }, token: "widget-token"
+      ok: true, estimate: { minimum: "20.0", maximum: "20.0" }, token: "widget-token"
     });
     assert.equal(savedJourney?.stops.pickup.placeId, "pickup-place");
-    assert.equal(savedJourney?.estimate.minimum, "20.00");
+    assert.equal(savedJourney?.estimate.minimum, "20.0");
   });
 });
 
@@ -488,10 +488,10 @@ test("new booking page shows the assigned-on-save reference, five blocks and exi
     assert.doesNotMatch(html, /type="radio" name="customerMode"/);
     assert.match(html, /id="managerName"[^>]*value="Blair Booker"/);
     assert.match(html, /id="passengerName"[^>]*value="Blair Booker" readonly/);
-    assert.match(html, /<option value="00:00"[^>]*>00:00<\/option>\s*<option value="00:05"/);
-    assert.match(html, /<option value="23:55"/);
-    assert.doesNotMatch(html, /value="(?:\d\d):(?:\d[1-46-9])"/);
-    assert.match(html, /<option value="09:00" selected>09:00<\/option>/, "defaults to now (rounded up to five minutes) in Europe/London");
+    assert.match(html, /<option value="00"[^>]*>00<\/option>\s*<option value="05"/);
+    assert.match(html, /<option value="23"/);
+    assert.match(html, /<option value="55"/);
+    assert.match(html, /<option value="09" selected>09<\/option>[\s\S]*<option value="00" selected>00<\/option>/, "defaults to now (rounded up to five minutes) in Europe/London");
     for (const field of ["adults", "children", "sportsEquipment", "xlBaggage", "lBaggage", "cabinHandBags", "backpacks"]) {
       const select = new RegExp(`<select id="${field}"[\\s\\S]*?</select>`).exec(html)![0];
       assert.match(select, /<option value="0" selected>0<\/option>/, field);
@@ -893,7 +893,7 @@ test("booking detail shows the saved reference, actor and snapshot lines with To
     assert.match(html, /data-booking-created-by>dispatcher@example\.test/);
     assert.match(html, /Fare Settings version 4/);
     assert.ok(html.lastIndexOf("data-price-line=") < html.indexOf("Total payable"));
-    assert.match(html, /£33\.00/);
+    assert.match(html, /£33\.0/);
     assert.match(html, /\/customers\/cust-b\/bookings\/booking-uuid\/assignment/);
     assert.equal((await fetch(`${baseUrl}/bookings/unknown`)).status, 404);
   });
@@ -941,7 +941,7 @@ test("booking detail adds a customer-safe quote preview from the saved snapshot 
       ["Airport pick-up fee — Airport X", "£10.00"],
       ["Location fee — Stadium: drop-off", "£0.00"]
     ]);
-    assert.match(preview, /Total payable<\/th>\s*<td class="booking-price__amount"><strong>£32\.50<\/strong>/);
+    assert.match(preview, /Total payable<\/th>\s*<td class="booking-price__amount"><strong>£32\.5<\/strong>/);
     for (const hidden of [/Not applicable/, /Unresolved/i, /Applied/, /Configured £0\.00/, /Distance Slabs/, /radius/i, /disc-rule-uuid|poi-fee-uuid|airport-x/, /version 4/i, /Parking|Dead mileage|Toll/]) {
       assert.doesNotMatch(preview.replace(/<p class="form-hint">[\s\S]*?<\/p>/, ""), hidden);
     }
@@ -983,7 +983,7 @@ test("customer quote preview renders the historical snapshot unchanged after far
   await withApp({ booking: detailedSnapshotBooking, reference: changedSettings }, async (baseUrl) => {
     const preview = customerQuoteSection(await (await fetch(`${baseUrl}/bookings/booking-uuid`)).text());
     assert.match(preview, /Ride fare<\/th>\s*<td class="booking-price__amount">£25\.00/);
-    assert.match(preview, /<strong>£32\.50<\/strong>/);
+    assert.match(preview, /<strong>£32\.5<\/strong>/);
     assert.equal(referenceLoads, 0);
   });
 });
