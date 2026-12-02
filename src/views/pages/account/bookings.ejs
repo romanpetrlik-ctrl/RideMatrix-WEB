@@ -44,8 +44,10 @@
                     <td><%= booking.dropoff %></td>
                     <td><span class="status-pill status-pill--booking"><%= booking.status %></span></td>
                     <td>
-                      <% if (booking.isOperational) { %><a href="/account/bookings/<%= encodeURIComponent(booking.id) %>">Details / confirmation</a><% } %>
-                      <% if (view === "upcoming" && booking.isOperational) { %><a href="<%= changeRequestHref(booking) %>">Request change</a><% } %>
+                      <div class="customers-table__actions-list">
+                        <% if (booking.isOperational) { %><a class="button button--primary button--small" href="/account/bookings/<%= encodeURIComponent(booking.id) %>">Details / confirmation</a><% } %>
+                        <% if (view === "upcoming" && booking.isOperational) { %><a class="button button--secondary button--small" href="<%= changeRequestHref(booking) %>">Request change</a><% } %>
+                      </div>
                     </td>
                   </tr>
                 <% }) %>
@@ -53,7 +55,10 @@
             </table>
           </div>
         <% } %>
-        <p><a href="<%= view === "past" ? "/account/bookings?view=upcoming" : "/account/bookings?view=past" %>">View <%= view === "past" ? "upcoming" : "past" %> bookings</a> · <a href="/account">Back to account</a></p>
+        <nav class="booking-dashboard__tabs" aria-label="Booking navigation">
+          <a class="button button--secondary" href="<%= view === "past" ? "/account/bookings?view=upcoming" : "/account/bookings?view=past" %>">View <%= view === "past" ? "upcoming" : "past" %> bookings</a>
+          <a class="button button--secondary" href="/account">Back to account</a>
+        </nav>
       </section>
     </main>
 

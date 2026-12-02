@@ -111,6 +111,9 @@ test("customer role sees only the portal data returned for their authenticated u
   assert.match(body, /Heathrow Airport/);
   assert.match(body, /BH25 0TD/);
   assert.match(body, /Request change/);
+  assert.match(body, /class="button button--primary button--small"[^>]*>Details \/ confirmation/);
+  assert.match(body, /class="button button--secondary button--small"[^>]*>Request change/);
+  assert.match(body, /class="button button--secondary"[^>]*>Back to account/);
 });
 
 test("customer users without an explicit CRM link see no booking data", async () => {
