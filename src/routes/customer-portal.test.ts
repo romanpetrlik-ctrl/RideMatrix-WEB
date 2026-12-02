@@ -43,7 +43,12 @@ const savedBooking: SavedNewBooking = {
   ],
   price: { status: "complete", total: "25.00", fareSettingsVersion: 1, route: { status: "unresolved" }, createdAt: "2099-01-01T00:00:00.000Z", createdByEmail: "dispatcher@example.com", lines: [] }
 };
-const savedBookingDetails: CustomerPortalBookingDetails = { customerName: "Test Customer", booking: savedBooking };
+let savedBookingIsArchived = false;
+const savedBookingDetails: CustomerPortalBookingDetails = {
+  customerName: "Test Customer",
+  isArchived: false,
+  booking: savedBooking
+};
 
 before(async () => {
   const app = express();
@@ -62,7 +67,7 @@ before(async () => {
       logoMimeType: null,
       logoUpdatedAt: null
     }),
-    loadBooking: async () => savedBookingDetails,
+    loadBooking: async () => ({ ...savedBookingDetails, isArchived: savedBookingIsArchived }),
     updateProfile: async (_userId, input) => { updatedProfile = input; },
     createConfirmationPdf: async () => Buffer.from("%PDF-test")
   }));
@@ -89,16 +94,31 @@ test("customer role sees only the portal data returned for their authenticated u
     company: null,
     address: null,
     preferredContact: "Unknown",
-    bookings: [{
-      id: "00000000-0000-0000-0000-000000000001",
-      isOperational: true,
-      reference: "RM-123",
-      serviceDate: "2099-09-20",
-      serviceTime: "22:45",
-      pickup: "Heathrow Airport",
-      dropoff: "BH25 0TD",
-      status: "Accepted"
-    }]
+    bookings: [
+      {
+        id: "00000000-0000-0000-0000-000000000001",
+        isOperational: true,
+        isArchived: false,
+        reference: "RM-123",
+        serviceDate: "2099-09-20",
+        serviceTime: "22:45",
+        pickup: "Heathrow Airport",
+        dropoff: "BH25 0TD",
+        status: "Accepted"
+      },
+      {
+        id: "00000000-0000-0000-0000-000000000003",
+        isOperational: true,
+        isArchived: true,
+        reference: "RM-ARCHIVED",
+        serviceDate: "2099-10-20",
+        serviceTime: "12:00",
+        pickup: "Archived pickup",
+        dropoff: "Archived drop-off",
+        status: "Driver assigned",
+        driverName: "Roman P"
+      }
+    ]
   };
 
   const response = await fetch(`${baseUrl}/account/bookings?view=upcoming`);
@@ -111,10 +131,21 @@ test("customer role sees only the portal data returned for their authenticated u
   assert.match(body, /Heathrow Airport/);
   assert.match(body, /BH25 0TD/);
   assert.match(body, /20-09-2099 22:45/);
+  assert.doesNotMatch(body, /RM-ARCHIVED|Archived pickup/);
   assert.match(body, /Request change/);
   assert.match(body, /class="button button--primary button--small"[^>]*>Details \/ confirmation/);
   assert.match(body, /class="button button--secondary button--small"[^>]*>Request change/);
   assert.match(body, /class="button button--secondary"[^>]*>Back to account/);
+
+  const archivedResponse = await fetch(`${baseUrl}/account/bookings?view=archived`);
+  const archivedBody = await archivedResponse.text();
+  assert.equal(archivedResponse.status, 200);
+  assert.match(archivedBody, /Archived bookings/);
+  assert.match(archivedBody, /RM-ARCHIVED/);
+  assert.match(archivedBody, /Archived\s*<\/span>/);
+  assert.match(archivedBody, /Previously: Assigned: Roman P/);
+  assert.doesNotMatch(archivedBody, /RM-123|Request change/);
+  assert.match(archivedBody, /href="\/account\/bookings\?view=archived"[^>]+aria-current=&#34;page&#34;/);
 });
 
 test("customer users without an explicit CRM link see no booking data", async () => {
@@ -149,6 +180,7 @@ test("non-customer roles cannot open the customer portal", async () => {
     bookings: [{
       id: "00000000-0000-0000-0000-000000000002",
       isOperational: true,
+      isArchived: false,
       reference: "RM-SECRET",
       serviceDate: "2026-09-20",
       serviceTime: null,
@@ -177,6 +209,15 @@ test("booking detail is customer-scoped and offers a PDF confirmation and dispat
   assert.match(html, /Download booking confirmation \(PDF\)/);
   assert.match(html, /mailto:dispatch%40example\.test\?subject=Change\+request\+for\+booking\+RM-123/);
   assert.match(html, /Heathrow Airport/);
+
+  savedBookingIsArchived = true;
+  const archivedDetail = await fetch(`${baseUrl}/account/bookings/${savedBooking.id}`);
+  const archivedHtml = await archivedDetail.text();
+  assert.equal(archivedDetail.status, 200);
+  assert.match(archivedHtml, /status-pill status-pill--booking">Archived/);
+  assert.match(archivedHtml, /Back to archived bookings/);
+  assert.doesNotMatch(archivedHtml, /Amend or change booking|Request a change/);
+  savedBookingIsArchived = false;
 
   const confirmation = await fetch(`${baseUrl}/account/bookings/${savedBooking.id}/confirmation.pdf`);
   assert.equal(confirmation.status, 200);

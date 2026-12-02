@@ -13,16 +13,16 @@
 
     <main class="container rm-page-shell">
       <section class="panel">
-        <h1><%= view === "past" ? "Past bookings" : "Upcoming bookings" %></h1>
+        <h1><%= view === "archived" ? "Archived bookings" : view === "past" ? "Past bookings" : "Upcoming bookings" %></h1>
         <% if (!account) { %>
           <div class="empty-state empty-state--compact">
             <h2>Customer access is not available</h2>
             <p>Your sign-in is not linked to an active customer profile. Contact RideMatrix support if you believe this is incorrect.</p>
           </div>
         <% } else if (account.bookings.length === 0) { %>
-          <p>There are no <%= view === "past" ? "past" : "upcoming" %> bookings linked to your account.</p>
+          <p>There are no <%= view === "archived" ? "archived" : view === "past" ? "past" : "upcoming" %> bookings linked to your account.</p>
         <% } else { %>
-          <p><%= view === "past" ? "Past journeys" : "Upcoming journeys" %> for <strong><%= account.name %></strong></p>
+          <p><%= view === "archived" ? "Archived bookings" : view === "past" ? "Past journeys" : "Upcoming journeys" %> for <strong><%= account.name %></strong></p>
           <div class="customers-table-wrapper">
             <table class="customers-table">
               <thead>
@@ -42,7 +42,7 @@
                     <td><%= formatEuropeanServiceDateTime(booking.serviceDate, booking.serviceTime) %></td>
                     <td><%= booking.pickup %></td>
                     <td><%= booking.dropoff %></td>
-                    <td><span class="status-pill status-pill--booking"><%- include("../../partials/booking-status-label", { status: booking.status, driverName: booking.driverName }) %></span></td>
+                    <td><span class="status-pill status-pill--booking"><%- include("../../partials/booking-status-label", { status: booking.isArchived ? "Archived" : booking.status, driverName: booking.isArchived ? null : booking.driverName }) %></span><% if (booking.isArchived) { %><small>Previously: <%- include("../../partials/booking-status-label", { status: booking.status, driverName: booking.driverName }) %></small><% } %></td>
                     <td>
                       <div class="customers-table__actions-list">
                         <% if (booking.isOperational) { %><a class="button button--primary button--small" href="/account/bookings/<%= encodeURIComponent(booking.id) %>">Details / confirmation</a><% } %>
@@ -56,7 +56,9 @@
           </div>
         <% } %>
         <nav class="booking-dashboard__tabs" aria-label="Booking navigation">
-          <a class="button button--secondary" href="<%= view === "past" ? "/account/bookings?view=upcoming" : "/account/bookings?view=past" %>">View <%= view === "past" ? "upcoming" : "past" %> bookings</a>
+          <a class="button <%= view === "upcoming" ? "button--primary" : "button--secondary" %>" href="/account/bookings?view=upcoming" <%= view === "upcoming" ? 'aria-current="page"' : "" %>>Upcoming</a>
+          <a class="button <%= view === "past" ? "button--primary" : "button--secondary" %>" href="/account/bookings?view=past" <%= view === "past" ? 'aria-current="page"' : "" %>>Past</a>
+          <a class="button <%= view === "archived" ? "button--primary" : "button--secondary" %>" href="/account/bookings?view=archived" <%= view === "archived" ? 'aria-current="page"' : "" %>>Archived</a>
           <a class="button button--secondary" href="/account">Back to account</a>
         </nav>
       </section>

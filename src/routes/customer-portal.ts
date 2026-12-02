@@ -84,22 +84,27 @@ export function createCustomerPortalRouter(options: CustomerPortalRouterOptions)
       const today = new Intl.DateTimeFormat("en-CA", {
         timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit"
       }).format(new Date());
-      const view = req.query.view === "past" ? "past" : "upcoming";
+      const view = req.query.view === "past" || req.query.view === "archived" ? req.query.view : "upcoming";
       const branding: OperatorBrandingSettings | null = await loadBranding();
       const terminalStatuses = new Set(["Completed", "Cancelled", "No Show"]);
-      if (account) {
-        account.bookings = account.bookings.filter((booking) => {
-          const isPast = booking.serviceDate.slice(0, 10) < today || terminalStatuses.has(booking.status);
-          return view === "past" ? isPast : !isPast;
-        });
-      }
+      const visibleAccount = account
+        ? {
+            ...account,
+            bookings: account.bookings.filter((booking) => {
+              if (view === "archived") return booking.isArchived;
+              if (booking.isArchived) return false;
+              const isPast = booking.serviceDate.slice(0, 10) < today || terminalStatuses.has(booking.status);
+              return view === "past" ? isPast : !isPast;
+            })
+          }
+        : null;
       const changeRequestHref = (booking: CustomerPortalBooking) =>
-        buildChangeRequestHref(branding?.contactEmail ?? null, account?.name ?? user.email, booking);
+        buildChangeRequestHref(branding?.contactEmail ?? null, visibleAccount?.name ?? user.email, booking);
       return res.render("pages/account/bookings", {
-        title: view === "past" ? "Past bookings" : "Upcoming bookings",
+        title: view === "archived" ? "Archived bookings" : view === "past" ? "Past bookings" : "Upcoming bookings",
         appTitle: options.appTitle,
         email: user.email,
-        account,
+        account: visibleAccount,
         view,
         changeRequestHref,
         formatEuropeanDate,
@@ -144,21 +149,25 @@ export function createCustomerPortalRouter(options: CustomerPortalRouterOptions)
       const details = await loadBooking(user.id, bookingId);
       if (!details) return res.status(404).render("pages/unavailable", { title: "Unavailable", appTitle: options.appTitle });
       const branding: OperatorBrandingSettings | null = await loadBranding();
-      const changeRequestHref = buildChangeRequestHref(branding?.contactEmail ?? null, details.customerName, {
-        id: details.booking.id,
-        isOperational: true,
-        reference: details.booking.reference,
-        serviceDate: details.booking.serviceDate,
-        serviceTime: details.booking.serviceTime,
-        pickup: details.booking.stops.find((stop) => stop.stopType === "pickup")?.label ?? "",
-        dropoff: details.booking.stops.find((stop) => stop.stopType === "dropoff")?.label ?? "",
-        status: details.booking.status
-      });
+      const changeRequestHref = details.isArchived
+        ? null
+        : buildChangeRequestHref(branding?.contactEmail ?? null, details.customerName, {
+            id: details.booking.id,
+            isOperational: true,
+            isArchived: false,
+            reference: details.booking.reference,
+            serviceDate: details.booking.serviceDate,
+            serviceTime: details.booking.serviceTime,
+            pickup: details.booking.stops.find((stop) => stop.stopType === "pickup")?.label ?? "",
+            dropoff: details.booking.stops.find((stop) => stop.stopType === "dropoff")?.label ?? "",
+            status: details.booking.status
+          });
       return res.render("pages/account/booking-detail", {
         title: `Booking ${details.booking.reference}`,
         appTitle: options.appTitle,
         email: user.email,
-        booking: details.booking,
+        booking: { ...details.booking, isArchived: details.isArchived },
+        isArchived: details.isArchived,
         confirmationHref: `/account/bookings/${encodeURIComponent(bookingId)}/confirmation.pdf`,
         changeRequestHref,
         formatEuropeanDate,

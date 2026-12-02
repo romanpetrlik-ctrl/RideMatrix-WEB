@@ -29,6 +29,11 @@ before(async () => {
      VALUES ('portal-booking-1', 'portal-customer-1', 'RM-PORTAL-1', '2027-01-15', '22:45',
              'Heathrow Airport', 'BH25 0TD', 'Accepted', CURRENT_TIMESTAMP::text)`
   );
+  await query(
+    `INSERT INTO customer_bookings (id, customer_id, reference, service_date, service_time, pickup, dropoff, status, archived_at, created_at)
+     VALUES ('portal-booking-2', 'portal-customer-1', 'RM-PORTAL-2', '2027-02-15', '09:30',
+             'Bournemouth', 'Heathrow Airport', 'Driver assigned', CURRENT_TIMESTAMP::text, CURRENT_TIMESTAMP::text)`
+  );
 });
 
 after(async () => safeCleanupTestDatabase(context));
@@ -57,16 +62,32 @@ test("enabling access creates a role-backed identity linked only to the selected
     company: null,
     address: null,
     preferredContact: "Unknown",
-    bookings: [{
-      id: "portal-booking-1",
-      isOperational: true,
-      reference: "RM-PORTAL-1",
-      serviceDate: "2027-01-15",
-      serviceTime: "22:45",
-      pickup: "Heathrow Airport",
-      dropoff: "BH25 0TD",
-      status: "Accepted"
-    }]
+    bookings: [
+      {
+        id: "portal-booking-2",
+        isOperational: true,
+        isArchived: true,
+        reference: "RM-PORTAL-2",
+        serviceDate: "2027-02-15",
+        serviceTime: "09:30",
+        pickup: "Bournemouth",
+        dropoff: "Heathrow Airport",
+        status: "Driver assigned",
+        driverName: null
+      },
+      {
+        id: "portal-booking-1",
+        isOperational: true,
+        isArchived: false,
+        reference: "RM-PORTAL-1",
+        serviceDate: "2027-01-15",
+        serviceTime: "22:45",
+        pickup: "Heathrow Airport",
+        dropoff: "BH25 0TD",
+        status: "Accepted",
+        driverName: null
+      }
+    ]
   });
   assert.equal(await getCustomerPortalAccountForUser(adminId), null);
 

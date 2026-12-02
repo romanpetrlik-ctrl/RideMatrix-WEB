@@ -16,6 +16,7 @@ export type CustomerPortalAccessStatus = {
 export type CustomerPortalBooking = {
   id: string;
   isOperational: boolean;
+  isArchived: boolean;
   reference: string;
   serviceDate: string;
   serviceTime: string | null;
@@ -49,6 +50,7 @@ export type CustomerPortalProfileInput = {
 
 export type CustomerPortalBookingDetails = {
   customerName: string;
+  isArchived: boolean;
   booking: SavedNewBooking;
 };
 
@@ -374,6 +376,7 @@ export async function getCustomerPortalAccountForUser(
   const bookings = await query<{
     id: string;
     is_operational: boolean;
+    is_archived: boolean;
     reference: string;
     service_date: string;
     service_time: string | null;
@@ -385,10 +388,11 @@ export async function getCustomerPortalAccountForUser(
     payment_status: string;
     payment_link_sent: boolean;
   }>(
-    `SELECT id, is_operational, reference, service_date, service_time, pickup, dropoff, status,
+    `SELECT id, is_operational, is_archived, reference, service_date, service_time, pickup, dropoff, status,
             driver_name, payment_method, payment_status, payment_link_sent
        FROM (
-         SELECT b.id, TRUE AS is_operational, b.reference, b.service_date, b.service_time, b.pickup, b.dropoff,
+         SELECT b.id, TRUE AS is_operational, b.archived_at IS NOT NULL AS is_archived,
+                b.reference, b.service_date, b.service_time, b.pickup, b.dropoff,
                 b.status, dp.short_name AS driver_name, b.payment_method, b.payment_status,
                 (b.stripe_checkout_session_id IS NOT NULL OR b.payment_link_sent_at IS NOT NULL) AS payment_link_sent,
                 b.created_at
@@ -397,6 +401,7 @@ export async function getCustomerPortalAccountForUser(
           WHERE b.customer_id = $1
          UNION ALL
          SELECT id, FALSE,
+                FALSE,
                 'RM-HIST-' || REPLACE(id, 'imp-book-', ''),
                 service_date_time,
                 NULL::text,
@@ -428,6 +433,7 @@ export async function getCustomerPortalAccountForUser(
     bookings: bookings.rows.map((booking) => ({
       id: booking.id,
       isOperational: booking.is_operational,
+      isArchived: booking.is_archived,
       reference: booking.reference,
       serviceDate: booking.service_date,
       serviceTime: booking.service_time,
@@ -465,8 +471,8 @@ export async function getCustomerPortalBookingForUser(
   );
   if (!access.rows[0]) return null;
 
-  const ownership = await query<{ id: string }>(
-    "SELECT id FROM customer_bookings WHERE id = $1 AND customer_id = $2 LIMIT 1",
+  const ownership = await query<{ id: string; is_archived: boolean }>(
+    "SELECT id, archived_at IS NOT NULL AS is_archived FROM customer_bookings WHERE id = $1 AND customer_id = $2 LIMIT 1",
     [bookingId, access.rows[0].customer_id]
   );
   if (!ownership.rows[0]) return null;
@@ -475,6 +481,7 @@ export async function getCustomerPortalBookingForUser(
   if (!booking || booking.customerId !== access.rows[0].customer_id) return null;
   return {
     customerName: access.rows[0].customer_name || "Customer",
+    isArchived: ownership.rows[0].is_archived,
     booking
   };
 }
