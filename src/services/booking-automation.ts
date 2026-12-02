@@ -1,4 +1,5 @@
 import { query, withTransaction } from "../database/connection";
+import { formatEuropeanServiceDateTime } from "./date-time-format";
 import { changeBookingStatus } from "./booking-dashboard";
 import { formatFareTotal } from "./booking-pricing";
 import {
@@ -276,7 +277,7 @@ type ReminderBooking = {
 function reminderPayload(row: ReminderBooking): Record<string, unknown> {
   return {
     reference: row.reference,
-    serviceDateTime: `${row.service_date}${row.service_time ? ` ${row.service_time}` : ""}`,
+    serviceDateTime: formatEuropeanServiceDateTime(row.service_date, row.service_time),
     pickup: row.pickup,
     dropoff: row.dropoff
   };

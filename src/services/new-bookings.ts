@@ -21,6 +21,8 @@ import { londonFeeScheduleStore } from "./london-fee-schedules";
 import { roadChargeScheduleReferences, type RoadChargeScheduleSet } from "./road-charge-pricing";
 import { listVehicleClasses, type VehicleClass } from "./vehicles";
 import { enqueueWhatsAppBookingLifecycleNotification } from "./whatsapp-booking-notifications";
+import { buildBookingReference, getBookingReferenceSettings } from "./booking-reference-settings";
+import { formatEuropeanServiceDateTime } from "./date-time-format";
 
 export const BOOKING_COUNT_MAX = 7;
 export const NEW_CUSTOMER_SELECTION_VALUE = "__create_new_customer__";
@@ -825,12 +827,13 @@ export class UnresolvedPriceNotAcknowledgedError extends Error {
 }
 
 async function nextBookingReference(client: pg.PoolClient): Promise<string> {
+  const referenceSettings = await getBookingReferenceSettings(client);
   await client.query("INSERT INTO id_sequences (name, value) VALUES ('new_booking_reference', 0) ON CONFLICT (name) DO NOTHING");
   for (let attempt = 0; attempt < 20; attempt += 1) {
     const result = await client.query<{ value: string | number }>(
       "UPDATE id_sequences SET value = value + 1 WHERE name = 'new_booking_reference' RETURNING value"
     );
-    const reference = `RMB-${String(result.rows[0].value).padStart(6, "0")}`;
+    const reference = buildBookingReference(result.rows[0].value, referenceSettings);
     const exists = await client.query("SELECT 1 FROM customer_bookings WHERE reference = $1 LIMIT 1", [reference]);
     if (!exists.rowCount) return reference;
   }
@@ -937,7 +940,7 @@ async function persistBookingLeg(
   if (options.sendPublicNotifications) {
     const payload = {
       reference,
-      serviceDateTime: `${journey.serviceDate} ${journey.serviceTime}`,
+      serviceDateTime: formatEuropeanServiceDateTime(journey.serviceDate, journey.serviceTime),
       pickup: journey.stops.pickup.label,
       dropoff: journey.stops.dropoff.label,
       passengerName: booking.passengerName,

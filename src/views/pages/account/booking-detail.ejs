@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-GB">
   <%- include("../../partials/head", { title, appTitle }) %>
   <body>
     <%- include("../../partials/system-status-bar", {
@@ -33,7 +33,7 @@
       <section class="panel">
         <h2>Journey</h2>
         <dl class="customer-detail-list">
-          <div><dt>Service date</dt><dd><%= booking.serviceDate %><%= booking.serviceTime ? ` ${booking.serviceTime}` : "" %><%= booking.serviceTimezone ? ` (${booking.serviceTimezone})` : "" %></dd></div>
+          <div><dt>Service date</dt><dd><%= formatEuropeanDate(booking.serviceDate) %><%= booking.serviceTime ? ` ${format24HourTime(booking.serviceTime)}` : "" %><%= booking.serviceTimezone ? ` (${booking.serviceTimezone})` : "" %></dd></div>
           <div><dt>Pickup</dt><dd><%= booking.stops.find((stop) => stop.stopType === "pickup")?.label || booking.stops[0]?.label || "Not recorded" %></dd></div>
           <% booking.stops.filter((stop) => stop.stopType === "via").forEach((stop) => { %><div><dt>Via</dt><dd><%= stop.label %></dd></div><% }) %>
           <div><dt>Drop-off</dt><dd><%= [...booking.stops].reverse().find((stop) => stop.stopType === "dropoff")?.label || booking.stops[booking.stops.length - 1]?.label || "Not recorded" %></dd></div>

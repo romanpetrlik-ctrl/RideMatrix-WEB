@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
 import ejs from "ejs";
+import { formatEuropeanDate, formatEuropeanDateTime } from "../services/date-time-format";
 
 const requiredDocuments = [
   {
@@ -17,6 +18,8 @@ async function renderDetail(canManageVehicleDocuments: boolean, overrides: Recor
     title: "AB12 CDE",
     appTitle: "RideMatrix Test",
     email: "admin@example.com",
+    formatEuropeanDate,
+    formatEuropeanDateTime,
     csrfField: '<input type="hidden" name="_csrf" value="test-token">',
     vehicle: {
       id: "vehicle-1",

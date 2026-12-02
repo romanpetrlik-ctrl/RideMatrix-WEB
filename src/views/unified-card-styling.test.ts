@@ -20,6 +20,13 @@ test("customer, driver and booking cards use the shared square surface", () => {
 test("page templates version the global stylesheet so browsers fetch its updates", () => {
   const head = readFileSync("src/views/partials/head.ejs", "utf8");
   const authorization = readFileSync("src/views/pages/booking-authorization.ejs", "utf8");
-  assert.match(head, /href="\/css\/app\.css\?v=20261202-1"/);
+  assert.match(head, /href="\/css\/app\.css\?v=20261202-2"/);
   assert.match(authorization, /href="\/css\/app\.css\?v=20261201-3"/);
+});
+
+test("customer booking actions keep standard buttons aligned side by side", () => {
+  assert.match(css, /\.customers-table__actions-list\s*\{[^}]*flex-wrap:\s*nowrap;[^}]*white-space:\s*nowrap;/);
+  const bookings = readFileSync("src/views/pages/account/bookings.ejs", "utf8");
+  assert.match(bookings, /class="button button--primary button--small"/);
+  assert.match(bookings, /class="button button--secondary button--small"/);
 });

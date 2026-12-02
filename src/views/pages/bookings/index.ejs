@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-GB">
   <%- include("../../partials/head", { title, appTitle }) %>
   <body>
     <%- include("../../partials/system-status-bar", {
@@ -128,7 +128,7 @@
                         <div class="booking-dashboard__expanded" id="booking-actions-<%= bookingKey %>">
                           <div class="booking-dashboard__indicators" aria-label="Separate journey and payment statuses">
                             <span class="status-pill status-pill--booking">Payment: <%= booking.paymentStatus || "scheduled" %></span>
-                            <% if (booking.paymentDueAt) { %><span>Due: <%= new Date(booking.paymentDueAt).toLocaleString("en-GB", { timeZone: "Europe/London" }) %></span><% } %>
+                            <% if (booking.paymentDueAt) { %><span>Due: <%= formatEuropeanDateTime(booking.paymentDueAt) %></span><% } %>
                             <% if (booking.liveStatus) { %><span>Live: <%= booking.liveStatus %></span><% } else if (booking.driverOnline) { %><span>Driver online</span><% } %>
                             <% if (booking.extrasDescription) { %><span>Extras: <%= booking.extrasDescription %> (£<%= booking.extrasAmount %>)<%= booking.extrasPaidAt ? " — paid" : " — awaiting confirmation" %></span><% } %>
                           </div>

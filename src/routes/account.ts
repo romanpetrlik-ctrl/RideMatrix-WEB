@@ -6,6 +6,7 @@ import { getCustomerPortalAccountForUser } from "../services/customer-portal";
 import type { CustomerPortalAccount } from "../services/customer-portal";
 import { getOperatorBrandingSettings } from "../services/operator-branding";
 import type { OperatorBrandingSettings } from "../services/operator-branding";
+import { formatEuropeanServiceDateTime } from "../services/date-time-format";
 
 type AccountRouterOptions = {
   appTitle: string;
@@ -116,6 +117,7 @@ export function createAccountRouter(options: AccountRouterOptions): Router {
           account,
           supportHref,
           today,
+          formatEuropeanServiceDateTime,
           profileUpdated: req.query.notice === "profile-updated"
         });
       }

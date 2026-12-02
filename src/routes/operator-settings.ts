@@ -19,6 +19,10 @@ import {
   saveOperatorBranding,
   type OperatorBrandingInput
 } from "../services/operator-branding";
+import {
+  getBookingReferenceSettings,
+  saveBookingReferenceSettings
+} from "../services/booking-reference-settings";
 import { canAccessWorkspace, systemSettingsModule } from "./role-sections";
 
 type Options = {
@@ -27,6 +31,8 @@ type Options = {
   loadBranding?: typeof getOperatorBrandingSettings;
   loadLogo?: typeof getOperatorLogo;
   saveBranding?: typeof saveOperatorBranding;
+  loadBookingReferenceSettings?: typeof getBookingReferenceSettings;
+  saveBookingReferenceSettings?: typeof saveBookingReferenceSettings;
 };
 
 const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
@@ -65,6 +71,8 @@ export function createOperatorSettingsRouter(options: Options): Router {
   const loadBranding = options.loadBranding ?? getOperatorBrandingSettings;
   const loadLogo = options.loadLogo ?? getOperatorLogo;
   const saveBranding = options.saveBranding ?? saveOperatorBranding;
+  const loadBookingReferences = options.loadBookingReferenceSettings ?? getBookingReferenceSettings;
+  const saveBookingReferences = options.saveBookingReferenceSettings ?? saveBookingReferenceSettings;
   const requireSystemSettings = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const session = await loadSession(req.headers.cookie);
@@ -109,7 +117,12 @@ export function createOperatorSettingsRouter(options: Options): Router {
   };
 
   async function renderPage(res: Response, email: string, errors: string[] = [], notice = "", status = 200) {
-    const [overview, authorities, branding] = await Promise.all([getSetupOverview(), listLicensingAuthorities(), loadBranding()]);
+    const [overview, authorities, branding, bookingReferenceSettings] = await Promise.all([
+      getSetupOverview(),
+      listLicensingAuthorities(),
+      loadBranding(),
+      loadBookingReferences()
+    ]);
     return res.status(status).render("pages/operator-settings", {
       title: "Operator & licence",
       appTitle: options.appTitle,
@@ -117,6 +130,7 @@ export function createOperatorSettingsRouter(options: Options): Router {
       overview,
       authorities,
       branding,
+      bookingReferenceSettings,
       licenceReason: licenceStatusReason(overview),
       errors,
       notice
@@ -184,6 +198,12 @@ export function createOperatorSettingsRouter(options: Options): Router {
           size: file.size,
           buffer: file.buffer
         }, postSetup);
+      } else if (section === "booking-references") {
+        await saveBookingReferences(actor, {
+          mode: text(req.body.mode),
+          prefix: text(req.body.prefix),
+          padding: text(req.body.padding)
+        });
       } else {
         return await renderPage(res, actor.email, ["Unknown settings section."], "", 400);
       }

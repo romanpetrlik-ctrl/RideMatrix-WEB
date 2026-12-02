@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-GB">
   <%- include("../partials/head", { title, appTitle }) %>
   <body>
     <%- include("../partials/system-status-bar", {
@@ -27,6 +27,7 @@
       <% const operational = overview.addressDetails.operational || {}; %>
       <% const licence = overview.licence; %>
       <% const businessBranding = branding || { contactEmail: "", contactPhone: "", websiteUrl: "", logoMimeType: null, logoUpdatedAt: null }; %>
+      <% const bookingReferences = bookingReferenceSettings || { mode: "ridematrix", prefix: "RMB", padding: 6 }; %>
 
       <section class="panel rm-card">
         <h2>Operator</h2>
@@ -83,6 +84,31 @@
           <button class="button" type="submit">Save contact &amp; branding</button>
         </form>
         <p class="form-hint">The operator name is taken from the profile above. These contact details are available to email templates and can optionally be appended to approved WhatsApp templates.</p>
+      </section>
+
+      <section class="panel rm-card">
+        <h2>Booking references</h2>
+        <form method="post" action="/settings/operator">
+          <%- locals.csrfField || "" %>
+          <input type="hidden" name="section" value="booking-references" />
+          <div class="form-field">
+            <label for="bookingReferenceMode">Numbering format</label>
+            <select id="bookingReferenceMode" name="mode">
+              <option value="ridematrix" <%= bookingReferences.mode === "ridematrix" ? "selected" : "" %>>RideMatrix default (RMB-000001)</option>
+              <option value="custom" <%= bookingReferences.mode === "custom" ? "selected" : "" %>>Custom prefix and sequence</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="bookingReferencePrefix">Custom prefix</label>
+            <input id="bookingReferencePrefix" name="prefix" maxlength="12" pattern="[A-Za-z0-9](?:[A-Za-z0-9-]{0,10}[A-Za-z0-9])?" value="<%= bookingReferences.prefix %>" aria-describedby="bookingReference-help" />
+          </div>
+          <div class="form-field">
+            <label for="bookingReferencePadding">Number of digits</label>
+            <input id="bookingReferencePadding" name="padding" type="number" min="1" max="12" step="1" value="<%= bookingReferences.padding %>" aria-describedby="bookingReference-help" />
+          </div>
+          <p class="form-hint" id="bookingReference-help">Custom references use this prefix followed by an automatically increasing number, e.g. TAXI-000001. The selected format affects new bookings only; existing references do not change.</p>
+          <button class="button" type="submit">Save booking references</button>
+        </form>
       </section>
 
       <% [

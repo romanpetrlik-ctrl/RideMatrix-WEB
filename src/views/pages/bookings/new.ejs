@@ -16,7 +16,7 @@
     : String(amount).replace(/(\.\d)0$/, "$1");
 %>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-GB">
   <%- include("../../partials/head", { title, appTitle }) %>
   <body class="<%= isPublicBooking ? "public-booking-body" : "" %>">
     <% if (!isPublicBooking) { %>

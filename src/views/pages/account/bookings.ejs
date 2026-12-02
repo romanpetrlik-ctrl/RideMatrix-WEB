@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-GB">
   <%- include("../../partials/head", { title, appTitle }) %>
   <body>
     <%- include("../../partials/system-status-bar", {
@@ -39,7 +39,7 @@
                 <% account.bookings.forEach((booking) => { %>
                   <tr>
                     <td><% if (booking.isOperational) { %><a href="/account/bookings/<%= encodeURIComponent(booking.id) %>"><strong><%= booking.reference %></strong></a><% } else { %><strong><%= booking.reference %></strong><% } %></td>
-                    <td><%= booking.serviceDate %><%= booking.serviceTime ? ` ${booking.serviceTime}` : "" %></td>
+                    <td><%= formatEuropeanServiceDateTime(booking.serviceDate, booking.serviceTime) %></td>
                     <td><%= booking.pickup %></td>
                     <td><%= booking.dropoff %></td>
                     <td><span class="status-pill status-pill--booking"><%= booking.status %></span></td>

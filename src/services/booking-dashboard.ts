@@ -5,6 +5,7 @@ import { unassignBookingVehicle } from "./licensing";
 import { recordBookingCustomerChanges } from "./booking-change-notifications";
 import { enqueueWhatsAppBookingLifecycleNotification } from "./whatsapp-booking-notifications";
 import { formatFareTotal } from "./booking-pricing";
+import { formatEuropeanDate } from "./date-time-format";
 
 export const BOOKING_DASHBOARD_VIEWS = ["today", "upcoming", "all", "finished", "cancelled", "archived", "no-show"] as const;
 export type BookingDashboardView = (typeof BOOKING_DASHBOARD_VIEWS)[number];
@@ -121,8 +122,7 @@ export async function resolveBookingIntegrationAlert(input: {
 }
 
 function europeanDate(isoDate: string): string {
-  const [year, month, day] = isoDate.split("-");
-  return `${day}.${month}.${year}`;
+  return formatEuropeanDate(isoDate);
 }
 
 // Managed POI/airport labels are stored as "<name> — <address>"; show only the address.

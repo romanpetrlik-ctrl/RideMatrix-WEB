@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-GB">
   <%- include("../partials/head", { title, appTitle }) %>
   <body>
     <%- include("../partials/system-status-bar", {
@@ -75,7 +75,7 @@
               <dl class="driver-board__details">
                 <div><dt>Pickup</dt><dd><%= booking.pickup %></dd></div>
                 <div><dt>Destination</dt><dd><%= booking.dropoff %></dd></div>
-                <div><dt>Service</dt><dd><%= booking.serviceDate %><%= booking.serviceTime ? ` · ${booking.serviceTime}` : "" %></dd></div>
+                <div><dt>Service</dt><dd><%= formatEuropeanDate(booking.serviceDate) %><%= booking.serviceTime ? ` · ${format24HourTime(booking.serviceTime)}` : "" %></dd></div>
                 <% if (booking.passengerName || booking.passengerPhone) { %>
                   <div><dt>Passenger</dt><dd><%= booking.passengerName || "" %><%= booking.passengerPhone ? ` · ${booking.passengerPhone}` : "" %></dd></div>
                 <% } %>

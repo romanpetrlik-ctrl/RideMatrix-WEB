@@ -6,6 +6,7 @@ import { getEmailMessagingSettings } from "./email-templates";
 import { formatFareTotal } from "./booking-pricing";
 import { retrieveBookingCheckoutSession, isStripeCheckoutPaymentValid } from "./stripe-bookings";
 import { loadSendableWhatsAppSettings } from "./whatsapp-booking-notifications";
+import { formatEuropeanServiceDateTime } from "./date-time-format";
 
 export type BookingNotificationKind = "booking_received" | "payment_link" | "driver_assignment";
 export type BookingNotificationChannel = "email" | "whatsapp";
@@ -104,7 +105,7 @@ export async function resendBookingNotification(input: {
   let recipientContact: string | null;
   let payload: Record<string, unknown> = {
     reference: booking.reference,
-    serviceDateTime: `${booking.service_date}${booking.service_time ? ` ${booking.service_time}` : ""}`,
+    serviceDateTime: formatEuropeanServiceDateTime(booking.service_date, booking.service_time),
     pickup: booking.pickup,
     dropoff: booking.dropoff
   };

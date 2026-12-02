@@ -1,5 +1,6 @@
 import { Request, Response, Router } from "express";
 import { SessionAccount, getSessionAccount, submitAccessRequest } from "../services/api";
+import { formatEuropeanDate, formatEuropeanDateTime } from "../services/date-time-format";
 import {
   canManageStaff,
   getStaffUser,
@@ -117,26 +118,14 @@ function formatDate(value: string | null): string {
   if (!value) {
     return "—";
   }
-
-  return new Intl.DateTimeFormat("en-GB", {
-    year: "numeric",
-    month: "short",
-    day: "numeric"
-  }).format(new Date(value));
+  return formatEuropeanDate(value);
 }
 
 function formatDateTime(value: string | null): string {
   if (!value) {
     return "Never";
   }
-
-  return new Intl.DateTimeFormat("en-GB", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit"
-  }).format(new Date(value));
+  return formatEuropeanDateTime(value);
 }
 
 function formatAuditTimestamp(value: string): string {
@@ -147,6 +136,7 @@ function formatAuditTimestamp(value: string): string {
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
+    hourCycle: "h23",
     timeZone: "UTC",
     timeZoneName: "short"
   }).format(new Date(value));

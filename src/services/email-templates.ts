@@ -229,7 +229,7 @@ export const EMAIL_TEMPLATE_SAMPLE_VALUES: Record<keyof typeof EMAIL_TEMPLATE_VA
   passengerName: "Alex Passenger",
   customerName: "Alex Passenger",
   bookingStatus: "New (awaiting availability check)",
-  serviceDateTime: "12 December 2026, 10:55",
+  serviceDateTime: "02-12-2026 10:55",
   pickup: "96 Victoria Road, Bournemouth BH1 4RS",
   dropoff: "Heathrow Airport, Terminal 5",
   payerName: "Alex Passenger",

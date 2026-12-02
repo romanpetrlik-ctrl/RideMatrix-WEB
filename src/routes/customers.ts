@@ -41,6 +41,7 @@ import {
   normalizeCustomerDiscountPercentage,
   updateCustomer
 } from "../services/customers";
+import { formatEuropeanDate, formatEuropeanDateTime } from "../services/date-time-format";
 import {
   getPhoneCountry,
   getPhoneDisplayValue,
@@ -120,22 +121,13 @@ function formatDate(value: string | null): string {
   if (!value) {
     return "—";
   }
-
-  return new Intl.DateTimeFormat("en-GB", {
-    year: "numeric",
-    month: "short",
-    day: "numeric"
-  }).format(new Date(value));
+  return formatEuropeanDate(value);
 }
 
 function formatBookingDate(value: string): string {
-  return new Intl.DateTimeFormat("en-GB", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit"
-  }).format(new Date(value));
+  return /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(value)
+    ? formatEuropeanDateTime(value)
+    : formatEuropeanDate(value);
 }
 
 async function loadRecentBookings(
@@ -171,14 +163,7 @@ function formatDateTime(value: string | null): string {
   if (!value) {
     return "Never";
   }
-
-  return new Intl.DateTimeFormat("en-GB", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit"
-  }).format(new Date(value));
+  return formatEuropeanDateTime(value);
 }
 
 function countryFlag(isoCode: string | undefined): string {
@@ -1418,6 +1403,7 @@ export function createCustomersRouter(options: CustomersRouterOptions): Router {
       appTitle: options.appTitle,
       email: session.email,
       page,
+      formatEuropeanDate,
       selection,
       notice,
       errorMessage

@@ -110,6 +110,7 @@ test("customer role sees only the portal data returned for their authenticated u
   assert.match(body, /RM-123/);
   assert.match(body, /Heathrow Airport/);
   assert.match(body, /BH25 0TD/);
+  assert.match(body, /20-09-2099 22:45/);
   assert.match(body, /Request change/);
   assert.match(body, /class="button button--primary button--small"[^>]*>Details \/ confirmation/);
   assert.match(body, /class="button button--secondary button--small"[^>]*>Request change/);

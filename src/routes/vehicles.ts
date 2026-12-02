@@ -23,6 +23,7 @@ import {
   VEHICLE_DEFAULT_PER_PAGE, VEHICLE_DOCUMENT_MAX_BYTES, VEHICLE_DOCUMENT_TYPES, VEHICLE_FUEL_TYPES, VEHICLE_RECORD_DOCUMENT_TYPES, VEHICLE_STATUS_OPTIONS, VehicleDriverAssignmentError, VehicleRecordDocumentType,
   VehicleInput, VehicleNotFoundError, VehicleValidationError
 } from "../services/vehicles";
+import { formatEuropeanDate, formatEuropeanDateTime } from "../services/date-time-format";
 
 type Options = {
   appTitle: string;
@@ -239,6 +240,8 @@ export function createVehiclesRouter(options: Options): Router {
       .filter((item) => item?.status === "failed" && typeof item?.category === "string")
       .map((item) => normalizeVehicleRecordDocumentCategory(item.category) || item.category)));
     return res.status(status).render("pages/vehicles/detail", { title: vehicle.registration, appTitle: options.appTitle, email: res.locals.vehicleUser.email,
+      formatEuropeanDate,
+      formatEuropeanDateTime,
       vehicle, documents, licenses: await listVehicleLicenses(vehicle.id),
       requiredDocuments,
       canManageVehicleDocuments: true,
