@@ -23,6 +23,7 @@ const savedBooking: SavedNewBooking = {
   serviceTime: "22:45",
   serviceTimezone: "Europe/London",
   status: "Accepted",
+  paymentStatus: "paid",
   managerName: "Test Customer",
   managerPhone: null,
   managerEmail: "test.c.private@ridematrix.uk",
@@ -44,6 +45,8 @@ const savedBooking: SavedNewBooking = {
   price: { status: "complete", total: "25.00", fareSettingsVersion: 1, route: { status: "unresolved" }, createdAt: "2099-01-01T00:00:00.000Z", createdByEmail: "dispatcher@example.com", lines: [] }
 };
 let savedBookingIsArchived = false;
+let savedBookingIsAccessible = true;
+let generatedReceiptFor: string | null = null;
 const savedBookingDetails: CustomerPortalBookingDetails = {
   customerName: "Test Customer",
   isArchived: false,
@@ -67,9 +70,15 @@ before(async () => {
       logoMimeType: null,
       logoUpdatedAt: null
     }),
-    loadBooking: async () => ({ ...savedBookingDetails, isArchived: savedBookingIsArchived }),
+    loadBooking: async (userId) => userId === "customer-user" && savedBookingIsAccessible
+      ? { ...savedBookingDetails, isArchived: savedBookingIsArchived }
+      : null,
     updateProfile: async (_userId, input) => { updatedProfile = input; },
-    createConfirmationPdf: async () => Buffer.from("%PDF-test")
+    createConfirmationPdf: async () => Buffer.from("%PDF-test"),
+    createReceipt: async (bookingId) => {
+      generatedReceiptFor = bookingId;
+      return { filename: "Receipt-RM-123.pdf", content: Buffer.from("%PDF-receipt"), contentType: "application/pdf" };
+    }
   }));
   server = app.listen(0);
   await new Promise<void>((resolve) => server.once("listening", resolve));
@@ -104,7 +113,8 @@ test("customer role sees only the portal data returned for their authenticated u
         serviceTime: "22:45",
         pickup: "Heathrow Airport",
         dropoff: "BH25 0TD",
-        status: "Accepted"
+        status: "Accepted",
+        paymentStatus: "scheduled"
       },
       {
         id: "00000000-0000-0000-0000-000000000003",
@@ -116,6 +126,7 @@ test("customer role sees only the portal data returned for their authenticated u
         pickup: "Archived pickup",
         dropoff: "Archived drop-off",
         status: "Driver assigned",
+        paymentStatus: "paid",
         driverName: "Roman P"
       }
     ]
@@ -133,6 +144,7 @@ test("customer role sees only the portal data returned for their authenticated u
   assert.match(body, /20-09-2099 22:45/);
   assert.doesNotMatch(body, /RM-ARCHIVED|Archived pickup/);
   assert.match(body, /Request change/);
+  assert.doesNotMatch(body, /href="\/account\/bookings\/00000000-0000-0000-0000-000000000001\/receipt\.pdf"/);
   assert.match(body, /class="button button--primary button--small"[^>]*>Details \/ confirmation/);
   assert.match(body, /class="button button--secondary button--small"[^>]*>Request change/);
   assert.match(body, /class="button button--secondary"[^>]*>Back to account/);
@@ -144,6 +156,7 @@ test("customer role sees only the portal data returned for their authenticated u
   assert.match(archivedBody, /RM-ARCHIVED/);
   assert.match(archivedBody, /Archived\s*<\/span>/);
   assert.match(archivedBody, /Previously: Assigned: Roman P/);
+  assert.match(archivedBody, /href="\/account\/bookings\/00000000-0000-0000-0000-000000000003\/receipt\.pdf">Download receipt \(PDF\)/);
   assert.doesNotMatch(archivedBody, /RM-123|Request change/);
   assert.match(archivedBody, /href="\/account\/bookings\?view=archived"[^>]+aria-current=&#34;page&#34;/);
 });
@@ -186,7 +199,8 @@ test("non-customer roles cannot open the customer portal", async () => {
       serviceTime: null,
       pickup: "Secret pickup",
       dropoff: "Secret dropoff",
-      status: "Accepted"
+      status: "Accepted",
+      paymentStatus: "scheduled"
     }]
   };
 
@@ -207,6 +221,7 @@ test("booking detail is customer-scoped and offers a PDF confirmation and dispat
   const html = await detail.text();
   assert.equal(detail.status, 200);
   assert.match(html, /Download booking confirmation \(PDF\)/);
+  assert.match(html, /Download payment receipt \(PDF\)/);
   assert.match(html, /mailto:dispatch%40example\.test\?subject=Change\+request\+for\+booking\+RM-123/);
   assert.match(html, /Heathrow Airport/);
 
@@ -216,8 +231,30 @@ test("booking detail is customer-scoped and offers a PDF confirmation and dispat
   assert.equal(archivedDetail.status, 200);
   assert.match(archivedHtml, /status-pill status-pill--booking">Archived/);
   assert.match(archivedHtml, /Back to archived bookings/);
+  assert.match(archivedHtml, /Download payment receipt \(PDF\)/);
   assert.doesNotMatch(archivedHtml, /Amend or change booking|Request a change/);
+
+  generatedReceiptFor = null;
+  const receiptResponse = await fetch(`${baseUrl}/account/bookings/${savedBooking.id}/receipt.pdf`);
+  assert.equal(receiptResponse.status, 200);
+  assert.equal(receiptResponse.headers.get("content-type"), "application/pdf");
+  assert.match(receiptResponse.headers.get("content-disposition") || "", /attachment; filename="Receipt-RM-123\.pdf"/);
+  assert.equal(await receiptResponse.text(), "%PDF-receipt");
+  assert.equal(generatedReceiptFor, savedBooking.id);
   savedBookingIsArchived = false;
+
+  savedBooking.paymentStatus = "scheduled";
+  generatedReceiptFor = null;
+  const unpaidReceipt = await fetch(`${baseUrl}/account/bookings/${savedBooking.id}/receipt.pdf`);
+  assert.equal(unpaidReceipt.status, 404);
+  assert.equal(generatedReceiptFor, null, "unpaid bookings do not generate receipts");
+  savedBooking.paymentStatus = "paid";
+
+  savedBookingIsAccessible = false;
+  const inaccessibleReceipt = await fetch(`${baseUrl}/account/bookings/${savedBooking.id}/receipt.pdf`);
+  assert.equal(inaccessibleReceipt.status, 404);
+  assert.equal(generatedReceiptFor, null, "bookings unavailable to this account do not generate receipts");
+  savedBookingIsAccessible = true;
 
   const confirmation = await fetch(`${baseUrl}/account/bookings/${savedBooking.id}/confirmation.pdf`);
   assert.equal(confirmation.status, 200);

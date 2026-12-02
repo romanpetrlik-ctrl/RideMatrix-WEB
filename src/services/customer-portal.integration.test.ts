@@ -73,6 +73,7 @@ test("enabling access creates a role-backed identity linked only to the selected
         pickup: "Bournemouth",
         dropoff: "Heathrow Airport",
         status: "Driver assigned",
+        paymentStatus: "scheduled",
         driverName: null
       },
       {
@@ -85,6 +86,7 @@ test("enabling access creates a role-backed identity linked only to the selected
         pickup: "Heathrow Airport",
         dropoff: "BH25 0TD",
         status: "Accepted",
+        paymentStatus: "scheduled",
         driverName: null
       }
     ]
