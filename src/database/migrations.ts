@@ -2716,6 +2716,21 @@ export const MIGRATIONS: Migration[] = [
         ADD COLUMN IF NOT EXISTS booking_reference_padding INTEGER NOT NULL DEFAULT 6
           CHECK (booking_reference_padding BETWEEN 1 AND 12);
     `
+  },
+  {
+    id: "0063_booking_changed_email_clarity",
+    sql: `
+      UPDATE email_templates
+         SET subject_template = CASE
+               WHEN subject_template = 'Update to booking {{reference}}'
+                 THEN 'Booking details changed: {{reference}}'
+               ELSE subject_template
+             END,
+             body_template = E'Hello {{passengerName}},\\n\\nThe following details have changed for booking {{reference}}:\\n\\n{{changes}}\\n\\nPlease contact us if you have any questions.',
+             updated_at = CURRENT_TIMESTAMP
+       WHERE event_type = 'booking_changed'
+         AND body_template = E'Hello {{passengerName}},\\n\\nThere has been an update to your booking {{reference}}:\\n\\n{{changes}}\\n\\nPlease contact us if you have any questions.';
+    `
   }
 ];
 

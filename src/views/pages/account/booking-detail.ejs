@@ -14,7 +14,7 @@
       <header class="panel panel--compact">
         <p class="eyebrow">Booking details</p>
         <h1><%= booking.reference %></h1>
-        <p><span class="status-pill status-pill--booking"><%= booking.status %></span></p>
+        <p><%- include("../../partials/booking-payment-rail", { indicator: booking.paymentIndicator }) %><span class="status-pill status-pill--booking"><%- include("../../partials/booking-status-label", { status: booking.status, driverName: booking.driverName }) %></span></p>
       </header>
 
       <nav class="workspace-tile-grid" aria-label="Booking actions">

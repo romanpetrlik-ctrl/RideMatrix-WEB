@@ -244,7 +244,7 @@ export const EMAIL_TEMPLATE_SAMPLE_VALUES: Record<keyof typeof EMAIL_TEMPLATE_VA
   operatorPhone: "+44 7700 900000",
   operatorWebsite: "https://example.test",
   operatorLogoUrl: "https://app.ridematrix.uk/operator/logo",
-  changes: "Booking status: Accepted -> Driver assigned\nVehicle: Not set -> AB12 CDE"
+  changes: "Booking status:\nPrevious value: Accepted\nNew value: Driver assigned\n\nVehicle:\nPrevious value: Not set\nNew value: AB12 CDE"
 };
 
 const DEFAULT_EMAIL_TEMPLATES: Record<EmailTemplateEvent, Pick<EmailTemplate, "subjectTemplate" | "bodyTemplate">> = {
@@ -253,8 +253,8 @@ const DEFAULT_EMAIL_TEMPLATES: Record<EmailTemplateEvent, Pick<EmailTemplate, "s
     bodyTemplate: "Hello {{passengerName}},\n\nWe have received your booking {{reference}}.\n\nService: {{serviceDateTime}}\nPickup: {{pickup}}\nDestination: {{dropoff}}\nStatus: {{bookingStatus}}\n\nWe will contact you with any updates."
   },
   booking_changed: {
-    subjectTemplate: "Update to booking {{reference}}",
-    bodyTemplate: "Hello {{passengerName}},\n\nThere has been an update to your booking {{reference}}:\n\n{{changes}}\n\nPlease contact us if you have any questions."
+    subjectTemplate: "Booking details changed: {{reference}}",
+    bodyTemplate: "Hello {{passengerName}},\n\nThe following details have changed for booking {{reference}}:\n\n{{changes}}\n\nPlease contact us if you have any questions."
   },
   customer_welcome: {
     subjectTemplate: "Welcome to RideMatrix, {{customerName}}",

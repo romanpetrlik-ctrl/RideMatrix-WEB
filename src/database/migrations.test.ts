@@ -188,6 +188,13 @@ test("booking change emails use an append-only audit and the existing delivery o
   assert.match(migration.sql, /INSERT INTO email_templates/);
 });
 
+test("booking change email migration clarifies previous and new values without overwriting custom templates", () => {
+  const migration = MIGRATIONS.find((item) => item.id === "0063_booking_changed_email_clarity");
+  assert.ok(migration);
+  assert.match(migration.sql, /The following details have changed for booking/);
+  assert.match(migration.sql, /AND body_template = E'Hello/);
+});
+
 test("customer portal access is explicitly linked, one-to-one, revocable, and attributed", () => {
   const migration = MIGRATIONS.find((item) => item.id === "0061_customer_portal_accounts");
   assert.ok(migration);

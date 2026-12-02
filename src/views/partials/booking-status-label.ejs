@@ -1,0 +1,6 @@
+<%
+  const assignedDriverName = typeof driverName === "string" ? driverName.trim() : "";
+  const bookingStatusText = status === "Driver assigned" && assignedDriverName
+    ? `Assigned: ${assignedDriverName}`
+    : status;
+%><%= bookingStatusText %>

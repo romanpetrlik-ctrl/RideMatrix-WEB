@@ -1,0 +1,8 @@
+<%
+  const paymentRailLabels = {
+    "not-sent": "Payment link not sent",
+    "sent-unpaid": "Payment link sent — unpaid",
+    paid: "Payment link paid"
+  };
+  const paymentRailLabel = paymentRailLabels[indicator];
+%><% if (paymentRailLabel) { %><span class="booking-payment-rail booking-payment-rail--<%= indicator %>" role="img" aria-label="<%= paymentRailLabel %>" title="<%= paymentRailLabel %>"></span><% } %>

@@ -6,6 +6,7 @@ import { recordBookingCustomerChanges } from "./booking-change-notifications";
 import { enqueueWhatsAppBookingLifecycleNotification } from "./whatsapp-booking-notifications";
 import { formatFareTotal } from "./booking-pricing";
 import { formatEuropeanDate } from "./date-time-format";
+import { bookingPaymentIndicator, type BookingPaymentIndicator } from "./booking-display";
 
 export const BOOKING_DASHBOARD_VIEWS = ["today", "upcoming", "all", "finished", "cancelled", "archived", "no-show"] as const;
 export type BookingDashboardView = (typeof BOOKING_DASHBOARD_VIEWS)[number];
@@ -67,6 +68,7 @@ export type BookingDashboardRecord = {
   extrasAmount?: string | null;
   extrasPaidAt?: string | null;
   driverNotes?: string | null;
+  paymentIndicator?: BookingPaymentIndicator;
   operationalColor?: string;
   liveColor?: string;
 };
@@ -196,6 +198,7 @@ export async function listBookingDashboard(
     is_test_booking: boolean;
     total_fare_amount: string | number | null;
     payment_method: string | null;
+    payment_link_sent: boolean;
     archived_at: string | null;
     archive_reason: string | null;
     can_mark_no_show: boolean;
@@ -220,6 +223,7 @@ export async function listBookingDashboard(
             b.driver_id, dp.short_name AS driver_name, v.registration AS vehicle_registration,
             COALESCE(b.is_test_booking, FALSE) AS is_test_booking,
             b.total_fare_amount, b.payment_method,
+            (b.stripe_checkout_session_id IS NOT NULL OR b.payment_link_sent_at IS NOT NULL) AS payment_link_sent,
             b.archived_at, b.archive_reason, b.service_date <= $2 AS can_mark_no_show,
             b.live_status, COALESCE(dpres.online_until > CURRENT_TIMESTAMP, FALSE) AS driver_online,
             b.payment_status, b.payment_due_at, b.extras_description, b.extras_amount,
@@ -274,6 +278,7 @@ export async function listBookingDashboard(
     liveStatus: row.live_status,
     driverOnline: row.driver_online,
     paymentStatus: row.payment_status,
+    paymentIndicator: bookingPaymentIndicator(row.payment_method, row.payment_status, row.payment_link_sent),
     paymentDueAt: row.payment_due_at,
     extrasDescription: row.extras_description,
     extrasAmount: row.extras_amount === null ? null : Number(row.extras_amount).toFixed(2),

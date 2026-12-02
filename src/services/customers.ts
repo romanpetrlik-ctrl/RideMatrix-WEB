@@ -2,6 +2,7 @@ import type { Pool, PoolClient } from "pg";
 import { getPool } from "../database/connection";
 import { addCalendarMonths, readCustomerRetentionPolicy } from "./customer-retention-config";
 import { normalizePhoneToE164 } from "./phone-numbers";
+import { bookingPaymentIndicator, type BookingPaymentIndicator } from "./booking-display";
 
 type Queryable = Pool | PoolClient;
 
@@ -24,7 +25,9 @@ export type BookingRecord = {
   serviceDate: string;
   pickup: string;
   dropoff: string;
-  status: "Scheduled" | "New" | "Accepted" | "Completed" | "Cancelled" | "No Show";
+  status: "Scheduled" | "New" | "Accepted" | "Driver assigned" | "Completed" | "Cancelled" | "No Show";
+  driverName?: string | null;
+  paymentIndicator?: BookingPaymentIndicator;
   licensingAuthorityId: string | null;
   licensingAuthorityName: string | null;
   vehicleLicenseType: string | null;
@@ -46,6 +49,10 @@ export async function listRecentBookingsForCustomer(
     pickup: string;
     dropoff: string;
     status: BookingRecord["status"];
+    driver_name: string | null;
+    payment_method: string | null;
+    payment_status: string;
+    payment_link_sent: boolean;
     licensing_authority_id: string | null;
     licensing_authority_name: string | null;
     vehicle_license_type: string | null;
@@ -55,10 +62,13 @@ export async function listRecentBookingsForCustomer(
     test_reason: string | null;
   }>(
     `SELECT id, reference, service_date, pickup, dropoff, status,
+          driver_name, payment_method, payment_status, payment_link_sent,
           licensing_authority_id, licensing_authority_name, vehicle_license_type,
           vehicle_license_badge, is_test_booking, test_reason, is_operational
      FROM (
       SELECT b.id, b.reference, b.service_date, b.pickup, b.dropoff, b.status,
+              dp.short_name AS driver_name, b.payment_method, b.payment_status,
+              (b.stripe_checkout_session_id IS NOT NULL OR b.payment_link_sent_at IS NOT NULL) AS payment_link_sent,
               b.licensing_authority_id, a.name AS licensing_authority_name,
               b.vehicle_license_type, b.vehicle_license_badge,
               COALESCE(b.is_test_booking, FALSE) AS is_test_booking,
@@ -66,6 +76,7 @@ export async function listRecentBookingsForCustomer(
               TRUE AS is_operational
        FROM customer_bookings b
        LEFT JOIN licensing_authorities a ON a.id = b.licensing_authority_id
+       LEFT JOIN driver_profiles dp ON dp.driver_id = b.driver_id
        WHERE b.customer_id = $1
        UNION ALL
        SELECT
@@ -75,6 +86,10 @@ export async function listRecentBookingsForCustomer(
          pickup_text,
          dropoff_text,
          CASE WHEN service_date_time > NOW()::text THEN 'Scheduled' ELSE 'Completed' END,
+         NULL::text,
+         NULL::text,
+         'scheduled'::text,
+         FALSE,
          NULL,
          NULL,
          NULL,
@@ -97,6 +112,8 @@ export async function listRecentBookingsForCustomer(
     pickup: booking.pickup,
     dropoff: booking.dropoff,
     status: booking.status,
+    driverName: booking.driver_name,
+    paymentIndicator: bookingPaymentIndicator(booking.payment_method, booking.payment_status, booking.payment_link_sent),
     licensingAuthorityId: booking.licensing_authority_id,
     licensingAuthorityName: booking.licensing_authority_name,
     vehicleLicenseType: booking.vehicle_license_type,
@@ -398,6 +415,10 @@ async function loadBookings(
     pickup: string;
     dropoff: string;
     status: BookingRecord["status"];
+    driver_name: string | null;
+    payment_method: string | null;
+    payment_status: string;
+    payment_link_sent: boolean;
     licensing_authority_id: string | null;
     licensing_authority_name: string | null;
     vehicle_license_type: string | null;
@@ -406,12 +427,15 @@ async function loadBookings(
     test_reason: string | null;
   }>(
     `SELECT b.id, b.customer_id, b.reference, b.service_date, b.pickup, b.dropoff, b.status,
+           dp.short_name AS driver_name, b.payment_method, b.payment_status,
+           (b.stripe_checkout_session_id IS NOT NULL OR b.payment_link_sent_at IS NOT NULL) AS payment_link_sent,
            b.licensing_authority_id, a.name AS licensing_authority_name,
            b.vehicle_license_type, b.vehicle_license_badge,
            COALESCE(b.is_test_booking, FALSE) AS is_test_booking,
            b.test_reason
      FROM customer_bookings b
      LEFT JOIN licensing_authorities a ON a.id = b.licensing_authority_id
+     LEFT JOIN driver_profiles dp ON dp.driver_id = b.driver_id
      WHERE b.customer_id = ANY($1)
      ORDER BY service_date DESC`,
     [customerIds]
@@ -426,6 +450,8 @@ async function loadBookings(
       pickup: booking.pickup,
       dropoff: booking.dropoff,
       status: booking.status,
+      driverName: booking.driver_name,
+      paymentIndicator: bookingPaymentIndicator(booking.payment_method, booking.payment_status, booking.payment_link_sent),
       licensingAuthorityId: booking.licensing_authority_id,
       licensingAuthorityName: booking.licensing_authority_name,
       vehicleLicenseType: booking.vehicle_license_type,
@@ -465,6 +491,8 @@ async function loadBookings(
       // The temporal status is derived on read so that imported bookings do not
       // stay "Scheduled" forever once their service date has passed.
       status: booking.service_date_time > nowIso ? "Scheduled" : "Completed",
+      driverName: null,
+      paymentIndicator: null,
       licensingAuthorityId: null,
       licensingAuthorityName: null,
       isTestBooking: false,

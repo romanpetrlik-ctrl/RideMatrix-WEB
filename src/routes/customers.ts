@@ -140,7 +140,7 @@ async function loadRecentBookings(
     serviceDate: string;
     pickup: string;
     dropoff: string;
-    status: "Scheduled" | "New" | "Accepted" | "Completed" | "Cancelled" | "No Show";
+    status: "Scheduled" | "New" | "Accepted" | "Driver assigned" | "Completed" | "Cancelled" | "No Show";
     formattedServiceDate: string;
   }>;
   error: boolean;

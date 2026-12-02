@@ -123,37 +123,53 @@ export async function handleStripeWebhookEvent(event: {
     currency?: string | null;
     metadata?: Record<string, string>;
   } };
-}): Promise<void> {
+}, runTransaction: typeof withTransaction = withTransaction): Promise<void> {
   if (!event.id || !event.type) throw new TypeError("Stripe webhook event is incomplete.");
-  await withTransaction(async (client) => {
-    const inserted = await client.query(
+  await runTransaction(async (client) => {
+    await client.query(
       `INSERT INTO stripe_webhook_events (event_id, event_type)
        VALUES ($1,$2) ON CONFLICT (event_id) DO NOTHING RETURNING event_id`,
       [event.id, event.type]
     );
-    if (!inserted.rowCount) return;
     const session = event.data?.object;
     if (!session) return;
     const bookingId = session.metadata?.booking_id;
-    if (!bookingId || !session.id) return;
+    if (!session.id) return;
     if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
       if (session.payment_status !== "paid") return;
-      const expected = await client.query<{ total_fare_amount: string | number | null }>(
-        `SELECT total_fare_amount FROM customer_bookings WHERE id = $1`,
-        [bookingId]
+      const expected = await client.query<{ id: string; total_fare_amount: string | number | null }>(
+        `SELECT id, total_fare_amount FROM customer_bookings WHERE stripe_checkout_session_id = $1`,
+        [session.id]
       );
       if (!expected.rowCount) return;
-      if (!isStripeCheckoutPaymentValid(session, expected.rows[0].total_fare_amount)) {
+      const matchedBooking = expected.rows[0];
+      if (bookingId && bookingId !== matchedBooking.id) {
+        await client.query(
+          `INSERT INTO booking_integration_alerts (id, booking_id, alert_type, details)
+           VALUES ($1,$2,'stripe-payment-booking-mismatch',$3::jsonb)
+           ON CONFLICT (booking_id, alert_type) DO NOTHING`,
+          [
+            `stripe-booking-mismatch-${event.id}`,
+            matchedBooking.id,
+            JSON.stringify({
+              eventId: event.id,
+              sessionId: session.id,
+              metadataBookingId: bookingId
+            })
+          ]
+        );
+      }
+      if (!isStripeCheckoutPaymentValid(session, matchedBooking.total_fare_amount)) {
         await client.query(
           `INSERT INTO booking_integration_alerts (id, booking_id, alert_type, details)
            VALUES ($1,$2,'stripe-payment-amount-mismatch',$3::jsonb)
            ON CONFLICT (booking_id, alert_type) DO NOTHING`,
           [
             `stripe-payment-mismatch-${event.id}`,
-            bookingId,
+            matchedBooking.id,
             JSON.stringify({
               eventId: event.id,
-              expectedAmount: Number(expected.rows[0].total_fare_amount ?? 0).toFixed(2),
+              expectedAmount: Number(matchedBooking.total_fare_amount ?? 0).toFixed(2),
               receivedAmountMinor: session.amount_total ?? null,
               receivedCurrency: session.currency ?? null
             })
@@ -172,17 +188,17 @@ export async function handleStripeWebhookEvent(event: {
             SET payment_status = 'paid', payment_paid_at = CURRENT_TIMESTAMP
           WHERE id = $1 AND stripe_checkout_session_id = $2 AND payment_status <> 'paid'
           RETURNING id, reference, payer_name, payer_email, total_fare_amount`,
-        [bookingId, session.id]
+        [matchedBooking.id, session.id]
       );
       if (updated.rowCount) {
         await client.query(
           `UPDATE booking_delivery_outbox SET delivery_status = 'skipped'
             WHERE booking_id = $1 AND event_type = 'payment_link'
               AND delivery_status IN ('pending', 'failed')`,
-          [bookingId]
+          [matchedBooking.id]
         );
-        const booking = updated.rows[0];
-        if (booking.payer_name && booking.payer_email) {
+        const updatedBooking = updated.rows[0];
+        if (updatedBooking.payer_name && updatedBooking.payer_email) {
           await client.query(
             `INSERT INTO booking_delivery_outbox (
                id, booking_id, event_type, event_key, recipient_type, channel,
@@ -191,14 +207,14 @@ export async function handleStripeWebhookEvent(event: {
              ON CONFLICT (booking_id, event_type, event_key, recipient_type, channel, recipient_contact) DO NOTHING`,
             [
               `stripe-paid-${event.id}`,
-              bookingId,
+              updatedBooking.id,
               session.id,
-              booking.payer_name,
-              booking.payer_email,
+              updatedBooking.payer_name,
+              updatedBooking.payer_email,
               JSON.stringify({
-                reference: booking.reference,
-                payerName: booking.payer_name,
-                amount: formatFareTotal(Number(booking.total_fare_amount ?? 0).toFixed(2)),
+                reference: updatedBooking.reference,
+                payerName: updatedBooking.payer_name,
+                amount: formatFareTotal(Number(updatedBooking.total_fare_amount ?? 0).toFixed(2)),
                 currency: "GBP"
               })
             ]
@@ -209,8 +225,8 @@ export async function handleStripeWebhookEvent(event: {
       await client.query(
         `UPDATE customer_bookings
             SET payment_status = 'failed'
-          WHERE id = $1 AND stripe_checkout_session_id = $2 AND payment_status = 'link_sent'`,
-        [bookingId, session.id]
+          WHERE stripe_checkout_session_id = $1 AND payment_status = 'link_sent'`,
+        [session.id]
       );
     }
   });

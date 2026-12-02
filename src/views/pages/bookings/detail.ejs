@@ -89,7 +89,8 @@
           <div><dt>Booking ID</dt><dd data-booking-id><%= booking.reference %></dd></div>
           <div><dt>Created</dt><dd data-booking-created><%= createdAtDisplay %> (<%= serviceTimezone %>)</dd></div>
           <div><dt>Created by</dt><dd data-booking-created-by><%= booking.createdByEmail || "Not recorded" %></dd></div>
-          <div><dt>Status</dt><dd><%= booking.status %></dd></div>
+          <div><dt>Status</dt><dd><%- include("../../partials/booking-status-label", { status: booking.status, driverName: booking.driverName }) %></dd></div>
+          <div><dt>Payment status</dt><dd><%- include("../../partials/booking-payment-rail", { indicator: booking.paymentIndicator }) %><%= booking.paymentStatus || "scheduled" %></dd></div>
         </dl>
       </section>
 

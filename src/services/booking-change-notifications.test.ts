@@ -10,7 +10,7 @@ test("booking change details render old and new customer-visible values", () => 
     { field: "Booking status", from: "Accepted", to: "Driver assigned" },
     { field: "Vehicle", from: " Not set\n", to: "AB12 CDE" },
     { field: "Driver", from: "Jamie Driver", to: "Jamie Driver" }
-  ]), "Booking status: Accepted -> Driver assigned\nVehicle: Not set -> AB12 CDE");
+  ]), "Booking status:\nPrevious value: Accepted\nNew value: Driver assigned\n\nVehicle:\nPrevious value: Not set\nNew value: AB12 CDE");
 });
 
 test("booking changes are audited and queued to the opted-in booking manager atomically", async () => {
@@ -52,7 +52,7 @@ test("booking changes are audited and queued to the opted-in booking manager ato
   const payload = JSON.parse(String(delivery.params[6]));
   assert.equal(payload.reference, "RMB-000042");
   assert.equal(payload.passengerName, "Booking Manager");
-  assert.equal(payload.changes, "Vehicle: Not assigned -> AB12 CDE");
+  assert.equal(payload.changes, "Vehicle:\nPrevious value: Not assigned\nNew value: AB12 CDE");
 });
 
 test("booking changes remain audited when no customer email is available", async () => {

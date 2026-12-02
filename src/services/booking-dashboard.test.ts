@@ -56,7 +56,7 @@ test("cancelling an assigned booking releases its driver and vehicle in the same
     { field: "Booking status", from: "Accepted", to: "Cancelled" }
   ]);
   assert.equal(changeEmail.params[5], "passenger@example.test");
-  assert.equal(JSON.parse(String(changeEmail.params[6])).changes, "Booking status: Accepted -> Cancelled");
+  assert.equal(JSON.parse(String(changeEmail.params[6])).changes, "Booking status:\nPrevious value: Accepted\nNew value: Cancelled");
 });
 
 test("completed and cancelled bookings cannot be moved to another workflow status", async () => {

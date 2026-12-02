@@ -4,6 +4,7 @@ import { isValidUserEmail, normalizeUserEmail } from "./staff-users";
 import { createOrReuseAuthUserByEmail } from "./auth-user-provisioning";
 import { getNewBooking, type SavedNewBooking } from "./new-bookings";
 import { normalizePhoneToE164 } from "./phone-numbers";
+import { bookingPaymentIndicator, type BookingPaymentIndicator } from "./booking-display";
 
 type Queryable = Pool | PoolClient;
 
@@ -21,6 +22,8 @@ export type CustomerPortalBooking = {
   pickup: string;
   dropoff: string;
   status: string;
+  driverName?: string | null;
+  paymentIndicator?: BookingPaymentIndicator;
 };
 
 export type CustomerPortalAccount = {
@@ -377,12 +380,21 @@ export async function getCustomerPortalAccountForUser(
     pickup: string;
     dropoff: string;
     status: string;
+    driver_name: string | null;
+    payment_method: string | null;
+    payment_status: string;
+    payment_link_sent: boolean;
   }>(
-    `SELECT id, is_operational, reference, service_date, service_time, pickup, dropoff, status
+    `SELECT id, is_operational, reference, service_date, service_time, pickup, dropoff, status,
+            driver_name, payment_method, payment_status, payment_link_sent
        FROM (
-         SELECT id, TRUE AS is_operational, reference, service_date, service_time, pickup, dropoff, status, created_at
-           FROM customer_bookings
-          WHERE customer_id = $1
+         SELECT b.id, TRUE AS is_operational, b.reference, b.service_date, b.service_time, b.pickup, b.dropoff,
+                b.status, dp.short_name AS driver_name, b.payment_method, b.payment_status,
+                (b.stripe_checkout_session_id IS NOT NULL OR b.payment_link_sent_at IS NOT NULL) AS payment_link_sent,
+                b.created_at
+           FROM customer_bookings b
+           LEFT JOIN driver_profiles dp ON dp.driver_id = b.driver_id
+          WHERE b.customer_id = $1
          UNION ALL
          SELECT id, FALSE,
                 'RM-HIST-' || REPLACE(id, 'imp-book-', ''),
@@ -391,6 +403,10 @@ export async function getCustomerPortalAccountForUser(
                 pickup_text,
                 dropoff_text,
                 CASE WHEN service_date_time > NOW()::text THEN 'Scheduled' ELSE 'Completed' END,
+                NULL::text,
+                NULL::text,
+                'scheduled'::text,
+                FALSE,
                 created_at
            FROM imported_bookings
           WHERE customer_id = $1
@@ -417,7 +433,9 @@ export async function getCustomerPortalAccountForUser(
       serviceTime: booking.service_time,
       pickup: booking.pickup,
       dropoff: booking.dropoff,
-      status: booking.status
+      status: booking.status,
+      driverName: booking.driver_name,
+      paymentIndicator: bookingPaymentIndicator(booking.payment_method, booking.payment_status, booking.payment_link_sent)
     }))
   };
 }

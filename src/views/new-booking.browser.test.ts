@@ -395,12 +395,12 @@ test("public booking lets the creator enter a different passenger and keeps book
     await page.fill("#passengerEmail", "morgan@example.test");
     assert.equal(await page.locator("#passengerName").inputValue(), "Morgan Passenger");
 
-    const [pageBox, payerSelect] = await Promise.all([
+    const [pageBox, payerSelectMaxWidth] = await Promise.all([
       page.locator("main.new-booking-page").boundingBox(),
       page.locator("#payerType").evaluate((element) => getComputedStyle(element.parentElement!).maxWidth)
     ]);
     assert.ok(pageBox && pageBox.width <= 1216, "booking form is constrained to its max-width");
-    assert.equal(payerSelect, "576px", "payer selector is narrower than its block");
+    assert.equal(payerSelectMaxWidth, "none", "payer selector spans the available form width");
     assert.deepEqual(pageErrors, []);
   } finally {
     await browser.close();

@@ -85,7 +85,7 @@ test("bookings without a service time have no start instant", () => {
   assert.equal(row.startsAt, null);
 });
 
-test("driver scope filters by the session driver id and never selects driver names", async () => {
+test("driver scope filters by the session driver id and selects names only for assigned bookings", async () => {
   const calls: { sql: string; params: unknown[] }[] = [];
   const run = (async (sql: string, params: unknown[]) => {
     calls.push({ sql, params });
@@ -94,7 +94,8 @@ test("driver scope filters by the session driver id and never selects driver nam
   await listBookingCalendarEvents({ kind: "driver", driverId: "driver-acct" }, "2026-03-01", "2026-03-31", run);
   assert.match(calls[0].sql, /b\.driver_id = \$3/);
   assert.match(calls[0].sql, /b\.archived_at IS NULL/);
-  assert.doesNotMatch(calls[0].sql, /driver_profiles/);
+  assert.match(calls[0].sql, /LEFT JOIN driver_profiles dp ON dp\.driver_id = b\.driver_id/);
+  assert.match(calls[0].sql, /dp\.short_name AS driver_name/);
   assert.deepEqual(calls[0].params, ["2026-03-01", "2026-03-31", "driver-acct"]);
 });
 

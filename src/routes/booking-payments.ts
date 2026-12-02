@@ -6,7 +6,7 @@ import {
 } from "../services/stripe-bookings";
 import { getStripeWebhookSecrets } from "../services/stripe-settings";
 
-export function createBookingPaymentsRouter(): Router {
+export function createBookingPaymentsRouter(options: { appTitle?: string } = {}): Router {
   const router = Router();
 
   router.post(
@@ -33,7 +33,15 @@ export function createBookingPaymentsRouter(): Router {
         await handleStripeWebhookEvent(event as {
           id: string;
           type: string;
-          data?: { object?: { id: string; payment_status?: string; metadata?: Record<string, string> } };
+          data?: {
+            object?: {
+              id: string;
+              payment_status?: string;
+              amount_total?: number | null;
+              currency?: string | null;
+              metadata?: Record<string, string>;
+            };
+          };
         });
         return res.status(200).json({ received: true });
       } catch (error) {
@@ -44,14 +52,11 @@ export function createBookingPaymentsRouter(): Router {
 
   router.get("/payment/return", (req, res) => {
     const cancelled = req.query.result === "cancelled";
-    res.status(200).type("html").send(`<!doctype html>
-      <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-      <title>Payment ${cancelled ? "not completed" : "received"} | RideMatrix</title></head>
-      <body><main><h1>${cancelled ? "Payment not completed" : "Payment received"}</h1>
-      <p>${cancelled
-        ? "Your booking payment was not completed. You can return to the payment link or contact the booking team."
-        : "Thank you. Your payment status is being confirmed; the booking team will send an update."}</p>
-      </main></body></html>`);
+    return res.status(200).render("pages/payment-return", {
+      title: cancelled ? "Payment not completed" : "Payment received",
+      appTitle: options.appTitle ?? process.env.APP_TITLE ?? "RideMatrix",
+      cancelled
+    });
   });
 
   return router;
