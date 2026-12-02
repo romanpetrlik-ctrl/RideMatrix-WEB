@@ -59,6 +59,7 @@ function createTestServer(
   app.use(createCustomersRouter({
     appTitle: "RideMatrix Test",
     loadSession: async () => session,
+    getPortalAccessStatus: async () => ({ enabled: false, email: null }),
     ...routerOptions
   }));
   return app.listen(0);
@@ -910,6 +911,34 @@ test("customer detail keeps New Booking unchanged and points Edit Customer to th
       body,
       /href="\/customers\/cust-test-1\/edit\?returnTo=%2Fcustomers%3Fq%3Dada%26status%3DActive%26page%3D2%26perPage%3D25&amp;layout=child">Edit Customer<\/a>/
     );
+    assert.match(body, /Enable Customer Portal/);
+  } finally {
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => error ? reject(error) : resolve());
+    });
+  }
+});
+
+test("admin can explicitly enable portal access for a customer profile", async () => {
+  let provisioned: { customerId: string; actorId: string } | undefined;
+  const server = createTestServer(adminSession, {
+    getCustomerById: async () => createTestCustomer(),
+    enablePortalAccess: async (customerId, actorId) => {
+      provisioned = { customerId, actorId };
+      return { email: "ada@example.com" };
+    }
+  });
+
+  try {
+    const address = server.address() as { port: number };
+    const response = await fetch(
+      `http://127.0.0.1:${address.port}/customers/cust-test-1/portal-access?returnTo=%2Fcustomers`,
+      { method: "POST", redirect: "manual" }
+    );
+
+    assert.equal(response.status, 302);
+    assert.match(response.headers.get("location") || "", /notice=portal-access-enabled/);
+    assert.deepEqual(provisioned, { customerId: "cust-test-1", actorId: "admin-1" });
   } finally {
     await new Promise<void>((resolve, reject) => {
       server.close((error) => error ? reject(error) : resolve());

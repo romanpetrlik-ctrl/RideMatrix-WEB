@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+  <%- include("../../partials/head", { title, appTitle }) %>
+  <body>
+    <%- include("../../partials/system-status-bar", {
+      appTitle,
+      systemStatus: "System status: Healthy",
+      currentUserEmail: email,
+      currentUserHref: "/account"
+    }) %>
+
+    <%- include("../../partials/header", { appTitle }) %>
+
+    <main class="container rm-page-shell">
+      <section class="panel">
+        <h1>My bookings</h1>
+        <% if (!account) { %>
+          <div class="empty-state empty-state--compact">
+            <h2>Customer access is not available</h2>
+            <p>Your sign-in is not linked to an active customer profile. Contact RideMatrix support if you believe this is incorrect.</p>
+          </div>
+        <% } else if (account.bookings.length === 0) { %>
+          <p>There are no bookings linked to your account yet.</p>
+        <% } else { %>
+          <p>Bookings for <strong><%= account.name %></strong></p>
+          <div class="customers-table-wrapper">
+            <table class="customers-table">
+              <thead>
+                <tr>
+                  <th scope="col">Reference</th>
+                  <th scope="col">Date and time</th>
+                  <th scope="col">Pickup</th>
+                  <th scope="col">Drop-off</th>
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <% account.bookings.forEach((booking) => { %>
+                  <tr>
+                    <td><strong><%= booking.reference %></strong></td>
+                    <td><%= booking.serviceDate %><%= booking.serviceTime ? ` ${booking.serviceTime}` : "" %></td>
+                    <td><%= booking.pickup %></td>
+                    <td><%= booking.dropoff %></td>
+                    <td><span class="status-pill status-pill--booking"><%= booking.status %></span></td>
+                  </tr>
+                <% }) %>
+              </tbody>
+            </table>
+          </div>
+        <% } %>
+        <p><a href="/account">Back to account</a></p>
+      </section>
+    </main>
+
+    <%- include("../../partials/footer") %>
+  </body>
+</html>

@@ -33,6 +33,15 @@
         <h2 class="booking-calendar__label" aria-live="polite"><%= periodLabel %></h2>
       </nav>
 
+      <% if (driverLegend.length) { %>
+        <div class="booking-calendar__driver-legend" aria-label="Assigned driver colours">
+          <strong>Drivers:</strong>
+          <% driverLegend.forEach((driver) => { %>
+            <span><i aria-hidden="true" style="--calendar-driver-color: <%= driver.color %>"></i><%= driver.name %></span>
+          <% }) %>
+        </div>
+      <% } %>
+
       <% if (eventCount === 0) { %>
         <p class="booking-calendar__empty">No bookings in this period.</p>
       <% } %>
@@ -63,22 +72,29 @@
               <ol class="booking-calendar__events">
                 <% day.events.forEach((event) => { %>
                   <li class="booking-calendar__event-item">
-                    <a
+                    <button
+                      type="button"
                       class="booking-calendar__event booking-calendar__event--<%= statusSlug(event.status) %>"
-                      href="<%= eventHref(event) %>"
                       data-booking-id="<%= event.id %>"
                       data-status="<%= event.status %>"
+                      data-reference="<%= event.reference %>"
+                      data-service-date="<%= event.serviceDate %>"
+                      data-service-time="<%= event.startsAt ? eventTime(event) : 'No time set' %>"
+                      data-pickup="<%= event.pickup %>"
+                      data-dropoff="<%= event.dropoff %>"
+                      data-live-status="<%= event.liveStatus || '' %>"
+                      data-driver-name="<%= !isDriverView ? event.driverName || '' : '' %>"
+                      data-driver-color="<%= !isDriverView && event.driverId ? driverColor(event.driverId, event.driverCalendarColor) : '' %>"
+                      data-event-href="<%= eventHref(event) %>"
+                      style="<%= !isDriverView && event.driverId ? `--calendar-driver-color: ${driverColor(event.driverId, event.driverCalendarColor)}` : '' %>"
+                      aria-label="<%= `${event.startsAt ? eventTime(event) : 'No time set'} ${event.reference}: ${event.pickup} to ${event.dropoff}` %>"
                     >
-                      <span class="booking-calendar__event-time"><%= event.startsAt ? eventTime(event) : "No time set" %></span>
-                      <span class="booking-calendar__event-reference"><%= event.reference %></span>
-                      <span class="booking-calendar__event-route"><%= event.pickup %> → <%= event.dropoff %></span>
-                      <span class="booking-calendar__event-meta">
-                        <span class="booking-calendar__event-status"><%= event.status %></span>
-                        <% if (event.liveStatus) { %><span class="booking-calendar__event-live"><%= event.liveStatus %></span><% } %>
-                        <% if (!isDriverView && event.driverName) { %><span class="booking-calendar__event-driver">Driver: <%= event.driverName %></span><% } %>
-                        <% if (!isDriverView && !event.driverName) { %><span class="booking-calendar__event-driver">Driver: not assigned</span><% } %>
+                      <span class="booking-calendar__event-heading">
+                        <span class="booking-calendar__event-time"><%= event.startsAt ? eventTime(event) : "No time set" %></span>
+                        <span class="booking-calendar__event-reference"><%= event.reference %></span>
                       </span>
-                    </a>
+                      <span class="booking-calendar__event-route"><%= event.pickupShort %> → <%= event.dropoffShort %></span>
+                    </button>
                   </li>
                 <% }) %>
               </ol>
@@ -86,6 +102,23 @@
           </section>
         <% }) %>
       </div>
+
+      <dialog class="booking-calendar__dialog" data-calendar-dialog aria-labelledby="calendar-dialog-title">
+        <div class="booking-calendar__dialog-header">
+          <h2 id="calendar-dialog-title" data-dialog-reference></h2>
+          <button type="button" class="button button--secondary" data-dialog-close>Close</button>
+        </div>
+        <dl>
+          <div><dt>Date and time</dt><dd data-dialog-datetime></dd></div>
+          <div><dt>Pickup</dt><dd data-dialog-pickup></dd></div>
+          <div><dt>Drop-off</dt><dd data-dialog-dropoff></dd></div>
+          <div><dt>Status</dt><dd data-dialog-status></dd></div>
+          <div data-dialog-live-row><dt>Live status</dt><dd data-dialog-live-status></dd></div>
+          <% if (!isDriverView) { %><div data-dialog-driver-row><dt>Driver</dt><dd data-dialog-driver></dd></div><% } %>
+        </dl>
+        <a class="button" data-dialog-open>Open booking</a>
+      </dialog>
     </main>
+    <script src="/js/booking-calendar.js" defer></script>
   </body>
 </html>

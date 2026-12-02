@@ -4,6 +4,7 @@ import { query, withTransaction } from "../database/connection";
 import { airportFeeStore, type AirportFeeRecord } from "./airport-fees";
 import { createGoogleRoutesProvider, type BookingRoute, type BookingRouteProvider } from "./booking-routing";
 import {
+  formatPennies,
   priceBooking,
   type BookingPrice,
   type BookingPricingInputs,
@@ -98,6 +99,9 @@ export type NewBookingDraft = {
   childSeatRequired: string;
   boosterRequired: string;
   confirmedPoiFeeIds: string[];
+  returnJourney: boolean;
+  returnServiceDate: string;
+  returnServiceTime: string;
   saveWithUnresolvedPrice: boolean;
   quotedTotal: string;
   quotedStatus: string;
@@ -112,6 +116,7 @@ export type ValidatedJourney = {
 };
 
 export type ValidatedBooking = ValidatedJourney & {
+  returnJourney: ValidatedJourney | null;
   customerId: string;
   newCustomer: CustomerCreateInput | null;
   paymentMethod: BookingPaymentMethod;
@@ -142,6 +147,19 @@ export type PricingReferenceData = {
   operationalBase: OperationalBase | null;
   roadChargeSchedules: RoadChargeScheduleSet;
   vehicleClasses: VehicleClass[];
+};
+
+export type BookingJourneyQuote = {
+  route: BookingRoute;
+  price: BookingPrice;
+  fingerprint: string;
+  roadChargeSchedules: ReturnType<typeof roadChargeScheduleReferences>;
+};
+
+export type NewBookingQuote = BookingJourneyQuote & {
+  returnQuote?: BookingJourneyQuote;
+  status?: BookingPrice["status"];
+  total?: string | null;
 };
 
 export type NewBookingDependencies = {
@@ -235,7 +253,10 @@ export function readNewBookingDraft(body: unknown): NewBookingDraft {
     passengerEmail: text(source, "passengerEmail", 254),
     passengerWhatsappOptIn: text(source, "passengerWhatsappOptIn") === "yes",
     serviceDate: text(source, "serviceDate", 20),
-    serviceTime: text(source, "serviceTime", 10),
+    serviceTime: timeFromParts(source, "serviceTime"),
+    returnJourney: text(source, "returnJourney") === "yes",
+    returnServiceDate: text(source, "returnServiceDate", 20),
+    returnServiceTime: timeFromParts(source, "returnServiceTime"),
     vehicleClassKey: text(source, "vehicleClassKey", 100),
     paymentMethod: text(source, "paymentMethod", 40),
     stops: { pickup: stop("pickup"), via1: stop("via1"), via2: stop("via2"), dropoff: stop("dropoff") },
@@ -251,6 +272,14 @@ export function readNewBookingDraft(body: unknown): NewBookingDraft {
   };
 }
 
+function timeFromParts(source: Record<string, unknown>, field: string): string {
+  const hour = text(source, `${field}Hour`, 2);
+  const minute = text(source, `${field}Minute`, 2);
+  return /^\d{2}$/.test(hour) && /^\d{2}$/.test(minute)
+    ? `${hour}:${minute}`
+    : text(source, field, 10);
+}
+
 /** Five-minute time options in 24-hour HH:mm. */
 export function serviceTimeOptions(): string[] {
   const options: string[] = [];
@@ -258,6 +287,14 @@ export function serviceTimeOptions(): string[] {
     options.push(`${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`);
   }
   return options;
+}
+
+export function serviceTimeHourOptions(): string[] {
+  return Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, "0"));
+}
+
+export function serviceTimeMinuteOptions(): string[] {
+  return Array.from({ length: 12 }, (_, minute) => String(minute * 5).padStart(2, "0"));
 }
 
 export function isFiveMinuteTime(value: string): boolean {
@@ -566,6 +603,48 @@ export async function validateNewBooking(
   if (booster === null) errors.push({ field: "boosterRequired", message: "Select whether a booster is required." });
   const journey = await validateJourney(draft, reference, dependencies, errors);
   if (errors.length || !journey || (draft.customerMode === "existing" && !manager)) return { errors, booking: null };
+  let returnJourney: ValidatedJourney | null = null;
+  if (draft.returnJourney) {
+    if (!validCalendarDate(draft.returnServiceDate)) {
+      errors.push({ field: "returnServiceDate", message: "Enter a valid return date." });
+    }
+    if (!isFiveMinuteTime(draft.returnServiceTime)) {
+      errors.push({ field: "returnServiceTime", message: "Select a return time in five-minute steps." });
+    }
+    if (validCalendarDate(draft.returnServiceDate) && isFiveMinuteTime(draft.returnServiceTime)) {
+      const returnInstant = serviceLocalToUtc(draft.returnServiceDate, draft.returnServiceTime);
+      const local = zonedParts(returnInstant, SERVICE_TIMEZONE);
+      if (local.date !== draft.returnServiceDate || local.time !== draft.returnServiceTime) {
+        errors.push({ field: "returnServiceTime", message: `Select a valid return time in ${SERVICE_TIMEZONE}.` });
+      }
+      const outboundInstant = serviceLocalToUtc(journey.serviceDate, journey.serviceTime);
+      if (returnInstant.getTime() <= outboundInstant.getTime()) {
+        errors.push({ field: "returnServiceDate", message: "The return journey must be after the outbound journey." });
+      }
+      if (returnInstant.getTime() < dependencies.now().getTime() - 300_000) {
+        errors.push({ field: "returnServiceTime", message: `The return journey must not be in the past (${SERVICE_TIMEZONE}).` });
+      }
+    }
+    if (validCalendarDate(draft.returnServiceDate) && isFiveMinuteTime(draft.returnServiceTime)) {
+      const stops: BookingStops = {
+        pickup: journey.stops.dropoff,
+        vias: [...journey.stops.vias].reverse(),
+        dropoff: journey.stops.pickup
+      };
+      returnJourney = {
+        serviceDate: draft.returnServiceDate,
+        serviceTime: draft.returnServiceTime,
+        stops,
+        pricingInputs: {
+          ...journey.pricingInputs,
+          serviceDate: draft.returnServiceDate,
+          serviceTime: draft.returnServiceTime,
+          stops
+        }
+      };
+    }
+  }
+  if (errors.length) return { errors, booking: null };
   const pricingInputs = {
     ...journey.pricingInputs,
     customerId: manager?.customerId ?? null,
@@ -576,6 +655,7 @@ export async function validateNewBooking(
     booking: {
       ...journey,
       pricingInputs,
+      returnJourney,
       customerId: manager?.customerId ?? "",
       newCustomer,
       paymentMethod: draft.paymentMethod as BookingPaymentMethod,
@@ -611,7 +691,7 @@ export async function quoteJourney(
   journey: ValidatedJourney,
   reference: PricingReferenceData,
   computeRoute: BookingRouteProvider
-): Promise<{ route: BookingRoute; price: BookingPrice; fingerprint: string; roadChargeSchedules: ReturnType<typeof roadChargeScheduleReferences> }> {
+): Promise<BookingJourneyQuote> {
   const points = routeStops(journey.stops);
   const route: BookingRoute = points
     ? await computeRoute(points, { departureTime: serviceLocalToUtc(journey.serviceDate, journey.serviceTime) })
@@ -638,6 +718,32 @@ export async function quoteJourney(
     roadChargeSchedules
   })).digest("hex");
   return { route, price, fingerprint, roadChargeSchedules };
+}
+
+function fareTotalPennies(amount: string): bigint {
+  const match = /^(-?)(\d{1,9})\.(\d{2})$/.exec(amount);
+  if (!match) throw new Error("A complete booking quote must have a valid GBP total.");
+  const pennies = BigInt(match[2]) * 100n + BigInt(match[3]);
+  return match[1] ? -pennies : pennies;
+}
+
+export async function quoteNewBooking(
+  booking: ValidatedBooking,
+  reference: PricingReferenceData,
+  computeRoute: BookingRouteProvider
+): Promise<NewBookingQuote> {
+  const outbound = await quoteJourney(booking, reference, computeRoute);
+  if (!booking.returnJourney) return outbound;
+  const returnQuote = await quoteJourney(booking.returnJourney, reference, computeRoute);
+  const status = outbound.price.status === "complete" && returnQuote.price.status === "complete" ? "complete" : "incomplete";
+  const total = status === "complete"
+    ? formatPennies(fareTotalPennies(outbound.price.total!) + fareTotalPennies(returnQuote.price.total!))
+    : null;
+  const fingerprint = createHash("sha256").update(JSON.stringify({
+    outbound: outbound.fingerprint,
+    return: returnQuote.fingerprint
+  })).digest("hex");
+  return { ...outbound, returnQuote, status, total, fingerprint };
 }
 
 type ManagerRow = {
@@ -754,22 +860,121 @@ export function assertQuoteAcknowledged(
   if (price.status === "incomplete" && !draft.saveWithUnresolvedPrice) throw new UnresolvedPriceNotAcknowledgedError();
 }
 
+async function persistBookingLeg(
+  client: pg.PoolClient,
+  booking: ValidatedBooking,
+  journey: ValidatedJourney,
+  quote: BookingJourneyQuote,
+  journeyGroupId: string | null,
+  journeyLeg: "outbound" | "return" | null,
+  customerId: string,
+  actor: BookingActor | PublicBookingActor,
+  actorAccountId: string | null,
+  isPublicBooking: boolean,
+  createdAt: string,
+  options: { sendPublicNotifications?: boolean }
+): Promise<{ id: string; reference: string }> {
+  const { price, route } = quote;
+  const id = randomUUID();
+  const snapshotId = randomUUID();
+  const reference = await nextBookingReference(client);
+  await client.query(
+    `INSERT INTO customer_bookings (
+       id, customer_id, reference, service_date, pickup, dropoff, status, created_at,
+       total_fare_amount, service_time, service_timezone, created_by_account_id, created_by_email,
+       booking_manager_name, booking_manager_phone, booking_manager_email, passenger_is_booking_manager,
+       passenger_name, passenger_phone, adults, children, sports_equipment, xl_baggage, l_baggage,
+       cabin_hand_bags, backpacks, child_seat_required, booster_required, price_status,
+       vehicle_class_key, payment_method, notify_booking_manager, booking_manager_whatsapp_opt_in,
+       passenger_email, passenger_whatsapp_opt_in,
+       payer_type, payer_name, payer_email, payer_phone, journey_group_id, journey_leg
+     ) VALUES ($1,$2,$3,$4,$5,$6,'New',$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40)`,
+    [
+      id, customerId, reference, journey.serviceDate, journey.stops.pickup.label, journey.stops.dropoff.label, createdAt,
+      price.total, journey.serviceTime, SERVICE_TIMEZONE, actorAccountId, actor.email,
+      booking.managerName, booking.managerPhone, booking.managerEmail || null, booking.passengerIsManager,
+      booking.passengerName, booking.passengerPhone, booking.counts.adults, booking.counts.children,
+      booking.counts.sportsEquipment, booking.counts.xlBaggage, booking.counts.lBaggage,
+      booking.counts.cabinHandBags, booking.counts.backpacks, booking.childSeatRequired, booking.boosterRequired,
+      price.status, booking.pricingInputs.vehicleClassKey, booking.paymentMethod, booking.notifyBookingManager,
+      booking.bookingManagerWhatsappOptIn, booking.passengerEmail || null, booking.passengerWhatsappOptIn, booking.payerType,
+      booking.payerName, booking.payerEmail, booking.payerPhone || null, journeyGroupId, journeyLeg
+    ]
+  );
+  const ordered: Array<["pickup" | "via" | "dropoff", BookingStop]> = [
+    ["pickup", journey.stops.pickup],
+    ...journey.stops.vias.map((stop) => ["via", stop] as ["via", BookingStop]),
+    ["dropoff", journey.stops.dropoff]
+  ];
+  for (const [position, [type, stop]] of ordered.entries()) {
+    await client.query(
+      `INSERT INTO booking_journey_stops (booking_id, position, stop_type, location_kind, managed_location_id,
+         provider_place_id, label, latitude, longitude, postcode, coordinates_verified)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      [id, position, type, ...stopRow(stop)]
+    );
+  }
+  await client.query(
+    `INSERT INTO booking_price_snapshots (id, booking_id, status, total_amount, fare_settings_version, inputs, route,
+       calculation, unresolved_acknowledged, created_at, created_by_account_id, created_by_email)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+    [
+      snapshotId, id, price.status, price.total, price.fareSettingsVersion,
+      JSON.stringify(journey.pricingInputs), JSON.stringify(routeForSnapshot(route)),
+      JSON.stringify({ unresolvedCount: price.unresolvedCount, method: "booking-pricing-v2", roadChargeSchedules: quote.roadChargeSchedules }),
+      price.status === "incomplete", createdAt, actorAccountId, actor.email
+    ]
+  );
+  for (const [position, line] of price.lines.entries()) {
+    await client.query(
+      `INSERT INTO booking_price_line_items (snapshot_id, position, line_type, label, status, amount, basis, source)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [snapshotId, position, line.type, line.label, line.status, line.amount, line.basis, JSON.stringify(line.source)]
+    );
+  }
+  await updateCustomerLastBookingAt(customerId, serviceLocalToUtc(journey.serviceDate, journey.serviceTime).toISOString(), client);
+  await enqueueWhatsAppBookingLifecycleNotification(client, { bookingId: id, eventType: "booking_received", eventKey: "New" });
+  if (options.sendPublicNotifications) {
+    const payload = {
+      reference,
+      serviceDateTime: `${journey.serviceDate} ${journey.serviceTime}`,
+      pickup: journey.stops.pickup.label,
+      dropoff: journey.stops.dropoff.label,
+      passengerName: booking.passengerName,
+      bookingStatus: "New (awaiting availability check)"
+    };
+    await client.query(
+      `INSERT INTO booking_delivery_outbox (
+         id, booking_id, event_type, event_key, recipient_type, channel,
+         recipient_name, recipient_contact, payload, created_by_account_id, created_by_email
+       ) VALUES ($1,$2,'booking_received','','lead_passenger','email',$3,$4,$5::jsonb,$6,$7)
+       ON CONFLICT (booking_id, event_type, event_key, recipient_type, channel, recipient_contact) DO NOTHING`,
+      [randomUUID(), id, booking.passengerName, booking.passengerEmail || actor.email,
+        JSON.stringify(payload), actorAccountId, actor.email]
+    );
+  }
+  return { id, reference };
+}
+
 /**
  * Persists the booking, its ordered stops, the price snapshot and every line item in one transaction. The
  * snapshot is recalculated server-side; a quote the dispatcher has not seen is never saved silently.
  */
 export async function createNewBooking(
   booking: ValidatedBooking,
-  quote: { route: BookingRoute; price: BookingPrice; fingerprint: string; roadChargeSchedules?: Record<string, unknown> },
+  quote: NewBookingQuote,
   draft: Pick<NewBookingDraft, "quotedTotal" | "quotedStatus" | "quotedFingerprint" | "saveWithUnresolvedPrice">,
   actor: BookingActor | PublicBookingActor,
   now: Date,
   options: { sendPublicNotifications?: boolean; publicBookingFlowToken?: string } = {}
-): Promise<{ id: string; reference: string; customerId: string }> {
-  const { price, route } = quote;
-  assertQuoteAcknowledged(price, quote.fingerprint, draft);
-  const id = randomUUID();
-  const snapshotId = randomUUID();
+): Promise<{ id: string; reference: string; customerId: string; returnId?: string; returnReference?: string }> {
+  const price = quote.price;
+  const overallStatus = quote.status ?? price.status;
+  const overallTotal = quote.total !== undefined ? quote.total : price.total;
+  assertQuoteAcknowledged({ ...price, status: overallStatus, total: overallTotal }, quote.fingerprint, draft);
+  if (Boolean(booking.returnJourney) !== Boolean(quote.returnQuote)) {
+    throw new BookingPriceChangedError();
+  }
   const createdAt = now.toISOString();
   return withTransaction(async (client) => {
     const isPublicBooking = "publicBooking" in actor;
@@ -782,82 +987,34 @@ export async function createNewBooking(
       : null;
     const customerId = newCustomer?.id ?? booking.customerId;
     if (!customerId) throw new Error("A booking requires a valid existing or new customer.");
-    const reference = await nextBookingReference(client);
-    await client.query(
-      `INSERT INTO customer_bookings (
-         id, customer_id, reference, service_date, pickup, dropoff, status, created_at,
-         total_fare_amount, service_time, service_timezone, created_by_account_id, created_by_email,
-         booking_manager_name, booking_manager_phone, booking_manager_email, passenger_is_booking_manager,
-         passenger_name, passenger_phone, adults, children, sports_equipment, xl_baggage, l_baggage,
-         cabin_hand_bags, backpacks, child_seat_required, booster_required, price_status,
-         vehicle_class_key, payment_method, notify_booking_manager, booking_manager_whatsapp_opt_in,
-         passenger_email, passenger_whatsapp_opt_in,
-         payer_type, payer_name, payer_email, payer_phone
-       ) VALUES ($1,$2,$3,$4,$5,$6,'New',$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38)`,
-      [
-        id, customerId, reference, booking.serviceDate, booking.stops.pickup.label, booking.stops.dropoff.label, createdAt,
-        price.total, booking.serviceTime, SERVICE_TIMEZONE, actorAccountId, actor.email,
-        booking.managerName, booking.managerPhone, booking.managerEmail || null, booking.passengerIsManager,
-        booking.passengerName, booking.passengerPhone, booking.counts.adults, booking.counts.children,
-        booking.counts.sportsEquipment, booking.counts.xlBaggage, booking.counts.lBaggage,
-        booking.counts.cabinHandBags, booking.counts.backpacks, booking.childSeatRequired, booking.boosterRequired,
-        price.status, booking.pricingInputs.vehicleClassKey, booking.paymentMethod, booking.notifyBookingManager,
-        booking.bookingManagerWhatsappOptIn, booking.passengerEmail || null, booking.passengerWhatsappOptIn, booking.payerType,
-        booking.payerName, booking.payerEmail, booking.payerPhone || null
-      ]
+    const journeyGroupId = booking.returnJourney ? randomUUID() : null;
+    if (journeyGroupId) {
+      await client.query(
+        `INSERT INTO booking_journey_groups (id, created_at, created_by_account_id, created_by_email)
+         VALUES ($1,$2,$3,$4)`,
+        [journeyGroupId, createdAt, actorAccountId, actor.email]
+      );
+    }
+    const outbound = await persistBookingLeg(
+      client, booking, booking, quote, journeyGroupId, booking.returnJourney ? "outbound" : null, customerId, actor,
+      actorAccountId, isPublicBooking, createdAt, options
     );
-    const ordered: Array<["pickup" | "via" | "dropoff", BookingStop]> = [
-      ["pickup", booking.stops.pickup],
-      ...booking.stops.vias.map((stop) => ["via", stop] as ["via", BookingStop]),
-      ["dropoff", booking.stops.dropoff]
-    ];
-    for (const [position, [type, stop]] of ordered.entries()) {
-      await client.query(
-        `INSERT INTO booking_journey_stops (booking_id, position, stop_type, location_kind, managed_location_id,
-           provider_place_id, label, latitude, longitude, postcode, coordinates_verified)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-        [id, position, type, ...stopRow(stop)]
-      );
-    }
-    await client.query(
-      `INSERT INTO booking_price_snapshots (id, booking_id, status, total_amount, fare_settings_version, inputs, route,
-         calculation, unresolved_acknowledged, created_at, created_by_account_id, created_by_email)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-      [
-        snapshotId, id, price.status, price.total, price.fareSettingsVersion,
-        JSON.stringify(booking.pricingInputs), JSON.stringify(routeForSnapshot(route)),
-        JSON.stringify({ unresolvedCount: price.unresolvedCount, method: "booking-pricing-v2", roadChargeSchedules: quote.roadChargeSchedules ?? {} }),
-        price.status === "incomplete", createdAt, actorAccountId, actor.email
-      ]
-    );
-    for (const [position, line] of price.lines.entries()) {
-      await client.query(
-        `INSERT INTO booking_price_line_items (snapshot_id, position, line_type, label, status, amount, basis, source)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-        [snapshotId, position, line.type, line.label, line.status, line.amount, line.basis, JSON.stringify(line.source)]
-      );
-    }
-    await updateCustomerLastBookingAt(customerId, serviceLocalToUtc(booking.serviceDate, booking.serviceTime).toISOString(), client);
-    await enqueueWhatsAppBookingLifecycleNotification(client, { bookingId: id, eventType: "booking_received", eventKey: "New" });
-    if (options.sendPublicNotifications) {
-      const payload = {
-        reference,
-        serviceDateTime: `${booking.serviceDate} ${booking.serviceTime}`,
-        pickup: booking.stops.pickup.label,
-        dropoff: booking.stops.dropoff.label,
-        passengerName: booking.passengerName,
-        bookingStatus: "New (awaiting availability check)"
-      };
-      await client.query(
-        `INSERT INTO booking_delivery_outbox (
-           id, booking_id, event_type, event_key, recipient_type, channel,
-           recipient_name, recipient_contact, payload, created_by_account_id, created_by_email
-         ) VALUES ($1,$2,'booking_received','','lead_passenger','email',$3,$4,$5::jsonb,$6,$7)
-         ON CONFLICT (booking_id, event_type, event_key, recipient_type, channel, recipient_contact) DO NOTHING`,
-        [randomUUID(), id, booking.passengerName, booking.passengerEmail || actor.email,
-          JSON.stringify(payload), actorAccountId, actor.email]
-      );
-    }
+    const returned = booking.returnJourney && quote.returnQuote
+      ? await persistBookingLeg(
+        client,
+        booking,
+        { ...booking.returnJourney, pricingInputs: booking.returnJourney.pricingInputs },
+        quote.returnQuote,
+        journeyGroupId,
+        "return",
+        customerId,
+        actor,
+        actorAccountId,
+        isPublicBooking,
+        createdAt,
+        options
+      )
+      : null;
     if (isPublicBooking && options.publicBookingFlowToken) {
       const flowHash = createHash("sha256").update(options.publicBookingFlowToken).digest("hex");
       const consumed = await client.query(
@@ -870,7 +1027,11 @@ export async function createNewBooking(
       );
       if (!consumed.rowCount) throw new Error("The verified public booking session expired before the booking could be saved.");
     }
-    return { id, reference, customerId };
+    return {
+      ...outbound,
+      customerId,
+      ...(returned ? { returnId: returned.id, returnReference: returned.reference } : {})
+    };
   });
 }
 

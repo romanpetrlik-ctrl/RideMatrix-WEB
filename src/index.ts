@@ -4,6 +4,7 @@ import dotenv from "dotenv";
 import { createAccessRouter } from "./routes/access";
 import { createEntryRouter } from "./routes/entry";
 import { createAccountRouter } from "./routes/account";
+import { createCustomerPortalRouter } from "./routes/customer-portal";
 import { createExitRouter } from "./routes/exit";
 import { createAuthCallbackRouter } from "./routes/auth-callback";
 import { createRoleSectionsRouter } from "./routes/role-sections";
@@ -77,6 +78,7 @@ async function startServer() {
   app.use(createAccessRouter({ appTitle }));
   app.use(createEntryRouter({ appTitle }));
   app.use(createAccountRouter({ appTitle }));
+  app.use(createCustomerPortalRouter({ appTitle }));
   app.use(createExitRouter());
   app.use(createAuthCallbackRouter());
   app.use(createRecoveryRouter({ appTitle }));

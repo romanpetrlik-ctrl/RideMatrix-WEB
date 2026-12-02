@@ -147,6 +147,14 @@ export function formatPennies(pennies: bigint): string {
   return `${sign}${absolute / 100n}.${String(absolute % 100n).padStart(2, "0")}`;
 }
 
+export function formatFareTotal(amount: string | null): string {
+  const pennies = toPennies(amount ?? "");
+  if (pennies === null) return "—";
+  const absolute = pennies < 0n ? -pennies : pennies;
+  if (absolute % 10n !== 0n) return formatPennies(pennies);
+  return `${pennies < 0n ? "-" : ""}${absolute / 100n}.${String((absolute % 100n) / 10n)}`;
+}
+
 function percentageOfPennies(pennies: bigint, percentage: string): bigint {
   const [whole, fraction = ""] = percentage.split(".");
   const hundredths = BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0").slice(0, 2));
@@ -472,12 +480,13 @@ export function priceBooking(inputs: BookingPricingInputs, context: BookingPrici
     deadMileageLine(inputs, context),
   ];
   const unresolvedCount = lines.filter((line) => line.status === "unresolved").length;
-  const total = unresolvedCount
+  const unroundedTotal = unresolvedCount
     ? null
-    : formatPennies(lines.reduce((sum, line) => sum + (line.amount === null ? 0n : toPennies(line.amount)!), 0n));
-  if (total !== null && toPennies(total)! < 0n) {
+    : lines.reduce((sum, line) => sum + (line.amount === null ? 0n : toPennies(line.amount)!), 0n);
+  if (unroundedTotal !== null && unroundedTotal < 0n) {
     throw new Error("Booking total cannot be negative.");
   }
+  const total = unroundedTotal === null ? null : formatPennies((unroundedTotal / 10n) * 10n);
   return { status: unresolvedCount ? "incomplete" : "complete", total, lines, unresolvedCount, fareSettingsVersion: context.fareSettingsVersion };
 }
 

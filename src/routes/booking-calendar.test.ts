@@ -17,11 +17,13 @@ const events: BookingCalendarEvent[] = [
   {
     id: "booking-1", reference: "RMB-000101", serviceDate: "2026-03-11", serviceTime: "09:30",
     startsAt: "2026-03-11T09:30:00.000Z", pickup: "Heathrow T5", dropoff: "Canary Wharf", status: "Driver assigned",
-    liveStatus: "En route", driverName: "Sam Driver"
+    liveStatus: "En route", driverName: "Sam Driver", driverId: "driver-sam", driverCalendarColor: "#bf3989",
+    pickupShort: "TW6 2GA", dropoffShort: "E14 5AB"
   },
   {
     id: "booking-2", reference: "RMB-000102", serviceDate: "2026-03-11", serviceTime: null,
-    startsAt: null, pickup: "Gatwick", dropoff: "Croydon", status: "Cancelled", liveStatus: null, driverName: null
+    startsAt: null, pickup: "Gatwick", dropoff: "Croydon", status: "Cancelled", liveStatus: null, driverName: null,
+    driverId: null, driverCalendarColor: null, pickupShort: "Gatwick", dropoffShort: "Croydon"
   }
 ];
 
@@ -72,8 +74,11 @@ test("dispatchers see every booking with driver names and open the booking detai
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("cache-control")?.includes("no-store"), true);
     assert.deepEqual(captured[0].scope, { kind: "all" });
-    assert.match(html, /href="\/bookings\/booking-1"/);
-    assert.match(html, /Driver: Sam Driver/);
+    assert.match(html, /data-event-href="\/bookings\/booking-1"/);
+    assert.match(html, /data-driver-name="Sam Driver"/);
+    assert.match(html, /data-driver-color="#bf3989"/);
+    assert.match(html, /--calendar-driver-color: #bf3989/);
+    assert.match(html, /Drivers:/);
     assert.match(html, /RMB-000101/);
   });
 });
@@ -85,9 +90,9 @@ test("drivers are scoped by their session account and cannot widen scope with qu
     const html = await response.text();
     assert.equal(response.status, 200);
     assert.deepEqual(captured[0].scope, { kind: "driver", driverId: "acct-driver" });
-    assert.match(html, /href="\/driver"/);
-    assert.doesNotMatch(html, /href="\/bookings\//);
-    assert.doesNotMatch(html, /Driver: Sam Driver/);
+    assert.match(html, /data-event-href="\/driver"/);
+    assert.doesNotMatch(html, /data-event-href="\/bookings\//);
+    assert.doesNotMatch(html, /data-driver-name="Sam Driver"/);
   });
 });
 

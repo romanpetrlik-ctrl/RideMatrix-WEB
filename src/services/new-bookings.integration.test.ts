@@ -15,6 +15,7 @@ import {
   getNewBooking,
   listBookingManagerCandidates,
   loadPricingReferenceData,
+  quoteNewBooking,
   quoteJourney,
   readNewBookingDraft,
   validateNewBooking
@@ -52,7 +53,7 @@ async function priceFor(customerId: string, airportId: string, extra: Record<str
   const { errors, booking } = await validateNewBooking(draft, reference, dependencies, getBookingManagerCandidate);
   assert.deepEqual(errors, []);
   assert.ok(booking);
-  return { draft, booking, reference, quote: await quoteJourney(booking, reference, route) };
+  return { draft, booking, reference, quote: await quoteNewBooking(booking, reference, route) };
 }
 
 test("a new booking persists its stops and itemized price snapshot transactionally and keeps it after settings edits", async () => {
@@ -205,6 +206,64 @@ test("new customer, booking payment method and vehicle category persist atomical
   assert.equal(loaded?.paymentMethod, "bank-transfer");
   const snapshot = await query<{ inputs: Record<string, unknown> }>("SELECT inputs FROM booking_price_snapshots WHERE booking_id = $1", [saved.id]);
   assert.equal(snapshot.rows[0].inputs.vehicleClassKey, "standard_sedan_hatchback");
+});
+
+test("return journey persists two independently priced bookings under one journey group", async () => {
+  const customer = await createCustomer({
+    givenName: "Return", surname: "Passenger", email: "return.passenger@example.test", phone: "+44 7911 123457"
+  } as Parameters<typeof createCustomer>[0]);
+  const airport = (await airportFeeStore.list())[0];
+  assert.ok(airport);
+  const { draft, booking, quote } = await priceFor(customer.id, airport.id, {
+    paymentMethod: "invoice",
+    returnJourney: "yes",
+    returnServiceDate: "2027-03-11",
+    returnServiceTimeHour: "10",
+    returnServiceTimeMinute: "05"
+  });
+  assert.equal(quote.status, "complete");
+  assert.ok(quote.returnQuote);
+  const saved = await createNewBooking(booking, quote, {
+    ...draft,
+    quotedStatus: quote.status!,
+    quotedTotal: quote.total!,
+    quotedFingerprint: quote.fingerprint
+  }, actor, now);
+  assert.ok(saved.returnId);
+  assert.ok(saved.returnReference);
+
+  const rows = await query<{
+    id: string;
+    reference: string;
+    service_date: string;
+    service_time: string;
+    total_fare_amount: string;
+    journey_group_id: string;
+    journey_leg: string;
+  }>(
+    `SELECT id, reference, service_date::text, service_time::text, total_fare_amount::text, journey_group_id, journey_leg
+       FROM customer_bookings
+      WHERE id = ANY($1::text[])
+      ORDER BY service_date, service_time`,
+    [[saved.id, saved.returnId]]
+  );
+  assert.equal(rows.rows.length, 2);
+  assert.equal(rows.rows[0].id, saved.id);
+  assert.equal(rows.rows[0].service_date, "2027-03-10");
+  assert.match(rows.rows[0].service_time, /^12:05/);
+  assert.equal(rows.rows[1].id, saved.returnId);
+  assert.equal(rows.rows[1].service_date, "2027-03-11");
+  assert.match(rows.rows[1].service_time, /^10:05/);
+  assert.equal(rows.rows[0].journey_group_id, rows.rows[1].journey_group_id);
+  assert.ok(rows.rows[0].journey_group_id);
+  assert.equal(rows.rows[0].journey_leg, "outbound");
+  assert.equal(rows.rows[1].journey_leg, "return");
+  assert.notEqual(rows.rows[0].total_fare_amount, quote.total, "each booking stores its own fare, not the combined total");
+  const groupCount = await query<{ count: string }>(
+    "SELECT COUNT(*)::text AS count FROM customer_bookings WHERE journey_group_id = $1",
+    [rows.rows[0].journey_group_id]
+  );
+  assert.equal(groupCount.rows[0].count, "2");
 });
 
 test("public guest booking stores its verified contact on the customer record and queues booking received", async () => {

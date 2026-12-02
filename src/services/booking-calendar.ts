@@ -18,6 +18,10 @@ export type BookingCalendarEvent = {
   status: string;
   liveStatus: string | null;
   driverName: string | null;
+  driverId: string | null;
+  driverCalendarColor: string | null;
+  pickupShort: string;
+  dropoffShort: string;
 };
 
 export type BookingCalendarDay = {
@@ -84,6 +88,10 @@ type CalendarBookingRow = {
   status: string;
   live_status: string | null;
   driver_name: string | null;
+  driver_id: string | null;
+  driver_calendar_color: string | null;
+  pickup_postcode: string | null;
+  dropoff_postcode: string | null;
 };
 
 /**
@@ -103,9 +111,22 @@ export async function listBookingCalendarEvents(
   const result = await run<CalendarBookingRow>(
     `SELECT b.id, b.reference, b.service_date, b.service_time, b.service_timezone, b.pickup, b.dropoff,
             b.status, b.live_status,
-            ${scope.kind === "all" ? "dp.short_name" : "NULL::text"} AS driver_name
+            ${scope.kind === "all" ? "dp.short_name" : "NULL::text"} AS driver_name,
+            ${scope.kind === "all" ? "b.driver_id" : "NULL::text"} AS driver_id,
+            ${scope.kind === "all" ? "dp.calendar_color" : "NULL::text"} AS driver_calendar_color,
+            pickup_stop.postcode AS pickup_postcode, dropoff_stop.postcode AS dropoff_postcode
        FROM customer_bookings b
        ${scope.kind === "all" ? "LEFT JOIN driver_profiles dp ON dp.driver_id = b.driver_id" : ""}
+       LEFT JOIN LATERAL (
+         SELECT postcode FROM booking_journey_stops
+          WHERE booking_id = b.id AND stop_type = 'pickup'
+          ORDER BY position ASC LIMIT 1
+       ) pickup_stop ON TRUE
+       LEFT JOIN LATERAL (
+         SELECT postcode FROM booking_journey_stops
+          WHERE booking_id = b.id AND stop_type = 'dropoff'
+          ORDER BY position DESC LIMIT 1
+       ) dropoff_stop ON TRUE
       WHERE b.archived_at IS NULL
         AND b.service_date BETWEEN $1 AND $2
         ${driverCondition}
@@ -129,8 +150,19 @@ export function mapCalendarBooking(row: CalendarBookingRow): BookingCalendarEven
     dropoff: row.dropoff,
     status: row.status,
     liveStatus: row.live_status,
-    driverName: row.driver_name
+    driverName: row.driver_name,
+    driverId: row.driver_id,
+    driverCalendarColor: row.driver_calendar_color,
+    pickupShort: shortLocation(row.pickup, row.pickup_postcode),
+    dropoffShort: shortLocation(row.dropoff, row.dropoff_postcode)
   };
+}
+
+function shortLocation(label: string, postcode: string | null): string {
+  if (postcode) return postcode.toUpperCase();
+  const foundPostcode = label.match(/\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/i)?.[0];
+  if (foundPostcode) return foundPostcode.toUpperCase();
+  return label.split(",")[0].trim().slice(0, 28);
 }
 
 /** Builds the day grid for the view, placing each event on its local service date. */

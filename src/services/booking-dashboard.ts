@@ -4,6 +4,7 @@ import { query, withTransaction } from "../database/connection";
 import { unassignBookingVehicle } from "./licensing";
 import { recordBookingCustomerChanges } from "./booking-change-notifications";
 import { enqueueWhatsAppBookingLifecycleNotification } from "./whatsapp-booking-notifications";
+import { formatFareTotal } from "./booking-pricing";
 
 export const BOOKING_DASHBOARD_VIEWS = ["today", "upcoming", "all", "finished", "cancelled", "archived", "no-show"] as const;
 export type BookingDashboardView = (typeof BOOKING_DASHBOARD_VIEWS)[number];
@@ -265,7 +266,7 @@ export async function listBookingDashboard(
     driverName: row.driver_name,
     vehicleRegistration: row.vehicle_registration,
     isTestBooking: Boolean(row.is_test_booking),
-    totalFareAmount: row.total_fare_amount === null ? null : Number(row.total_fare_amount).toFixed(2),
+    totalFareAmount: row.total_fare_amount === null ? null : formatFareTotal(Number(row.total_fare_amount).toFixed(2)),
     paymentMethod: row.payment_method,
     archivedAt: row.archived_at,
     archiveReason: row.archive_reason,

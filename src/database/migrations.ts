@@ -2649,6 +2649,62 @@ export const MIGRATIONS: Migration[] = [
           'customer_welcome', 'booking_changed'
         ));
     `
+  },
+  {
+    id: "0059_linked_return_bookings",
+    sql: `
+        CREATE TABLE IF NOT EXISTS booking_journey_groups (
+          id UUID PRIMARY KEY,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          created_by_account_id TEXT,
+          created_by_email TEXT NOT NULL
+        );
+
+        ALTER TABLE customer_bookings
+          ADD COLUMN IF NOT EXISTS journey_group_id UUID
+            REFERENCES booking_journey_groups(id) ON DELETE SET NULL;
+        ALTER TABLE customer_bookings
+          ADD COLUMN IF NOT EXISTS journey_leg TEXT
+            CHECK (journey_leg IN ('outbound', 'return'));
+        CREATE INDEX IF NOT EXISTS idx_customer_bookings_journey_group
+          ON customer_bookings (journey_group_id)
+          WHERE journey_group_id IS NOT NULL;
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_customer_bookings_journey_group_leg
+          ON customer_bookings (journey_group_id, journey_leg)
+          WHERE journey_group_id IS NOT NULL;
+    `
+  },
+  {
+    id: "0060_driver_calendar_color",
+    sql: `
+      ALTER TABLE driver_profiles
+        ADD COLUMN IF NOT EXISTS calendar_color TEXT
+          CHECK (calendar_color IS NULL OR calendar_color IN (
+            '#005cc5', '#9a6700', '#8250df', '#1a7f37',
+            '#bf3989', '#bc4c00', '#0969da', '#6f42c1'
+          ));
+    `
+  },
+  {
+    id: "0061_customer_portal_accounts",
+    sql: `
+      CREATE TABLE IF NOT EXISTS customer_portal_accounts (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+        user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        granted_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+        granted_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        revoked_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+        revoked_at TIMESTAMPTZ
+      );
+
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_customer_portal_accounts_active_customer
+        ON customer_portal_accounts (customer_id)
+        WHERE revoked_at IS NULL;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_customer_portal_accounts_active_user
+        ON customer_portal_accounts (user_id)
+        WHERE revoked_at IS NULL;
+    `
   }
 ];
 

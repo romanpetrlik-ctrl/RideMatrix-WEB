@@ -18,6 +18,21 @@
       <span class="button button--dynamic-cta button--disabled" aria-disabled="true">Email unavailable</span>
     <% } %>
 
+    <% if (customer.portalAccessEnabled) { %>
+      <span class="button button--secondary" aria-label="Customer portal access enabled">
+        Portal enabled for <%= customer.portalAccessEmail %>
+      </span>
+      <form class="inline-form" method="post" action="<%= customer.portalAccessRevokeHref %>">
+        <%- locals.csrfField || "" %>
+        <button type="submit" class="button button--admin-cta--negative">Revoke Portal Access</button>
+      </form>
+    <% } else { %>
+      <form class="inline-form" method="post" action="<%= customer.portalAccessActionHref %>">
+        <%- locals.csrfField || "" %>
+        <button type="submit" class="button button--dynamic-cta">Enable Customer Portal</button>
+      </form>
+    <% } %>
+
     <a class="button button--dynamic-cta" href="<%= customer.editHref %>">Edit Customer</a>
 
     <form class="inline-form" method="post" action="/customers/<%= customer.id %>/suspend?returnTo=<%= encodeURIComponent(backToCustomersHref) %>">

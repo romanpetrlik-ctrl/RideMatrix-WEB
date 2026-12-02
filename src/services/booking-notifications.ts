@@ -3,6 +3,7 @@ import { parsePhoneNumberFromString } from "libphonenumber-js";
 import { query } from "../database/connection";
 import { enqueueDelivery } from "./booking-delivery";
 import { getEmailMessagingSettings } from "./email-templates";
+import { formatFareTotal } from "./booking-pricing";
 import { retrieveBookingCheckoutSession, isStripeCheckoutPaymentValid } from "./stripe-bookings";
 import { loadSendableWhatsAppSettings } from "./whatsapp-booking-notifications";
 
@@ -137,7 +138,7 @@ export async function resendBookingNotification(input: {
       ...payload,
       payerName: booking.payer_name || "Payer",
       paymentUrl: session.url,
-      amount: Number(booking.total_fare_amount).toFixed(2),
+      amount: formatFareTotal(Number(booking.total_fare_amount).toFixed(2)),
       currency: "GBP"
     };
   } else {

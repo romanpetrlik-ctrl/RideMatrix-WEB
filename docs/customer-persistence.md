@@ -234,6 +234,16 @@ transactions to protect normal customer writes.
 - **Delete** is a soft delete: `deleted_at` is set, the profile disappears from the list,
   detail and search, but booking history is retained for legal and compliance purposes.
 
+## Customer portal access
+
+Portal access is enabled explicitly from the customer detail page by an administrator.
+Enabling access creates or reuses the auth identity for the customer's email (or the
+business booking manager's email) and records a one-to-one link to that CRM profile.
+The address must identify exactly one active profile. The customer portal checks the
+linked user, active profile, and current email match before returning bookings, and
+revoking the link immediately removes portal access. No other customers' bookings are
+returned based only on a shared email or a customer role.
+
 ## Import durability and deduplication
 
 Import batches, imported bookings and derived customer aggregates are stored in PostgreSQL

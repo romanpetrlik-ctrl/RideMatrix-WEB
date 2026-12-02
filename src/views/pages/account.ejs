@@ -33,6 +33,11 @@
           ? `<p><a href="/choose-role">Select or switch workspace</a></p>`
           : ""
       }
+      ${
+        roles && roles.includes("customer")
+          ? `<p><a href="/account/bookings">View my bookings</a></p>`
+          : ""
+      }
     </section>
   `
 }) %>

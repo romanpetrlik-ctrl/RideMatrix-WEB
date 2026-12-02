@@ -11,6 +11,9 @@
     const minutes = Math.round(seconds / 60);
     return minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`;
   };
+  const formatFareTotal = (amount) => amount === null || amount === undefined
+    ? "Not confirmed"
+    : String(amount).replace(/(\.\d)0$/, "$1");
 %>
 <!DOCTYPE html>
 <html lang="en">
@@ -232,13 +235,57 @@
                   <% if (fieldError("serviceDate")) { %><p class="field-error" id="serviceDate-error"><%= fieldError("serviceDate") %></p><% } %>
                 </div>
                 <div class="form-field">
-                  <label for="serviceTime">Service time (24-hour HH:mm)</label>
-                  <select id="serviceTime" name="serviceTime" required data-quote-input <%- invalid("serviceTime") %>>
-                    <% timeOptions.forEach((option) => { %>
-                      <option value="<%= option %>" <%= draft.serviceTime === option ? "selected" : "" %>><%= option %></option>
-                    <% }) %>
-                  </select>
+                  <span class="form-field__label">Service time (24-hour)</span>
+                  <div class="new-booking-time">
+                    <label class="visually-hidden" for="serviceTimeHour">Hours</label>
+                    <select id="serviceTimeHour" name="serviceTimeHour" required data-service-time-hour data-quote-input <%- invalid("serviceTime") %>>
+                      <% timeHourOptions.forEach((option) => { %>
+                        <option value="<%= option %>" <%= draft.serviceTime.slice(0, 2) === option ? "selected" : "" %>><%= option %></option>
+                      <% }) %>
+                    </select>
+                    <span aria-hidden="true">:</span>
+                    <label class="visually-hidden" for="serviceTimeMinute">Minutes</label>
+                    <select id="serviceTimeMinute" name="serviceTimeMinute" required data-service-time-minute data-quote-input <%- invalid("serviceTime") %>>
+                      <% timeMinuteOptions.forEach((option) => { %>
+                        <option value="<%= option %>" <%= draft.serviceTime.slice(3, 5) === option ? "selected" : "" %>><%= option %></option>
+                      <% }) %>
+                    </select>
+                    <input id="serviceTime" name="serviceTime" type="hidden" value="<%= draft.serviceTime %>" data-service-time>
+                  </div>
                   <% if (fieldError("serviceTime")) { %><p class="field-error" id="serviceTime-error"><%= fieldError("serviceTime") %></p><% } %>
+                </div>
+              </div>
+              <div class="form-field form-field--checkbox new-booking-return-toggle">
+                <label for="returnJourney">
+                  <input id="returnJourney" name="returnJourney" type="checkbox" value="yes" <%= draft.returnJourney ? "checked" : "" %> data-return-toggle data-quote-input>
+                  Add a return journey (reverse the full route, including via stops)
+                </label>
+              </div>
+              <div class="new-booking-return-fields" data-return-fields <%= draft.returnJourney ? "" : "hidden" %>>
+                <div class="form-field">
+                  <label for="returnServiceDate">Return date</label>
+                  <input id="returnServiceDate" name="returnServiceDate" type="date" value="<%= draft.returnServiceDate %>" <%= draft.returnJourney ? "required" : "" %> data-quote-input <%- invalid("returnServiceDate") %>>
+                  <% if (fieldError("returnServiceDate")) { %><p class="field-error" id="returnServiceDate-error"><%= fieldError("returnServiceDate") %></p><% } %>
+                </div>
+                <div class="form-field">
+                  <span class="form-field__label">Return time (24-hour)</span>
+                  <div class="new-booking-time">
+                    <label class="visually-hidden" for="returnServiceTimeHour">Return hours</label>
+                    <select id="returnServiceTimeHour" name="returnServiceTimeHour" <%= draft.returnJourney ? "required" : "" %> data-return-time-hour data-quote-input <%- invalid("returnServiceTime") %>>
+                      <% timeHourOptions.forEach((option) => { %>
+                        <option value="<%= option %>" <%= draft.returnServiceTime.slice(0, 2) === option ? "selected" : "" %>><%= option %></option>
+                      <% }) %>
+                    </select>
+                    <span aria-hidden="true">:</span>
+                    <label class="visually-hidden" for="returnServiceTimeMinute">Return minutes</label>
+                    <select id="returnServiceTimeMinute" name="returnServiceTimeMinute" <%= draft.returnJourney ? "required" : "" %> data-return-time-minute data-quote-input <%- invalid("returnServiceTime") %>>
+                      <% timeMinuteOptions.forEach((option) => { %>
+                        <option value="<%= option %>" <%= draft.returnServiceTime.slice(3, 5) === option ? "selected" : "" %>><%= option %></option>
+                      <% }) %>
+                    </select>
+                    <input id="returnServiceTime" name="returnServiceTime" type="hidden" value="<%= draft.returnServiceTime %>" data-return-service-time>
+                  </div>
+                  <% if (fieldError("returnServiceTime")) { %><p class="field-error" id="returnServiceTime-error"><%= fieldError("returnServiceTime") %></p><% } %>
                 </div>
               </div>
 
@@ -387,8 +434,25 @@
             <% } %>
           </div>
           <div data-price-container aria-live="polite">
-            <%- include("../../partials/booking-price-breakdown", { price: quote ? quote.price : null, isPublicBooking, hideInactiveLines: true }) %>
+            <%- include("../../partials/booking-price-breakdown", {
+              price: quote ? quote.price : null,
+              isPublicBooking,
+              hideInactiveLines: true,
+              priceTitle: quote && quote.returnQuote ? "Outbound journey" : "",
+              priceTotalLabel: quote && quote.returnQuote ? "Outbound total" : "Total payable"
+            }) %>
+            <% if (quote && quote.returnQuote) { %>
+              <%- include("../../partials/booking-price-breakdown", {
+                price: quote.returnQuote.price,
+                isPublicBooking,
+                hideInactiveLines: true,
+                priceTitle: "Return journey",
+                priceTotalLabel: "Return total"
+              }) %>
+              <p class="booking-price__total" data-price-total><strong>Combined total:</strong> <%= quote.status === "complete" ? `£${formatFareTotal(quote.total)}` : "Not confirmed" %></p>
+            <% } %>
           </div>
+          <p class="form-hint">Fare is based on the driving route and distance returned by Google Maps. Route choice can vary; it is not guaranteed to be the fastest or shortest route.</p>
           <p class="form-hint" data-quote-status></p>
 
           <div class="form-field form-field--checkbox new-booking-ack" data-unresolved-ack <%= quote && quote.price.status === "incomplete" ? "" : "hidden" %>>

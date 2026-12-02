@@ -24,7 +24,8 @@ test("booking widget selects verified UK places and renders a server price estim
           <div data-place-host="dropoff"></div>
           <p data-place-label="dropoff"></p>
           <input id="widget-date" type="date">
-          <input id="widget-time" type="time">
+          <select id="widget-hour"><option value="14">14</option><option value="15">15</option></select>
+          <select id="widget-minute"><option value="30">30</option><option value="00">00</option></select>
           <button type="submit" data-estimate-button>Get indicative price</button>
           <p data-widget-status></p>
         </form>
@@ -78,7 +79,8 @@ test("booking widget selects verified UK places and renders a server price estim
     await page.evaluate(selectPlacesScript);
     await page.waitForFunction(() => document.querySelector('[data-place-label="pickup"]')?.textContent?.includes("High Street"));
     await page.locator("#widget-date").fill("2030-01-01");
-    await page.locator("#widget-time").fill("14:30");
+    await page.selectOption("#widget-hour", "14");
+    await page.selectOption("#widget-minute", "30");
     await page.waitForFunction(() => !(document.querySelector("[data-widget-estimate]") as HTMLElement).hidden);
 
     assert.equal(await page.locator("[data-estimate-value]").textContent(), "£21.00 – £38.00");
@@ -86,7 +88,9 @@ test("booking widget selects verified UK places and renders a server price estim
     const requestBody = String(await page.evaluate("window.widgetRequestBody"));
     assert.match(requestBody, /"pickupPlaceId":"pickup-place"/);
     assert.match(requestBody, /"dropoffHouseNameNumber":"20"/);
-    await page.locator("#widget-time").fill("15:00");
+    assert.match(requestBody, /"serviceTime":"14:30"/);
+    await page.selectOption("#widget-hour", "15");
+    await page.selectOption("#widget-minute", "00");
     assert.equal(await page.locator("[data-widget-estimate]").isHidden(), true);
     assert.equal(await page.locator("[data-widget-token]").inputValue(), "");
     await page.waitForFunction(() => !(document.querySelector("[data-widget-estimate]") as HTMLElement).hidden);

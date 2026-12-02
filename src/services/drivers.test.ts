@@ -6,6 +6,7 @@ import {
   resolveDriverDisplayName,
   saveDriverLicense,
   transitionDriverStatus,
+  updateDriverCalendarColor,
   updateDriverProfile,
   DriverValidationError
 } from "./drivers";
@@ -28,6 +29,7 @@ test("driver list resolves legacy display labels without using the id as the tit
           first_name: null,
           last_name: null,
           short_name: "Driver #4f241bd2-bdf8-4f46-b040-7d8092aef316",
+          calendar_color: null,
           licence_count: "0",
           documents_count: "0",
           total_count: "1"
@@ -65,6 +67,7 @@ test("driver detail loads a legacy account when its profile row is absent", asyn
         first_name: null,
         last_name: null,
         short_name: "Driver #legacy-technical-id",
+        calendar_color: null,
         created_at: null,
         updated_at: null
       }]
@@ -90,6 +93,7 @@ test("driver detail uses existing auth names when its profile names are missing"
         first_name: "Riley",
         last_name: "Example",
         short_name: "Driver #driver-legacy",
+        calendar_color: null,
         created_at: null,
         updated_at: null
       }]
@@ -155,6 +159,37 @@ test("editing a legacy driver upserts missing profile fields", async () => {
 
   assert.equal(driver?.profileComplete, true);
   assert.ok(calls.some(({ sql }) => sql.includes("INSERT INTO driver_profiles") && sql.includes("ON CONFLICT")));
+});
+
+test("driver calendar colour accepts only palette values and upserts legacy profiles", async () => {
+  const calls: Array<{ sql: string; params: unknown[] }> = [];
+  const client = {
+    query: async (sql: string, params: unknown[] = []) => {
+      calls.push({ sql, params });
+      if (sql.includes("LEFT JOIN driver_profiles")) {
+        return {
+          rows: [{
+            id: "driver-legacy",
+            email: "legacy@example.com",
+            status: "pending_review",
+            first_name: null,
+            last_name: null,
+            short_name: null,
+            calendar_color: "#bf3989",
+            created_at: "2026-10-24",
+            updated_at: "2026-10-24"
+          }]
+        };
+      }
+      if (sql.includes("SELECT u.id::text AS id")) return { rows: [{ id: "driver-legacy" }] };
+      return { rows: [], rowCount: 1 };
+    }
+  };
+
+  const saved = await updateDriverCalendarColor("driver-legacy", "#bf3989", client as any);
+  assert.equal(saved?.calendarColor, "#bf3989");
+  assert.ok(calls.some(({ sql, params }) => sql.includes("INSERT INTO driver_profiles") && sql.includes("ON CONFLICT") && params[1] === "#bf3989"));
+  await assert.rejects(updateDriverCalendarColor("driver-legacy", "red", client as any), DriverValidationError);
 });
 
 test("archive transitions require a reason and record blocked attempts", async () => {

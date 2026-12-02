@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import test, { after, before } from "node:test";
+import { initializeDatabase, query } from "../database/connection";
+import { createTestDatabaseContext, safeCleanupTestDatabase, type TestDatabaseContext } from "../database/test-helper";
+import {
+  CustomerPortalAccessError,
+  enableCustomerPortalAccess,
+  getCustomerPortalAccountForUser,
+  getCustomerPortalAccessStatus,
+  revokeCustomerPortalAccess
+} from "./customer-portal";
+
+let context: TestDatabaseContext | undefined;
+const adminId = "a0000000-0000-0000-0000-000000000001";
+
+before(async () => {
+  context = await createTestDatabaseContext("test_customer_portal");
+  await context.createAuthTables();
+  await initializeDatabase();
+  await query("INSERT INTO roles (key, name) VALUES ('customer', 'Customer') ON CONFLICT (key) DO NOTHING");
+  await query(
+    `INSERT INTO customers (id, given_name, surname, email, email_normalized, status, created_at, updated_at)
+     VALUES ('portal-customer-1', 'Test', 'Customer', 'test.c.private@ridematrix.uk',
+             'test.c.private@ridematrix.uk', 'Active', CURRENT_TIMESTAMP::text, CURRENT_TIMESTAMP::text)`
+  );
+  await query(
+    `INSERT INTO customer_bookings (id, customer_id, reference, service_date, service_time, pickup, dropoff, status, created_at)
+     VALUES ('portal-booking-1', 'portal-customer-1', 'RM-PORTAL-1', '2027-01-15', '22:45',
+             'Heathrow Airport', 'BH25 0TD', 'Accepted', CURRENT_TIMESTAMP::text)`
+  );
+});
+
+after(async () => safeCleanupTestDatabase(context));
+
+test("enabling access creates a role-backed identity linked only to the selected CRM customer's bookings", async () => {
+  const result = await enableCustomerPortalAccess("portal-customer-1", adminId);
+  assert.equal(result.email, "test.c.private@ridematrix.uk");
+
+  const user = await query<{ id: string }>(
+    "SELECT id FROM users WHERE lower(email) = 'test.c.private@ridematrix.uk'"
+  );
+  assert.ok(user.rows[0]);
+  const roles = await query<{ key: string }>(
+    `SELECT r.key FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = $1`,
+    [user.rows[0].id]
+  );
+  assert.deepEqual(roles.rows.map((row) => row.key), ["customer"]);
+
+  const account = await getCustomerPortalAccountForUser(user.rows[0].id);
+  assert.deepEqual(account, {
+    name: "Test Customer",
+    bookings: [{
+      reference: "RM-PORTAL-1",
+      serviceDate: "2027-01-15",
+      serviceTime: "22:45",
+      pickup: "Heathrow Airport",
+      dropoff: "BH25 0TD",
+      status: "Accepted"
+    }]
+  });
+  assert.equal(await getCustomerPortalAccountForUser(adminId), null);
+});
+
+test("duplicate active customer emails cannot be linked and revoked access returns no account", async () => {
+  await query(
+    `INSERT INTO customers (id, given_name, surname, email, email_normalized, status, created_at, updated_at)
+     VALUES ('portal-customer-2', 'Duplicate', 'Customer', 'test.c.private@ridematrix.uk',
+             'test.c.private@ridematrix.uk', 'Active', CURRENT_TIMESTAMP::text, CURRENT_TIMESTAMP::text)`
+  );
+  await assert.rejects(
+    enableCustomerPortalAccess("portal-customer-2", adminId),
+    (error: unknown) => error instanceof CustomerPortalAccessError && error.code === "ambiguous-contact-email"
+  );
+
+  const user = await query<{ id: string }>(
+    "SELECT id FROM users WHERE lower(email) = 'test.c.private@ridematrix.uk'"
+  );
+  await revokeCustomerPortalAccess("portal-customer-1", adminId);
+  assert.equal(await getCustomerPortalAccountForUser(user.rows[0].id), null);
+  assert.deepEqual(await getCustomerPortalAccessStatus("portal-customer-1"), { enabled: false, email: null });
+});

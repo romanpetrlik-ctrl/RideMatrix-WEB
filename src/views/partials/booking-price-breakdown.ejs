@@ -10,8 +10,16 @@
     const negative = String(amount).startsWith("-");
     return `${negative ? "−" : ""}£${negative ? String(amount).slice(1) : amount}`;
   };
+  const formatFareTotal = (amount) => {
+    if (amount === null || amount === undefined) return "—";
+    const text = String(amount).replace(/(\.\d)0$/, "$1");
+    const negative = text.startsWith("-");
+    return `${negative ? "−" : ""}£${negative ? text.slice(1) : text}`;
+  };
   const publicView = typeof isPublicBooking !== "undefined" && isPublicBooking;
   const shouldHideInactiveLines = typeof hideInactiveLines !== "undefined" && hideInactiveLines;
+  const title = typeof priceTitle !== "undefined" ? priceTitle : "";
+  const totalLabel = typeof priceTotalLabel !== "undefined" ? priceTotalLabel : "Total payable";
   const visibleLines = price
     ? (shouldHideInactiveLines
       ? price.lines.filter((line) => line.status !== "not-applicable" && (line.amount === null || line.amount === undefined || Number(line.amount) !== 0))
@@ -22,6 +30,7 @@
   <% if (!price) { %>
     <p class="booking-price__pending" data-booking-price-pending>Select pickup, drop-off and a service date/time to calculate the itemized price.</p>
   <% } else { %>
+    <% if (title) { %><h3><%= title %></h3><% } %>
     <table class="booking-price__table">
       <caption class="visually-hidden">Itemized price breakdown</caption>
       <thead>
@@ -43,10 +52,10 @@
       </tbody>
       <tfoot>
         <tr class="booking-price__total" data-price-total>
-          <th scope="row" colspan="<%= publicView ? 2 : 3 %>">Total payable</th>
+          <th scope="row" colspan="<%= publicView ? 2 : 3 %>"><%= totalLabel %></th>
           <td class="booking-price__amount">
             <% if (price.status === "complete") { %>
-              <strong><%= formatAmount(price.total) %></strong>
+              <strong><%= formatFareTotal(price.total) %></strong>
             <% } else { %>
               <strong>Not confirmed</strong>
             <% } %>

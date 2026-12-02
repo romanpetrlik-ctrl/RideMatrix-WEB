@@ -33,6 +33,9 @@
 
       <% if (notice === "created") { %>
         <section class="notice" role="status" data-booking-notice>Booking <%= booking.reference %> saved<%= booking.price && booking.price.status === "incomplete" ? " with an incomplete price. No total is confirmed." : "." %></section>
+        <% if (returnBookingId && returnBookingReference) { %>
+          <section class="notice" role="status">Return booking <a href="/bookings/<%= encodeURIComponent(returnBookingId) %>"><%= returnBookingReference %></a> created with its own date, time and fare.</section>
+        <% } %>
       <% } %>
       <% if (notice === "notification-queued") { %>
         <section class="notice" role="status">Message queued for delivery. Check the booking integration alerts if delivery fails.</section>

@@ -103,32 +103,51 @@
     return text.startsWith("-") ? `−£${text.slice(1)}` : `£${text}`;
   }
 
+  function formatFareAmount(amount) {
+    if (amount === null || amount === undefined) return "—";
+    const text = String(amount);
+    const oneDecimal = text.replace(/(\.\d)0$/, "$1");
+    return text.startsWith("-") ? `−£${oneDecimal.slice(1)}` : `£${oneDecimal}`;
+  }
+
   /**
    * Mirrors src/views/partials/booking-price-breakdown.ejs.
    * @param {any} price
    * @param {boolean} [publicBooking]
    */
-  function priceBreakdownHtml(price, publicBooking = false) {
+  function priceBreakdownHtml(price, publicBooking = false, returnPrice = null, combinedStatus = null, combinedTotal = null) {
     if (!price) {
       return '<div class="booking-price" data-booking-price data-price-status="pending"><p class="booking-price__pending" data-booking-price-pending>Select pickup, drop-off and a service date/time to calculate the itemized price.</p></div>';
     }
-    const visibleLines = price.lines.filter((line) => line.status !== "not-applicable" && (line.amount === null || line.amount === undefined || Number(line.amount) !== 0));
-    const rows = visibleLines.map((line) => `<tr class="booking-price__line booking-price__line--${escapeHtml(line.status)}" data-price-line="${escapeHtml(line.type)}" data-price-line-status="${escapeHtml(line.status)}">`
-      + `<th scope="row">${escapeHtml(line.label)}</th>`
-      + `<td><span class="booking-price__status booking-price__status--${escapeHtml(line.status)}">${escapeHtml(STATUS_LABELS[line.status] || line.status)}</span></td>`
-      + (publicBooking ? "" : `<td class="booking-price__basis">${escapeHtml(line.basis)}</td>`)
-      + `<td class="booking-price__amount">${escapeHtml(formatAmount(line.amount))}</td></tr>`).join("");
-    const unresolved = visibleLines.filter((line) => line.status === "unresolved").length;
-    const total = price.status === "complete" ? escapeHtml(formatAmount(price.total)) : "Not confirmed";
-    return `<div class="booking-price" data-booking-price data-price-status="${escapeHtml(price.status)}">`
-      + '<table class="booking-price__table"><caption class="visually-hidden">Itemized price breakdown</caption>'
-      + (publicBooking
-        ? '<thead><tr><th scope="col">Item</th><th scope="col">Status</th><th scope="col" class="booking-price__amount">Amount</th></tr></thead>'
-        : '<thead><tr><th scope="col">Item</th><th scope="col">Status</th><th scope="col">Basis</th><th scope="col" class="booking-price__amount">Amount</th></tr></thead>')
-      + `<tbody>${rows}</tbody>`
-      + `<tfoot><tr class="booking-price__total" data-price-total><th scope="row" colspan="${publicBooking ? 2 : 3}">Total payable</th><td class="booking-price__amount"><strong>${total}</strong></td></tr></tfoot></table>`
-      + (price.status === "complete" ? "" : `<p class="notice notice--critical booking-price__incomplete" role="status">Price incomplete: ${plural(unresolved, "item", "items")} unresolved. No total is payable or confirmed until every item is resolved.</p>`)
-      + "</div>";
+    const renderPriceTable = (journeyPrice, title, totalLabel, showCombinedTotal = false) => {
+      if (!journeyPrice) return "";
+      const visibleLines = journeyPrice.lines.filter((line) => line.status !== "not-applicable" && (line.amount === null || line.amount === undefined || Number(line.amount) !== 0));
+      const rows = visibleLines.map((line) => `<tr class="booking-price__line booking-price__line--${escapeHtml(line.status)}" data-price-line="${escapeHtml(line.type)}" data-price-line-status="${escapeHtml(line.status)}">`
+        + `<th scope="row">${escapeHtml(line.label)}</th>`
+        + `<td><span class="booking-price__status booking-price__status--${escapeHtml(line.status)}">${escapeHtml(STATUS_LABELS[line.status] || line.status)}</span></td>`
+        + (publicBooking ? "" : `<td class="booking-price__basis">${escapeHtml(line.basis)}</td>`)
+        + `<td class="booking-price__amount">${escapeHtml(formatAmount(line.amount))}</td></tr>`).join("");
+      const unresolved = visibleLines.filter((line) => line.status === "unresolved").length;
+      const total = journeyPrice.status === "complete" ? escapeHtml(formatFareAmount(journeyPrice.total)) : "Not confirmed";
+      return `<section class="booking-price" data-booking-price data-price-status="${escapeHtml(journeyPrice.status)}">`
+        + (title ? `<h3>${escapeHtml(title)}</h3>` : "")
+        + '<table class="booking-price__table"><caption class="visually-hidden">Itemized price breakdown</caption>'
+        + (publicBooking
+          ? '<thead><tr><th scope="col">Item</th><th scope="col">Status</th><th scope="col" class="booking-price__amount">Amount</th></tr></thead>'
+          : '<thead><tr><th scope="col">Item</th><th scope="col">Status</th><th scope="col">Basis</th><th scope="col" class="booking-price__amount">Amount</th></tr></thead>')
+        + `<tbody>${rows}</tbody>`
+        + `<tfoot><tr class="booking-price__total"${hasReturn ? "" : ' data-price-total'}><th scope="row" colspan="${publicBooking ? 2 : 3}">${escapeHtml(totalLabel)}</th><td class="booking-price__amount"><strong>${total}</strong></td></tr></tfoot></table>`
+        + (journeyPrice.status === "complete" ? "" : `<p class="notice notice--critical booking-price__incomplete" role="status">Price incomplete: ${plural(unresolved, "item", "items")} unresolved.</p>`)
+        + "</section>";
+    };
+    const hasReturn = Boolean(returnPrice);
+    const status = combinedStatus || price.status;
+    const total = status === "complete"
+      ? formatFareAmount(combinedTotal !== null && combinedTotal !== undefined ? combinedTotal : price.total)
+      : "Not confirmed";
+    return renderPriceTable(price, hasReturn ? "Outbound journey" : "", hasReturn ? "Outbound total" : "Total payable")
+      + (hasReturn ? renderPriceTable(returnPrice, "Return journey", "Return total") : "")
+      + (hasReturn ? `<p class="booking-price__total" data-price-total><strong>Combined total:</strong> ${escapeHtml(total)}</p>` : "");
   }
 
   function stopListHtml(stops) {
@@ -148,6 +167,40 @@
     const $ = (selector) => form.querySelector(selector);
     const $$ = (selector) => Array.prototype.slice.call(form.querySelectorAll(selector));
     const publicBooking = form.getAttribute("data-public-booking") === "true";
+    const serviceHour = $("[data-service-time-hour]");
+    const serviceMinute = $("[data-service-time-minute]");
+    const serviceTime = $("[data-service-time]");
+    const returnToggle = $("[data-return-toggle]");
+    const returnFields = $("[data-return-fields]");
+    const returnDate = $("#returnServiceDate");
+    const returnHour = $("[data-return-time-hour]");
+    const returnMinute = $("[data-return-time-minute]");
+    const returnTime = $("[data-return-service-time]");
+    const syncTime = (hour, minute, hidden) => {
+      if (hour && minute && hidden) hidden.value = `${hour.value}:${minute.value}`;
+    };
+    const syncReturnFields = () => {
+      const enabled = returnToggle.checked;
+      returnFields.hidden = !enabled;
+      returnDate.required = enabled;
+      returnHour.required = enabled;
+      returnMinute.required = enabled;
+      if (enabled) {
+        if (!returnDate.value) {
+          returnDate.value = $("#serviceDate").value;
+          returnHour.value = serviceHour.value;
+          returnMinute.value = serviceMinute.value;
+        }
+      }
+      syncTime(returnHour, returnMinute, returnTime);
+    };
+    serviceHour.addEventListener("change", () => syncTime(serviceHour, serviceMinute, serviceTime));
+    serviceMinute.addEventListener("change", () => syncTime(serviceHour, serviceMinute, serviceTime));
+    returnHour.addEventListener("change", () => syncTime(returnHour, returnMinute, returnTime));
+    returnMinute.addEventListener("change", () => syncTime(returnHour, returnMinute, returnTime));
+    returnToggle.addEventListener("change", syncReturnFields);
+    syncTime(serviceHour, serviceMinute, serviceTime);
+    syncReturnFields();
     const managerSelect = $("[data-manager-select]");
     const manager = { name: $("input[data-manager-name]"), phone: $("input[data-manager-phone]"), email: $("input[data-manager-email]") };
     const passenger = { name: $("[data-passenger-name]"), phone: $("[data-passenger-phone]"), email: $("[data-passenger-email]") };
@@ -375,9 +428,16 @@
       summary.charges.textContent = text.charges;
       summary.message.textContent = text.message;
       summary.stops.innerHTML = result ? stopListHtml(result.stops) : "";
-      priceContainer.innerHTML = priceBreakdownHtml(result ? result.price : null, publicBooking);
-      quotedStatus.value = result ? result.price.status : "";
-      quotedTotal.value = result && result.price.total ? result.price.total : "";
+      priceContainer.innerHTML = priceBreakdownHtml(
+        result ? result.price : null,
+        publicBooking,
+        result ? result.returnPrice : null,
+        result ? result.status : null,
+        result ? result.total : null
+      );
+      quotedStatus.value = result ? (result.status || result.price.status) : "";
+      const quotedAmount = result ? (result.total !== undefined ? result.total : result.price.total) : null;
+      quotedTotal.value = quotedAmount || "";
       quoteFingerprint.value = result ? result.fingerprint : "";
       const incomplete = Boolean(result && result.price.status === "incomplete");
       ack.hidden = !incomplete;

@@ -8,6 +8,7 @@ import { getSessionAccount, SessionAccount } from "../services/api";
 import {
   buildDriverShortName,
   createDriverProfile,
+  DRIVER_CALENDAR_COLORS,
   DRIVER_DEFAULT_PER_PAGE,
   DRIVER_DOCUMENT_LABELS,
   DRIVER_STATUS_FILTERS,
@@ -21,6 +22,7 @@ import {
   saveDriverEntityDocument,
   saveDriverLicense,
   transitionDriverStatus,
+  updateDriverCalendarColor,
   updateDriverProfile
 } from "../services/drivers";
 import { canManageStaff } from "../services/staff";
@@ -35,6 +37,7 @@ type Options = {
   transitionDriverStatus?: typeof transitionDriverStatus;
   getDriverById?: typeof getDriverById;
   updateDriverProfile?: typeof updateDriverProfile;
+  updateDriverCalendarColor?: typeof updateDriverCalendarColor;
   listDriverEntityDocuments?: typeof listDriverEntityDocuments;
   listDriverLicenses?: typeof listDriverLicenses;
   saveDriverLicense?: typeof saveDriverLicense;
@@ -91,6 +94,7 @@ export function createDriversRouter(options: Options): Router {
   const saveDriverStatus = options.transitionDriverStatus || transitionDriverStatus;
   const loadDriver = options.getDriverById || getDriverById;
   const saveDriverProfile = options.updateDriverProfile || updateDriverProfile;
+  const saveDriverCalendarColor = options.updateDriverCalendarColor || updateDriverCalendarColor;
   const loadDriverDocuments = options.listDriverEntityDocuments || listDriverEntityDocuments;
   const loadDriverLicenses = options.listDriverLicenses || listDriverLicenses;
   const loadLicensingAuthorities = options.listLicensingAuthoritiesForManagement || listLicensingAuthoritiesForManagement;
@@ -168,6 +172,7 @@ export function createDriversRouter(options: Options): Router {
       email: res.locals.driverUser.email,
       notice,
       driver,
+      calendarColorOptions: DRIVER_CALENDAR_COLORS,
       documents: await loadDriverDocuments(driver.id),
       licences: await loadDriverLicenses(driver.id),
       documentLabels: DRIVER_DOCUMENT_LABELS,
@@ -311,6 +316,26 @@ export function createDriversRouter(options: Options): Router {
       next(error);
     }
   });
+
+  router.post(
+    "/drivers/:driverId/calendar-color",
+    requireAuthorizedDriverManager,
+    localMutationRateLimit,
+    csrfGuard,
+    async (req, res, next) => {
+      const driverId = text(req.params.driverId);
+      try {
+        const updated = await saveDriverCalendarColor(driverId, req.body.calendarColor);
+        if (!updated) return notFound(res, options.appTitle);
+        return res.redirect(`/drivers/${encodeURIComponent(driverId)}?notice=calendar-color-updated`);
+      } catch (error) {
+        if (error instanceof DriverValidationError) {
+          return res.redirect(`/drivers/${encodeURIComponent(driverId)}?notice=calendar-color-invalid`);
+        }
+        return next(error);
+      }
+    }
+  );
 
   router.post("/drivers/:driverId/archive", requireAuthorizedDriverManager, localMutationRateLimit, csrfGuard, async (req, res, next) => {
     try {

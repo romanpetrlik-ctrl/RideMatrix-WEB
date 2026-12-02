@@ -87,3 +87,13 @@ test("customer quote is not confirmed when the saved total differs from the disp
   const hiddenCharge = [...completeLines, line({ type: "dead-mileage", status: "applied", amount: "5.00" })];
   assert.equal(buildCustomerQuote({ status: "complete", total: "48.00", lines: hiddenCharge }).status, "not-confirmed");
 });
+
+test("customer quote accepts only the line sum floored to the nearest tenth", () => {
+  const lines = [
+    line({ type: "ride-fare", label: "Ride fare", status: "applied", amount: "40.04" }),
+    line({ type: "location-discount", label: "Location discount", status: "applied", amount: "-4.00" }),
+    line({ type: "airport-pickup-fee", label: "Airport pick-up fee", status: "applied", amount: "7.00" })
+  ];
+  assert.equal(buildCustomerQuote({ status: "complete", total: "43.00", lines }).status, "confirmed");
+  assert.equal(buildCustomerQuote({ status: "complete", total: "43.01", lines }).status, "not-confirmed");
+});
