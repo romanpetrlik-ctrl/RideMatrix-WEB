@@ -151,7 +151,16 @@ test("New Booking page keeps passengers in sync, orders vias and renders server 
     const value = (selector: string) => page.locator(selector).inputValue();
 
     // Existing customer data selection fills the booking manager, and the passenger follows it.
-    await page.selectOption("#customerId", "cust-b");
+    const customerSearch = page.locator("[data-customer-search]");
+    await customerSearch.fill("not a customer");
+    assert.equal(await page.locator("[data-customer-search-results] [data-customer-option]").count(), 0);
+    assert.equal(await value("#customerId"), "");
+    assert.equal(await customerSearch.evaluate((input: HTMLInputElement) => input.validity.valid), false);
+    await customerSearch.fill("blair@example.test");
+    assert.equal(await page.locator("[data-customer-search-results] [data-customer-option]").count(), 1);
+    await customerSearch.press("ArrowDown");
+    await customerSearch.press("Enter");
+    assert.equal(await value("#customerId"), "cust-b");
     assert.equal(await value("#managerName"), "Blair Booker");
     assert.equal(await value("#managerEmail"), "blair@example.test");
     assert.equal(await value("#passengerName"), "Blair Booker");
@@ -160,7 +169,9 @@ test("New Booking page keeps passengers in sync, orders vias and renders server 
 
     await page.fill("#managerName", "Blair B. Booker");
     assert.equal(await value("#passengerName"), "Blair B. Booker", "passenger never goes stale while synced");
-    await page.selectOption("#customerId", "cust-a");
+    await customerSearch.fill("alex");
+    await customerSearch.press("Enter");
+    assert.equal(await customerSearch.inputValue(), "Alex Example (alex@example.test)");
     assert.equal(await value("#passengerPhone"), "+44 7700 900001");
 
     await page.uncheck("#passengerIsManager");
@@ -174,14 +185,16 @@ test("New Booking page keeps passengers in sync, orders vias and renders server 
     await page.uncheck("#passengerIsManager");
     assert.equal(await value("#passengerName"), "Pat Passenger", "unchecking restores the independently edited passenger");
 
-    await page.selectOption("#customerId", NEW_CUSTOMER_SELECTION_VALUE);
+    await page.locator("[data-create-new-customer-button]").click();
+    assert.equal(await value("#customerId"), NEW_CUSTOMER_SELECTION_VALUE);
     assert.equal(await page.locator("[data-new-customer-fields]").isVisible(), true);
     await page.fill("#newCustomerGivenName", "Taylor");
     await page.fill("#newCustomerSurname", "Passenger");
     await page.fill("#newCustomerPhone", "+44 7700 900123");
     assert.equal(await value("#managerName"), "Taylor Passenger");
     assert.equal(await value("[data-passenger-name]"), "Pat Passenger", "new customer selection preserves an independently edited passenger");
-    await page.selectOption("#customerId", "cust-a");
+    await customerSearch.fill("Alex");
+    await customerSearch.press("Enter");
     assert.equal(await page.locator("[data-existing-customer-fields]").isVisible(), true);
     assert.equal(await value("#managerName"), "Alex Changed", "switching back restores the selected existing manager");
     assert.equal(await value("[data-passenger-name]"), "Pat Passenger");
