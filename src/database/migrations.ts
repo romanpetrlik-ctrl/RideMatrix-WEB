@@ -2606,6 +2606,49 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX IF NOT EXISTS idx_public_booking_verifications_draft
         ON public_booking_email_verifications (draft_id, created_at DESC);
     `
+  },
+  {
+    id: "0058_booking_change_emails",
+    sql: `
+      CREATE TABLE IF NOT EXISTS booking_customer_change_audit (
+        id TEXT PRIMARY KEY,
+        booking_id TEXT NOT NULL REFERENCES customer_bookings(id),
+        source TEXT NOT NULL,
+        changes JSONB NOT NULL
+          CHECK (jsonb_typeof(changes) = 'array' AND jsonb_array_length(changes) > 0),
+        actor_account_id TEXT NOT NULL,
+        actor_email TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_booking_customer_change_audit_booking
+        ON booking_customer_change_audit (booking_id, created_at DESC);
+      DROP TRIGGER IF EXISTS booking_customer_change_audit_append_only
+        ON booking_customer_change_audit;
+      CREATE TRIGGER booking_customer_change_audit_append_only
+        BEFORE UPDATE OR DELETE ON booking_customer_change_audit
+        FOR EACH ROW EXECUTE FUNCTION rm_reject_booking_lifecycle_audit_mutation();
+
+      ALTER TABLE email_templates
+        DROP CONSTRAINT IF EXISTS email_templates_event_type_check,
+        ADD CONSTRAINT email_templates_event_type_check
+          CHECK (event_type IN (
+            'booking_received', 'booking_changed', 'customer_welcome',
+            'payment_link', 'payment_paid', 'payment_cancelled', 'driver_assignment'
+          ));
+      INSERT INTO email_templates (event_type, subject_template, body_template) VALUES
+        ('booking_changed', 'Update to booking {{reference}}',
+          E'Hello {{passengerName}},\\n\\nThere has been an update to your booking {{reference}}:\\n\\n{{changes}}\\n\\nPlease contact us if you have any questions.')
+      ON CONFLICT (event_type) DO NOTHING;
+
+      ALTER TABLE booking_delivery_outbox
+        DROP CONSTRAINT IF EXISTS booking_delivery_outbox_event_type_check,
+        ADD CONSTRAINT booking_delivery_outbox_event_type_check CHECK (event_type IN (
+          'payment_link', 'payment_paid', 'payment_cancelled', 'customer_reminder_24h',
+          'driver_reminder_24h', 'live_status', 'booking_received',
+          'availability_review', 'booking_accepted', 'driver_assignment',
+          'customer_welcome', 'booking_changed'
+        ));
+    `
   }
 ];
 

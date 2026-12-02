@@ -11,6 +11,7 @@ import {
 
 export const EMAIL_TEMPLATE_EVENTS = [
   "booking_received",
+  "booking_changed",
   "customer_welcome",
   "payment_link",
   "payment_paid",
@@ -220,7 +221,8 @@ export const EMAIL_TEMPLATE_VARIABLES = {
   operatorEmail: "Operator contact email",
   operatorPhone: "Operator phone",
   operatorWebsite: "Operator website",
-  operatorLogoUrl: "Operator logo URL"
+  operatorLogoUrl: "Operator logo URL",
+  changes: "Booking changes"
 } as const;
 
 export const EMAIL_TEMPLATE_SAMPLE_VALUES: Record<keyof typeof EMAIL_TEMPLATE_VARIABLES, string> = {
@@ -241,13 +243,18 @@ export const EMAIL_TEMPLATE_SAMPLE_VALUES: Record<keyof typeof EMAIL_TEMPLATE_VA
   operatorEmail: "bookings@example.test",
   operatorPhone: "+44 7700 900000",
   operatorWebsite: "https://example.test",
-  operatorLogoUrl: "https://app.ridematrix.uk/operator/logo"
+  operatorLogoUrl: "https://app.ridematrix.uk/operator/logo",
+  changes: "Booking status: Accepted -> Driver assigned\nVehicle: Not set -> AB12 CDE"
 };
 
 const DEFAULT_EMAIL_TEMPLATES: Record<EmailTemplateEvent, Pick<EmailTemplate, "subjectTemplate" | "bodyTemplate">> = {
   booking_received: {
     subjectTemplate: "Booking received: {{reference}}",
     bodyTemplate: "Hello {{passengerName}},\n\nWe have received your booking {{reference}}.\n\nService: {{serviceDateTime}}\nPickup: {{pickup}}\nDestination: {{dropoff}}\nStatus: {{bookingStatus}}\n\nWe will contact you with any updates."
+  },
+  booking_changed: {
+    subjectTemplate: "Update to booking {{reference}}",
+    bodyTemplate: "Hello {{passengerName}},\n\nThere has been an update to your booking {{reference}}:\n\n{{changes}}\n\nPlease contact us if you have any questions."
   },
   customer_welcome: {
     subjectTemplate: "Welcome to RideMatrix, {{customerName}}",

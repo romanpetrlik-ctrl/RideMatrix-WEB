@@ -168,6 +168,16 @@ test("Microsoft dispatch calendar credentials are encrypted and disabled until t
   assert.match(migration.sql, /INSERT INTO microsoft_dispatch_calendar_settings \(id\)/);
 });
 
+test("booking change emails use an append-only audit and the existing delivery outbox", () => {
+  const migration = MIGRATIONS.find((item) => item.id === "0058_booking_change_emails");
+  assert.ok(migration);
+  assert.match(migration.sql, /CREATE TABLE IF NOT EXISTS booking_customer_change_audit/);
+  assert.match(migration.sql, /booking_customer_change_audit_append_only/);
+  assert.match(migration.sql, /'booking_changed'/);
+  assert.match(migration.sql, /{{changes}}/);
+  assert.match(migration.sql, /INSERT INTO email_templates/);
+});
+
 test("POI migration keeps fees optional, linked by internal ID, audited, and outside booking pricing", () => {
   const migration = MIGRATIONS.find((item) => item.id === "0029_poi_management");
   assert.ok(migration);

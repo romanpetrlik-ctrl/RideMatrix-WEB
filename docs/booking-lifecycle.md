@@ -11,4 +11,6 @@ At airport pickups, the `Arrived at pickup` event snapshots the configured defer
 
 Live-status recipients are written to `booking_status_notification_outbox`: the lead passenger receives the first three journey updates, and the booking manager receives updates only when selected on the booking form. The outbox remains `pending_provider`; this project does not send email or SMS. Likewise, payment-link delivery and payment capture require a separately selected provider and are not implemented here.
 
+Dispatcher status changes and driver/vehicle assignment changes are recorded in the append-only `booking_customer_change_audit` table. When a passenger email is available, a `booking_changed` email containing the old and new customer-visible values is queued in `booking_delivery_outbox`; an opted-in booking-manager email is used instead of the passenger email. No-show transitions are audited but do not generate a customer email.
+
 Superusers can edit the operational row tint and live-status right-side strip at `/bookings/status-colors`. Color changes are validated as six-digit hexadecimal values and recorded in `booking_status_color_audit`.

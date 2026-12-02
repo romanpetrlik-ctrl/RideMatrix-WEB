@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { query, withTransaction } from "../database/connection";
 import { unassignBookingVehicle } from "./licensing";
+import { recordBookingCustomerChanges } from "./booking-change-notifications";
 import { enqueueWhatsAppBookingLifecycleNotification } from "./whatsapp-booking-notifications";
 
 export const BOOKING_DASHBOARD_VIEWS = ["today", "upcoming", "all", "finished", "cancelled", "archived", "no-show"] as const;
@@ -457,6 +458,14 @@ export async function changeBookingStatus(input: {
         reason || null, input.actorId, input.actorEmail, changedAt
       ]
     );
+    await recordBookingCustomerChanges(client, {
+      bookingId: input.bookingId,
+      actorId: input.actorId,
+      actorEmail: input.actorEmail,
+      source: "booking-status",
+      changes: [{ field: "Booking status", from: current.status, to: input.status }],
+      notifyCustomer: input.status !== "No Show"
+    });
     const lifecycleEvent = input.status === "Under availability review" ? "availability_review"
       : input.status === "Accepted" ? "booking_accepted" : null;
     if (lifecycleEvent) {

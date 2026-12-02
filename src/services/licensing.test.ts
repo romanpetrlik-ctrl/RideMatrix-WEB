@@ -105,14 +105,17 @@ test("server-side assignment derives operator and service date and requires an e
   const client: any = {
     async query(sql: string, params: unknown[] = []) {
       calls.push({ sql, params });
-      if (sql.includes("SELECT service_date, status FROM customer_bookings")) {
-        return { rows: [{ service_date: "2026-07-01", status: "New" }] };
+      if (sql.includes("SELECT b.service_date, b.status")) {
+        return { rows: [{
+          service_date: "2026-07-01", status: "New", driver_id: null, vehicle_id: null,
+          driver_name: null, vehicle_registration: null
+        }] };
       }
       if (sql.includes("SELECT operator_id FROM system_setup_state")) return { rows: [{ operator_id: "configured-operator" }] };
       if (sql.includes("FROM system_setup_state s") && sql.includes("operator_licence_documents")) {
         return { rows: [{ id: "operator-licence", licence_number: "OP-1", licensing_authority_id: "auth-1" }] };
       }
-      if (sql.includes("JOIN user_roles ur")) return { rows: [{ id: "driver-1" }] };
+      if (sql.includes("JOIN user_roles ur")) return { rows: [{ id: "driver-1", display_name: "Jamie Driver" }] };
       if (sql.includes("FROM driver_licensing_authorities")) return { rows: [{ id: "driver-licence" }] };
       if (sql.includes("FROM vehicle_licensing_authorities vl")) return { rows: [{
         vehicle_id: params[0] === "lic-hc" ? "vehicle-1" : "vehicle-2",
@@ -157,8 +160,11 @@ test("cancelled and no-show bookings cannot be assigned", async () => {
   for (const status of ["Cancelled", "No Show"]) {
     const client: any = {
       async query(sql: string) {
-        if (sql.includes("SELECT service_date, status FROM customer_bookings")) {
-          return { rows: [{ service_date: "2026-07-01", status }] };
+        if (sql.includes("SELECT b.service_date, b.status")) {
+          return { rows: [{
+            service_date: "2026-07-01", status, driver_id: null, vehicle_id: null,
+            driver_name: null, vehicle_registration: null
+          }] };
         }
         return { rows: [], rowCount: 0 };
       }
@@ -175,7 +181,12 @@ test("booking vehicle removal clears its current badge snapshot and writes an au
   const client: any = {
     async query(sql: string, params: unknown[] = []) {
       calls.push({ sql, params });
-      if (sql.includes("SELECT operator_id, driver_id")) return { rows: [{ operator_id: "operator-1", driver_id: "driver-1" }] };
+      if (sql.includes("SELECT b.operator_id, b.driver_id")) {
+        return { rows: [{
+          operator_id: "operator-1", driver_id: "driver-1", vehicle_id: "vehicle-1",
+          driver_name: "Jamie Driver", vehicle_registration: "AB12 CDE"
+        }] };
+      }
       return { rows: [], rowCount: 1 };
     }
   };
@@ -193,7 +204,12 @@ test("booking cancellation can release assignment without requesting licensing r
   const client: any = {
     async query(sql: string, params: unknown[] = []) {
       calls.push({ sql, params });
-      if (sql.includes("SELECT operator_id, driver_id")) return { rows: [{ operator_id: "operator-1", driver_id: "driver-1" }] };
+      if (sql.includes("SELECT b.operator_id, b.driver_id")) {
+        return { rows: [{
+          operator_id: "operator-1", driver_id: "driver-1", vehicle_id: "vehicle-1",
+          driver_name: "Jamie Driver", vehicle_registration: "AB12 CDE"
+        }] };
+      }
       return { rows: [], rowCount: 1 };
     }
   };
