@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+  <%- include("../../partials/head", { title, appTitle }) %>
+  <body>
+    <%- include("../../partials/system-status-bar", {
+      appTitle,
+      systemStatus: "System status: Healthy",
+      currentUserEmail: email,
+      currentUserHref: "/account"
+    }) %>
+    <%- include("../../partials/header", { appTitle }) %>
+
+    <main class="container rm-page-shell">
+      <header class="panel panel--compact">
+        <p class="eyebrow">Booking details</p>
+        <h1><%= booking.reference %></h1>
+        <p><span class="status-pill status-pill--booking"><%= booking.status %></span></p>
+      </header>
+
+      <nav class="workspace-tile-grid" aria-label="Booking actions">
+        <article class="workspace-tile">
+          <h2 class="workspace-tile__title"><a href="<%= confirmationHref %>">Download booking confirmation (PDF)</a></h2>
+          <p class="workspace-tile__description">Download the booking details currently held by the operator.</p>
+          <a class="workspace-tile__action" href="<%= confirmationHref %>">Download PDF →</a>
+        </article>
+        <article class="workspace-tile">
+          <h2 class="workspace-tile__title"><a href="<%= changeRequestHref %>">Amend or change booking</a></h2>
+          <p class="workspace-tile__description">Send a request to the dispatcher. Your booking is not changed until staff confirm it.</p>
+          <a class="workspace-tile__action" href="<%= changeRequestHref %>">Request a change →</a>
+        </article>
+      </nav>
+
+      <section class="panel">
+        <h2>Journey</h2>
+        <dl class="customer-detail-list">
+          <div><dt>Service date</dt><dd><%= booking.serviceDate %><%= booking.serviceTime ? ` ${booking.serviceTime}` : "" %><%= booking.serviceTimezone ? ` (${booking.serviceTimezone})` : "" %></dd></div>
+          <div><dt>Pickup</dt><dd><%= booking.stops.find((stop) => stop.stopType === "pickup")?.label || booking.stops[0]?.label || "Not recorded" %></dd></div>
+          <% booking.stops.filter((stop) => stop.stopType === "via").forEach((stop) => { %><div><dt>Via</dt><dd><%= stop.label %></dd></div><% }) %>
+          <div><dt>Drop-off</dt><dd><%= [...booking.stops].reverse().find((stop) => stop.stopType === "dropoff")?.label || booking.stops[booking.stops.length - 1]?.label || "Not recorded" %></dd></div>
+          <div><dt>Passenger</dt><dd><%= booking.passengerName || booking.managerName || "Not recorded" %></dd></div>
+          <div><dt>Vehicle category</dt><dd><%= booking.vehicleClassLabel || "Not recorded" %></dd></div>
+          <div><dt>Fare</dt><dd><%= booking.price?.status === "complete" && booking.price.total ? `GBP ${booking.price.total}` : "Not confirmed" %></dd></div>
+        </dl>
+      </section>
+      <p><a href="/account/bookings?view=upcoming">Back to upcoming bookings</a> · <a href="/account">Customer account</a></p>
+    </main>
+    <%- include("../../partials/footer") %>
+  </body>
+</html>

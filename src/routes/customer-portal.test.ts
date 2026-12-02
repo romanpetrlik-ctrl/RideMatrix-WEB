@@ -4,22 +4,67 @@ import type { AddressInfo } from "node:net";
 import test, { after, before } from "node:test";
 import express from "express";
 import type { SessionAccount } from "../services/api";
-import type { CustomerPortalAccount } from "../services/customer-portal";
+import type { SavedNewBooking } from "../services/new-bookings";
+import type { CustomerPortalAccount, CustomerPortalBookingDetails, CustomerPortalProfileInput } from "../services/customer-portal";
 import { createCustomerPortalRouter } from "./customer-portal";
 
 let server: http.Server;
 let baseUrl: string;
 let session: SessionAccount;
 let portalAccount: CustomerPortalAccount | null;
+let updatedProfile: CustomerPortalProfileInput | undefined;
+const savedBooking: SavedNewBooking = {
+  id: "00000000-0000-0000-0000-000000000001",
+  customerId: "customer-1",
+  reference: "RM-123",
+  createdAt: "2099-01-01T00:00:00.000Z",
+  createdByEmail: null,
+  serviceDate: "2099-09-20",
+  serviceTime: "22:45",
+  serviceTimezone: "Europe/London",
+  status: "Accepted",
+  managerName: "Test Customer",
+  managerPhone: null,
+  managerEmail: "test.c.private@ridematrix.uk",
+  vehicleClassKey: "standard",
+  vehicleClassLabel: "Standard",
+  paymentMethod: null,
+  passengerIsManager: true,
+  passengerName: "Test Customer",
+  passengerPhone: null,
+  counts: {
+    adults: 1, children: 0, sportsEquipment: 0, xlBaggage: 0, lBaggage: 0, cabinHandBags: 0, backpacks: 0
+  },
+  childSeatRequired: false,
+  boosterRequired: false,
+  stops: [
+    { position: 0, stopType: "pickup", kind: "address", managedId: null, placeId: null, label: "Heathrow Airport", latitude: null, longitude: null, postcode: null, coordinatesVerified: false },
+    { position: 1, stopType: "dropoff", kind: "address", managedId: null, placeId: null, label: "BH25 0TD", latitude: null, longitude: null, postcode: null, coordinatesVerified: false }
+  ],
+  price: { status: "complete", total: "25.00", fareSettingsVersion: 1, route: { status: "unresolved" }, createdAt: "2099-01-01T00:00:00.000Z", createdByEmail: "dispatcher@example.com", lines: [] }
+};
+const savedBookingDetails: CustomerPortalBookingDetails = { customerName: "Test Customer", booking: savedBooking };
 
 before(async () => {
   const app = express();
+  app.use(express.urlencoded({ extended: false }));
   app.set("view engine", "ejs");
   app.set("views", `${process.cwd()}/src/views`);
   app.use(createCustomerPortalRouter({
     appTitle: "RideMatrix Test",
     loadSession: async () => session,
-    loadPortalAccount: async () => portalAccount
+    loadPortalAccount: async () => portalAccount,
+    loadBranding: async () => ({
+      operatorName: "RideMatrix",
+      contactEmail: "dispatch@example.test",
+      contactPhone: "",
+      websiteUrl: "",
+      logoMimeType: null,
+      logoUpdatedAt: null
+    }),
+    loadBooking: async () => savedBookingDetails,
+    updateProfile: async (_userId, input) => { updatedProfile = input; },
+    createConfirmationPdf: async () => Buffer.from("%PDF-test")
   }));
   server = app.listen(0);
   await new Promise<void>((resolve) => server.once("listening", resolve));
@@ -37,9 +82,18 @@ test("customer role sees only the portal data returned for their authenticated u
   };
   portalAccount = {
     name: "Test Customer",
+    givenName: "Test",
+    surname: "Customer",
+    email: "test.c.private@ridematrix.uk",
+    phone: null,
+    company: null,
+    address: null,
+    preferredContact: "Unknown",
     bookings: [{
+      id: "00000000-0000-0000-0000-000000000001",
+      isOperational: true,
       reference: "RM-123",
-      serviceDate: "2026-09-20",
+      serviceDate: "2099-09-20",
       serviceTime: "22:45",
       pickup: "Heathrow Airport",
       dropoff: "BH25 0TD",
@@ -47,7 +101,7 @@ test("customer role sees only the portal data returned for their authenticated u
     }]
   };
 
-  const response = await fetch(`${baseUrl}/account/bookings`);
+  const response = await fetch(`${baseUrl}/account/bookings?view=upcoming`);
   const body = await response.text();
 
   assert.equal(response.status, 200);
@@ -56,6 +110,7 @@ test("customer role sees only the portal data returned for their authenticated u
   assert.match(body, /RM-123/);
   assert.match(body, /Heathrow Airport/);
   assert.match(body, /BH25 0TD/);
+  assert.match(body, /Request change/);
 });
 
 test("customer users without an explicit CRM link see no booking data", async () => {
@@ -80,7 +135,16 @@ test("non-customer roles cannot open the customer portal", async () => {
   };
   portalAccount = {
     name: "Must not leak",
+    givenName: "Must",
+    surname: "Not Leak",
+    email: "staff@example.com",
+    phone: null,
+    company: null,
+    address: null,
+    preferredContact: "Unknown",
     bookings: [{
+      id: "00000000-0000-0000-0000-000000000002",
+      isOperational: true,
       reference: "RM-SECRET",
       serviceDate: "2026-09-20",
       serviceTime: null,
@@ -95,4 +159,71 @@ test("non-customer roles cannot open the customer portal", async () => {
 
   assert.equal(response.status, 403);
   assert.doesNotMatch(body, /RM-SECRET|Secret pickup|Secret dropoff/);
+});
+
+test("booking detail is customer-scoped and offers a PDF confirmation and dispatcher change request", async () => {
+  session = {
+    authenticated: true,
+    user: { id: "customer-user", email: "test.c.private@ridematrix.uk", roles: ["customer"] }
+  };
+
+  const detail = await fetch(`${baseUrl}/account/bookings/${savedBooking.id}`);
+  const html = await detail.text();
+  assert.equal(detail.status, 200);
+  assert.match(html, /Download booking confirmation \(PDF\)/);
+  assert.match(html, /mailto:dispatch%40example\.test\?subject=Change\+request\+for\+booking\+RM-123/);
+  assert.match(html, /Heathrow Airport/);
+
+  const confirmation = await fetch(`${baseUrl}/account/bookings/${savedBooking.id}/confirmation.pdf`);
+  assert.equal(confirmation.status, 200);
+  assert.equal(confirmation.headers.get("content-type"), "application/pdf");
+  assert.match(confirmation.headers.get("content-disposition") || "", /booking-RM-123\.pdf/);
+  assert.equal(await confirmation.text(), "%PDF-test");
+});
+
+test("customer profile edit displays verified email as read-only and submits only editable contact fields", async () => {
+  session = {
+    authenticated: true,
+    user: { id: "customer-user", email: "test.c.private@ridematrix.uk", roles: ["customer"] }
+  };
+  portalAccount = {
+    name: "Test Customer",
+    givenName: "Test",
+    surname: "Customer",
+    email: "test.c.private@ridematrix.uk",
+    phone: null,
+    company: null,
+    address: null,
+    preferredContact: "Unknown",
+    bookings: []
+  };
+
+  const edit = await fetch(`${baseUrl}/account/profile/edit`);
+  const html = await edit.text();
+  assert.equal(edit.status, 200);
+  assert.match(html, /id="email" type="email" value="test\.c\.private@ridematrix\.uk" readonly/);
+
+  const response = await fetch(`${baseUrl}/account/profile/edit`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      givenName: "Casey",
+      surname: "Customer",
+      phone: "+44 7700 900123",
+      company: "Example Ltd",
+      address: "10 High Street",
+      preferredContact: "Phone"
+    }),
+    redirect: "manual"
+  });
+  assert.equal(response.status, 303);
+  assert.equal(response.headers.get("location"), "/account?notice=profile-updated");
+  assert.deepEqual(updatedProfile, {
+    givenName: "Casey",
+    surname: "Customer",
+    phone: "+44 7700 900123",
+    company: "Example Ltd",
+    address: "10 High Street",
+    preferredContact: "Phone"
+  });
 });

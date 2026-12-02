@@ -2,9 +2,15 @@ import { Router } from "express";
 import { getSessionAccount } from "../services/api";
 import { availableWorkspaceModules } from "./role-sections";
 import { noStoreProtectedResponse } from "../middleware/no-store";
+import { getCustomerPortalAccountForUser } from "../services/customer-portal";
+import type { CustomerPortalAccount } from "../services/customer-portal";
+import { getOperatorBrandingSettings } from "../services/operator-branding";
+import type { OperatorBrandingSettings } from "../services/operator-branding";
 
 type AccountRouterOptions = {
   appTitle: string;
+  loadPortalAccount?: (userId: string) => Promise<CustomerPortalAccount | null>;
+  loadBranding?: typeof getOperatorBrandingSettings;
 };
 
 function getRoleLabel(role: string): string {
@@ -91,6 +97,28 @@ export function createAccountRouter(options: AccountRouterOptions): Router {
       }
 
       const resolvedActiveRole = activeRole && roles.includes(activeRole) ? activeRole : undefined;
+      if (roles.includes("customer") && (roles.length === 1 || resolvedActiveRole === "customer")) {
+        const account = await (options.loadPortalAccount ?? getCustomerPortalAccountForUser)(session.user.id);
+        const branding: OperatorBrandingSettings | null = await (options.loadBranding ?? getOperatorBrandingSettings)();
+        const today = new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit"
+        }).format(new Date());
+        const supportHref = branding?.contactEmail
+          ? `mailto:${encodeURIComponent(branding.contactEmail)}?${new URLSearchParams({
+              subject: "RideMatrix customer support",
+              body: `Hello, I need assistance with my account (${session.user.email}).`
+            }).toString()}`
+          : "/helpdesk";
+        return res.render("pages/account/customer-dashboard", {
+          title: "Customer account",
+          appTitle: options.appTitle,
+          email: session.user.email,
+          account,
+          supportHref,
+          today,
+          profileUpdated: req.query.notice === "profile-updated"
+        });
+      }
 
       return res.render("pages/account", {
         title: "Account",
