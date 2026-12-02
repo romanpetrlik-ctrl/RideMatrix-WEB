@@ -875,8 +875,7 @@ async function persistBookingLeg(
   actor: BookingActor | PublicBookingActor,
   actorAccountId: string | null,
   isPublicBooking: boolean,
-  createdAt: string,
-  options: { sendPublicNotifications?: boolean }
+  createdAt: string
 ): Promise<{ id: string; reference: string }> {
   const { price, route } = quote;
   const id = randomUUID();
@@ -938,14 +937,15 @@ async function persistBookingLeg(
   }
   await updateCustomerLastBookingAt(customerId, serviceLocalToUtc(journey.serviceDate, journey.serviceTime).toISOString(), client);
   await enqueueWhatsAppBookingLifecycleNotification(client, { bookingId: id, eventType: "booking_received", eventKey: "New" });
-  if (options.sendPublicNotifications) {
+  const notificationEmail = booking.passengerEmail || (isPublicBooking ? actor.email : "");
+  if (notificationEmail.trim()) {
     const payload = {
       reference,
       serviceDateTime: formatEuropeanServiceDateTime(journey.serviceDate, journey.serviceTime),
       pickup: journey.stops.pickup.label,
       dropoff: journey.stops.dropoff.label,
       passengerName: booking.passengerName,
-      bookingStatus: "New (awaiting availability check)"
+      bookingStatus: isPublicBooking ? "New (awaiting availability check)" : "New"
     };
     await client.query(
       `INSERT INTO booking_delivery_outbox (
@@ -953,7 +953,7 @@ async function persistBookingLeg(
          recipient_name, recipient_contact, payload, created_by_account_id, created_by_email
        ) VALUES ($1,$2,'booking_received','','lead_passenger','email',$3,$4,$5::jsonb,$6,$7)
        ON CONFLICT (booking_id, event_type, event_key, recipient_type, channel, recipient_contact) DO NOTHING`,
-      [randomUUID(), id, booking.passengerName, booking.passengerEmail || actor.email,
+      [randomUUID(), id, booking.passengerName, notificationEmail.trim(),
         JSON.stringify(payload), actorAccountId, actor.email]
     );
   }
@@ -970,7 +970,7 @@ export async function createNewBooking(
   draft: Pick<NewBookingDraft, "quotedTotal" | "quotedStatus" | "quotedFingerprint" | "saveWithUnresolvedPrice">,
   actor: BookingActor | PublicBookingActor,
   now: Date,
-  options: { sendPublicNotifications?: boolean; publicBookingFlowToken?: string } = {}
+  options: { publicBookingFlowToken?: string } = {}
 ): Promise<{ id: string; reference: string; customerId: string; returnId?: string; returnReference?: string }> {
   const price = quote.price;
   const overallStatus = quote.status ?? price.status;
@@ -1001,7 +1001,7 @@ export async function createNewBooking(
     }
     const outbound = await persistBookingLeg(
       client, booking, booking, quote, journeyGroupId, booking.returnJourney ? "outbound" : null, customerId, actor,
-      actorAccountId, isPublicBooking, createdAt, options
+      actorAccountId, isPublicBooking, createdAt
     );
     const returned = booking.returnJourney && quote.returnQuote
       ? await persistBookingLeg(
@@ -1015,8 +1015,7 @@ export async function createNewBooking(
         actor,
         actorAccountId,
         isPublicBooking,
-        createdAt,
-        options
+        createdAt
       )
       : null;
     if (isPublicBooking && options.publicBookingFlowToken) {

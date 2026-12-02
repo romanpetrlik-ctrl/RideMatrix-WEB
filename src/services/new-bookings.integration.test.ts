@@ -113,6 +113,19 @@ test("a new booking persists its stops and itemized price snapshot transactional
   const saved = await createNewBooking(booking, quote, acknowledgedDraft, actor, now);
   const second = await createNewBooking(booking, quote, acknowledgedDraft, actor, now);
   assert.notEqual(saved.reference, second.reference, "booking IDs are unique");
+  const bookingReceivedEmail = await query<{
+    event_type: string;
+    recipient_contact: string;
+    payload: Record<string, unknown>;
+  }>(
+    `SELECT event_type, recipient_contact, payload
+       FROM booking_delivery_outbox
+      WHERE booking_id = $1 AND channel = 'email' AND event_type = 'booking_received'`,
+    [saved.id]
+  );
+  assert.equal(bookingReceivedEmail.rows.length, 1, "an internally created booking queues a customer confirmation email");
+  assert.equal(bookingReceivedEmail.rows[0].recipient_contact, "morgan@example.test");
+  assert.equal(bookingReceivedEmail.rows[0].payload.bookingStatus, "New");
   const customerBookingAt = await query<{ last_booking_at: string }>("SELECT last_booking_at FROM customers WHERE id = $1", [customer.id]);
   assert.equal(customerBookingAt.rows[0].last_booking_at, "2027-03-10T12:05:00.000Z");
 
@@ -299,8 +312,7 @@ test("public guest booking stores its verified contact on the customer record an
     quote,
     { ...draft, quotedStatus: quote.price.status, quotedTotal: quote.price.total ?? "", quotedFingerprint: quote.fingerprint },
     { publicBooking: true, email: "public.passenger@example.test" },
-    now,
-    { sendPublicNotifications: true }
+    now
   );
 
   const savedCustomer = await query<{ email: string | null; source: string }>(
