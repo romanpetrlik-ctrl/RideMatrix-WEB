@@ -330,6 +330,21 @@ test("New Booking page keeps passengers in sync, orders vias and renders server 
     assert.equal(await page.locator("[data-price-container]").getByText("Return journey").count(), 1);
     assert.match(await page.locator("[data-price-total]").textContent() ?? "", /Combined total:\s*£83\.6/);
 
+    const [payerSelectBox, payerFieldBox, paymentMethodBox, paymentMethodFieldBox] = await Promise.all([
+      page.locator("#payerType").boundingBox(),
+      page.locator("#payerType").locator("..").boundingBox(),
+      page.locator("#paymentMethod").boundingBox(),
+      page.locator("#paymentMethod").locator("..").boundingBox()
+    ]);
+    assert.ok(payerSelectBox && payerFieldBox && payerSelectBox.width <= payerFieldBox.width * 0.55, "payer selector is constrained on desktop");
+    assert.ok(paymentMethodBox && paymentMethodFieldBox && paymentMethodBox.width <= paymentMethodFieldBox.width * 0.55, "payment method selector is constrained on desktop");
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const [mobilePayerBox, mobilePayerFieldBox] = await Promise.all([
+      page.locator("#payerType").boundingBox(),
+      page.locator("#payerType").locator("..").boundingBox()
+    ]);
+    assert.ok(mobilePayerBox && mobilePayerFieldBox && mobilePayerBox.width >= mobilePayerFieldBox.width - 2, "payer selector uses available width on mobile");
     assert.deepEqual(pageErrors, []);
   } finally {
     await browser.close();
@@ -395,12 +410,8 @@ test("public booking lets the creator enter a different passenger and keeps book
     await page.fill("#passengerEmail", "morgan@example.test");
     assert.equal(await page.locator("#passengerName").inputValue(), "Morgan Passenger");
 
-    const [pageBox, payerSelectMaxWidth] = await Promise.all([
-      page.locator("main.new-booking-page").boundingBox(),
-      page.locator("#payerType").evaluate((element) => getComputedStyle(element.parentElement!).maxWidth)
-    ]);
+    const pageBox = await page.locator("main.new-booking-page").boundingBox();
     assert.ok(pageBox && pageBox.width <= 1216, "booking form is constrained to its max-width");
-    assert.equal(payerSelectMaxWidth, "none", "payer selector spans the available form width");
     assert.deepEqual(pageErrors, []);
   } finally {
     await browser.close();

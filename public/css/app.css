@@ -5648,6 +5648,19 @@ main.public-booking-page .new-booking-columns {
   font-size: 0.95rem;
 }
 
+.new-booking-page .booking-payer-fields > .form-field select,
+.new-booking-page #paymentMethod {
+  width: 50%;
+  max-width: 38rem;
+}
+
+@media (max-width: 640px) {
+  .new-booking-page .booking-payer-fields > .form-field select,
+  .new-booking-page #paymentMethod {
+    width: 100%;
+  }
+}
+
 .new-booking-page input:not([type="checkbox"]):not([type="hidden"]),
 .new-booking-page select,
 .new-booking-page textarea {
