@@ -20,8 +20,13 @@ test("customer, driver and booking cards use the shared square surface", () => {
 test("page templates version the global stylesheet so browsers fetch its updates", () => {
   const head = readFileSync("src/views/partials/head.ejs", "utf8");
   const authorization = readFileSync("src/views/pages/booking-authorization.ejs", "utf8");
-  assert.match(head, /href="\/css\/app\.css\?v=20261202-4"/);
+  assert.match(head, /href="\/css\/app\.css\?v=20261202-5"/);
   assert.match(authorization, /href="\/css\/app\.css\?v=20261201-3"/);
+});
+
+test("booking payment indicators have a wider color rail", () => {
+  assert.match(css, /\.booking-dashboard__summary > \.booking-payment-rail\s*\{[^}]*width:\s*0\.75rem;/);
+  assert.match(css, /\.booking-payment-rail\s*\{[^}]*width:\s*0\.75rem;/);
 });
 
 test("customer booking actions keep standard buttons aligned side by side", () => {
