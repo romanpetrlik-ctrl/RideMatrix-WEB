@@ -21,6 +21,10 @@ import {
   type WhatsAppBookingEventType
 } from "./whatsapp-booking-notifications";
 import { getOperatorBrandingSettings } from "./operator-branding";
+import {
+  createPaidBookingReceiptAttachment,
+  type PaymentReceiptAttachment
+} from "./payment-receipt-pdf";
 
 type DeliveryEvent = "payment_link" | "payment_paid" | "payment_cancelled" | "customer_reminder_24h" | "driver_reminder_24h" | "live_status"
   | "customer_welcome" | "booking_changed"
@@ -217,6 +221,7 @@ export async function sendBookingEmail(row: DeliveryRow): Promise<void> {
     ? renderEmailTemplate(emailTemplate.bodyTemplate, templateValues)
     : messageText(row);
   const { text, html } = renderEmailBody(body, branding, logoUrl);
+  const attachments = await bookingEmailAttachments(row.event_type, row.booking_id);
   const transporter = createSmtpTransport(config);
   await transporter.sendMail({
     from: config.from,
@@ -224,8 +229,17 @@ export async function sendBookingEmail(row: DeliveryRow): Promise<void> {
     subject: subject.replace(/[\r\n]+/g, " ").slice(0, 180),
     text,
     html,
-    messageId: `<${row.id}@ridematrix.local>`
+    messageId: `<${row.id}@ridematrix.local>`,
+    ...(attachments.length ? { attachments } : {})
   });
+}
+
+export async function bookingEmailAttachments(
+  eventType: DeliveryEvent,
+  bookingId: string,
+  createReceipt: (id: string) => Promise<PaymentReceiptAttachment> = createPaidBookingReceiptAttachment
+): Promise<PaymentReceiptAttachment[]> {
+  return eventType === "payment_paid" ? [await createReceipt(bookingId)] : [];
 }
 
 export async function testEmailDeliveryConnection(mode: EmailDeliveryMode): Promise<string> {
