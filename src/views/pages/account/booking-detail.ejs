@@ -14,7 +14,8 @@
       <header class="panel panel--compact">
         <p class="eyebrow">Booking details</p>
         <h1><%= booking.reference %></h1>
-        <p><%- include("../../partials/booking-payment-rail", { indicator: booking.paymentIndicator }) %><span class="status-pill status-pill--booking"><%- include("../../partials/booking-status-label", { status: booking.status, driverName: booking.driverName }) %></span></p>
+        <p><%- include("../../partials/booking-payment-rail", { indicator: booking.paymentIndicator }) %><span class="status-pill status-pill--booking"><%- include("../../partials/booking-status-label", { status: isArchived ? "Archived" : booking.status, driverName: isArchived ? null : booking.driverName }) %></span><% if (isArchived) { %><small>Previously: <%- include("../../partials/booking-status-label", { status: booking.status, driverName: booking.driverName }) %></small><% } %></p>
+        <% if (isArchived) { %><p class="form-hint">This booking has been archived by the dispatcher.</p><% } %>
       </header>
 
       <nav class="workspace-tile-grid" aria-label="Booking actions">
@@ -23,11 +24,11 @@
           <p class="workspace-tile__description">Download the booking details currently held by the operator.</p>
           <a class="workspace-tile__action" href="<%= confirmationHref %>">Download PDF →</a>
         </article>
-        <article class="workspace-tile">
+        <% if (!isArchived) { %><article class="workspace-tile">
           <h2 class="workspace-tile__title"><a href="<%= changeRequestHref %>">Amend or change booking</a></h2>
           <p class="workspace-tile__description">Send a request to the dispatcher. Your booking is not changed until staff confirm it.</p>
           <a class="workspace-tile__action" href="<%= changeRequestHref %>">Request a change →</a>
-        </article>
+        </article><% } %>
       </nav>
 
       <section class="panel">
@@ -42,7 +43,7 @@
           <div><dt>Fare</dt><dd><%= booking.price?.status === "complete" && booking.price.total ? `GBP ${booking.price.total}` : "Not confirmed" %></dd></div>
         </dl>
       </section>
-      <p><a href="/account/bookings?view=upcoming">Back to upcoming bookings</a> · <a href="/account">Customer account</a></p>
+      <p><a href="/account/bookings?view=<%= isArchived ? "archived" : "upcoming" %>">Back to <%= isArchived ? "archived" : "upcoming" %> bookings</a> · <a href="/account">Customer account</a></p>
     </main>
     <%- include("../../partials/footer") %>
   </body>

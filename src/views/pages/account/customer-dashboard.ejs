@@ -43,6 +43,11 @@
             <a class="workspace-tile__action" href="/account/bookings?view=past">Open past bookings →</a>
           </article>
           <article class="workspace-tile">
+            <h2 class="workspace-tile__title"><a href="/account/bookings?view=archived">Archived bookings</a></h2>
+            <p class="workspace-tile__description">Review bookings archived by the dispatcher.</p>
+            <a class="workspace-tile__action" href="/account/bookings?view=archived">Open archived bookings →</a>
+          </article>
+          <article class="workspace-tile">
             <h2 class="workspace-tile__title"><a href="/booking">Create new booking</a></h2>
             <p class="workspace-tile__description">Start a new booking request using the secure booking form.</p>
             <a class="workspace-tile__action" href="/booking">Start booking →</a>
@@ -66,7 +71,7 @@
 
         <section class="panel" aria-labelledby="upcoming-bookings-title">
           <h2 id="upcoming-bookings-title">Upcoming bookings</h2>
-          <% const upcoming = account.bookings.filter((booking) => booking.serviceDate.slice(0, 10) >= today && !["Completed", "Cancelled", "No Show"].includes(booking.status)); %>
+          <% const upcoming = account.bookings.filter((booking) => !booking.isArchived && booking.serviceDate.slice(0, 10) >= today && !["Completed", "Cancelled", "No Show"].includes(booking.status)); %>
           <% if (!upcoming.length) { %>
             <p>You have no upcoming bookings.</p>
           <% } else { %>

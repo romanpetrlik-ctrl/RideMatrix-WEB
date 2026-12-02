@@ -117,6 +117,30 @@ describe("GET /account (personal account page)", () => {
       authenticated: true,
       user: { id: "u-customer", email: "customer@example.com", roles: ["customer"], active_role: "customer" }
     };
+    customerAccount.bookings = [
+      {
+        id: "active-booking",
+        isOperational: true,
+        isArchived: false,
+        reference: "RM-ACTIVE",
+        serviceDate: "2099-12-15",
+        serviceTime: "13:00",
+        pickup: "Bournemouth",
+        dropoff: "Heathrow",
+        status: "Accepted"
+      },
+      {
+        id: "archived-booking",
+        isOperational: true,
+        isArchived: true,
+        reference: "RM-ARCHIVED",
+        serviceDate: "2099-12-16",
+        serviceTime: "13:00",
+        pickup: "Bournemouth",
+        dropoff: "Heathrow",
+        status: "Accepted"
+      }
+    ];
 
     const response = await fetch(`${baseUrl}/account`);
     const body = await response.text();
@@ -125,10 +149,13 @@ describe("GET /account (personal account page)", () => {
     assert.match(body, /Customer details/);
     assert.match(body, /customer@example\.com/);
     assert.match(body, /View past bookings/);
+    assert.match(body, /href="\/account\/bookings\?view=archived"/);
     assert.match(body, /Create new booking/);
     assert.match(body, /Amend or change a booking/);
     assert.match(body, /Contact support \/ dispatcher/);
     assert.match(body, /Edit customer details/);
+    assert.match(body, /RM-ACTIVE/);
+    assert.doesNotMatch(body, /RM-ARCHIVED/);
     assert.match(body, /class="workspace-tile"/);
   });
 });
