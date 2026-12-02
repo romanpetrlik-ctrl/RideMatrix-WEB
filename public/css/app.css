@@ -5899,6 +5899,13 @@ main.public-booking-page .new-booking-columns {
   border-left: 0.4rem solid var(--rm-oxidized-iron);
 }
 
+.email-template-edit__preview {
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 main.rm-page-shell h1,
 main.container h1 {
   color: #172b38;

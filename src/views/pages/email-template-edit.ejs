@@ -15,7 +15,23 @@
         <nav aria-label="Breadcrumb"><a href="/settings">Settings</a> <span aria-hidden="true">›</span> <a href="/settings/messaging">Messaging</a> <span aria-hidden="true">›</span> <a href="/settings/messaging/email">Email</a> <span aria-hidden="true">›</span> <a href="/settings/messaging/email/templates">Templates</a> <span aria-hidden="true">›</span> Edit</nav>
       </header>
       <% if (notice === "saved") { %><section class="notice" role="status">Email template saved.</section><% } %>
+      <% if (notice === "test-email-sent") { %><section class="notice" role="status">Test email sent.</section><% } %>
+      <% if (notice === "invalid-recipient") { %><section class="notice notice--critical" role="alert">Enter a valid recipient email address.</section><% } %>
+      <% if (notice === "delivery-not-ready") { %><section class="notice notice--critical" role="alert">Configure and test the selected email delivery connection before sending a test.</section><% } %>
+      <% if (notice === "test-email-failed") { %><section class="notice notice--critical" role="alert">The test email could not be sent. Check the email delivery configuration and application logs.</section><% } %>
       <% if (error) { %><section class="notice notice--critical" role="alert"><%= error %></section><% } %>
+      <section class="panel rm-card">
+        <h2>Send test email</h2>
+        <p>This sends the currently saved template using the selected, tested email delivery connection. Save your changes first if you want to test them.</p>
+        <form method="post" action="/settings/messaging/email/templates/<%= encodeURIComponent(template.eventType) %>/test-send">
+          <%- locals.csrfField || "" %>
+          <div class="form-field">
+            <label for="recipient">Send email to</label>
+            <input id="recipient" name="recipient" type="email" maxlength="254" autocomplete="email" required>
+          </div>
+          <button class="button" type="submit">Send test email</button>
+        </form>
+      </section>
       <section class="panel rm-card">
         <h2>Template</h2>
         <p>Variables: <% Object.entries(variables).forEach(([name, label], index) => { %><code>{{<%= name %>}}</code> <%= label %><%= index < Object.keys(variables).length - 1 ? " · " : "" %><% }) %></p>
@@ -35,7 +51,7 @@
       <section class="panel rm-card">
         <h2>Preview</h2>
         <p><strong>Subject:</strong> <%= preview.subject %></p>
-        <pre><%= preview.body %></pre>
+        <pre class="email-template-edit__preview"><%= preview.body %></pre>
       </section>
     </main>
     <%- include("../partials/footer") %>

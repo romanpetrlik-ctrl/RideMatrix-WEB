@@ -223,6 +223,27 @@ export const EMAIL_TEMPLATE_VARIABLES = {
   operatorLogoUrl: "Operator logo URL"
 } as const;
 
+export const EMAIL_TEMPLATE_SAMPLE_VALUES: Record<keyof typeof EMAIL_TEMPLATE_VARIABLES, string> = {
+  passengerName: "Alex Passenger",
+  customerName: "Alex Passenger",
+  bookingStatus: "New (awaiting availability check)",
+  serviceDateTime: "12 December 2026, 10:55",
+  pickup: "96 Victoria Road, Bournemouth BH1 4RS",
+  dropoff: "Heathrow Airport, Terminal 5",
+  payerName: "Alex Passenger",
+  reference: "RMB-000003",
+  paymentUrl: "https://checkout.stripe.com/example",
+  amount: "125.00",
+  currency: "GBP",
+  driverName: "Jamie Driver",
+  vehicleRegistration: "AB12 CDE",
+  operatorName: "Example Airport Transfers",
+  operatorEmail: "bookings@example.test",
+  operatorPhone: "+44 7700 900000",
+  operatorWebsite: "https://example.test",
+  operatorLogoUrl: "https://app.ridematrix.uk/operator/logo"
+};
+
 const DEFAULT_EMAIL_TEMPLATES: Record<EmailTemplateEvent, Pick<EmailTemplate, "subjectTemplate" | "bodyTemplate">> = {
   booking_received: {
     subjectTemplate: "Booking received: {{reference}}",

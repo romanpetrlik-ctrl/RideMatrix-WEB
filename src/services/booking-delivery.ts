@@ -5,8 +5,11 @@ import { query, withTransaction } from "../database/connection";
 import {
   getStoredEmailDeliveryConfig,
   getEmailDeliveryConfigFingerprint,
+  getEmailMessagingSettings,
   getEmailTemplate,
   renderEmailTemplate,
+  EMAIL_TEMPLATE_SAMPLE_VALUES,
+  type EmailTemplateEvent,
   type EmailDeliveryConfig,
   type EmailDeliveryMode
 } from "./email-templates";
@@ -79,6 +82,97 @@ function createSmtpTransport(config: EmailDeliveryConfig) {
   });
 }
 
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[character] ?? character);
+}
+
+export function renderBookingEmailHtml(text: string, logoHtml: string): string {
+  return `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Helvetica Neue',Arial,sans-serif;font-size:16px;line-height:1.5;color:#222">${logoHtml}<p>${escapeHtml(text).replace(/\n/g, "<br>")}</p></div>`;
+}
+
+function operatorLogoUrl(branding: Awaited<ReturnType<typeof getOperatorBrandingSettings>>): string {
+  if (!branding?.logoMimeType) return "";
+  let base: URL;
+  try {
+    base = new URL(String(process.env.APP_BASE_URL ?? "").trim());
+  } catch {
+    throw new Error("APP_BASE_URL must be a public HTTPS URL to include the operator logo in email.");
+  }
+  if (base.protocol !== "https:") {
+    throw new Error("APP_BASE_URL must be a public HTTPS URL to include the operator logo in email.");
+  }
+  return new URL("/operator/logo", base).toString();
+}
+
+function renderEmailBody(
+  body: string,
+  branding: Awaited<ReturnType<typeof getOperatorBrandingSettings>>,
+  logoUrl: string
+): { text: string; html: string } {
+  const signature = [
+    branding?.operatorName,
+    branding?.contactEmail ? `Email: ${branding.contactEmail}` : "",
+    branding?.contactPhone ? `Phone: ${branding.contactPhone}` : "",
+    branding?.websiteUrl ? `Website: ${branding.websiteUrl}` : ""
+  ].filter((value): value is string => Boolean(value));
+  const text = [body, ...signature].filter(Boolean).join("\n\n");
+  const logoHtml = logoUrl
+    ? `<p><img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(branding?.operatorName ?? "Operator logo")}" style="max-width:180px;max-height:80px"></p>`
+    : "";
+  return { text, html: renderBookingEmailHtml(text, logoHtml) };
+}
+
+export class EmailTemplateTestConfigurationError extends Error {}
+
+export async function sendEmailTemplateTest(input: {
+  eventType: EmailTemplateEvent;
+  recipient: string;
+}): Promise<void> {
+  const recipient = input.recipient.trim();
+  if (recipient.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
+    throw new TypeError("Enter a valid recipient email address.");
+  }
+  const settings = await getEmailMessagingSettings();
+  if (!settings.deliveryConfigured || !settings.deliveryTested ||
+      settings.verifiedDeliveryMode !== settings.deliveryMode) {
+    throw new EmailTemplateTestConfigurationError("Configure and test the selected email delivery connection before sending a template test.");
+  }
+  const config = await getStoredEmailDeliveryConfig(settings.deliveryMode);
+  if (!config) throw new EmailTemplateTestConfigurationError("The selected email delivery connection is not configured.");
+  const template = await getEmailTemplate(input.eventType);
+  if (!template) throw new Error(`Email template ${input.eventType} was not found.`);
+  const branding = await getOperatorBrandingSettings();
+  const logoUrl = operatorLogoUrl(branding);
+  const values = {
+    ...EMAIL_TEMPLATE_SAMPLE_VALUES,
+    operatorName: branding?.operatorName ?? "",
+    operatorEmail: branding?.contactEmail ?? "",
+    operatorPhone: branding?.contactPhone ?? "",
+    operatorWebsite: branding?.websiteUrl ?? "",
+    operatorLogoUrl: logoUrl
+  };
+  const subject = renderEmailTemplate(template.subjectTemplate, values)
+    .replace(/[\r\n]+/g, " ")
+    .slice(0, 180);
+  const body = renderEmailTemplate(template.bodyTemplate, values);
+  const content = renderEmailBody(body, branding, logoUrl);
+  const transporter = createSmtpTransport(config);
+  try {
+    await transporter.sendMail({
+      from: config.from,
+      to: recipient,
+      subject,
+      text: content.text,
+      html: content.html,
+      messageId: `<${randomUUID()}@ridematrix.local>`
+    });
+  } finally {
+    transporter.close();
+  }
+}
+
 export async function sendBookingEmail(row: DeliveryRow): Promise<void> {
   const config = await getStoredEmailDeliveryConfig(row.email_delivery_mode);
   if (!config) {
@@ -92,19 +186,7 @@ export async function sendBookingEmail(row: DeliveryRow): Promise<void> {
     ? await getEmailTemplate(row.event_type)
     : null;
   const branding = await getOperatorBrandingSettings();
-  let logoUrl = "";
-  if (branding?.logoMimeType) {
-    let base: URL;
-    try {
-      base = new URL(String(process.env.APP_BASE_URL ?? "").trim());
-    } catch {
-      throw new Error("APP_BASE_URL must be a public HTTPS URL to include the operator logo in email.");
-    }
-    if (base.protocol !== "https:") {
-      throw new Error("APP_BASE_URL must be a public HTTPS URL to include the operator logo in email.");
-    }
-    logoUrl = new URL("/operator/logo", base).toString();
-  }
+  const logoUrl = operatorLogoUrl(branding);
   const templateValues = {
     payerName: row.recipient_name,
     ...row.payload,
@@ -130,20 +212,7 @@ export async function sendBookingEmail(row: DeliveryRow): Promise<void> {
   const body = emailTemplate
     ? renderEmailTemplate(emailTemplate.bodyTemplate, templateValues)
     : messageText(row);
-  const signature = [
-    branding?.operatorName,
-    branding?.contactEmail ? `Email: ${branding.contactEmail}` : "",
-    branding?.contactPhone ? `Phone: ${branding.contactPhone}` : "",
-    branding?.websiteUrl ? `Website: ${branding.websiteUrl}` : ""
-  ].filter((value): value is string => Boolean(value));
-  const text = [body, ...signature].filter(Boolean).join("\n\n");
-  const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (character) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-  })[character] ?? character);
-  const logoHtml = logoUrl
-    ? `<p><img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(branding?.operatorName ?? "Operator logo")}" style="max-width:180px;max-height:80px"></p>`
-    : "";
-  const html = `${logoHtml}<p>${escapeHtml(text).replace(/\n/g, "<br>")}</p>`;
+  const { text, html } = renderEmailBody(body, branding, logoUrl);
   const transporter = createSmtpTransport(config);
   await transporter.sendMail({
     from: config.from,

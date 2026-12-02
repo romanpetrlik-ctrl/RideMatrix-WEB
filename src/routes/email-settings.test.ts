@@ -79,6 +79,76 @@ test("email templates provide a preview and supported-variable reference", async
   });
 });
 
+test("saved email template can be sent to a recipient with CSRF protection", async () => {
+  let sent: { eventType: string; recipient: string } | undefined;
+  await withServer(sessionFor(["superuser"]), async (baseUrl) => {
+    const page = await fetch(`${baseUrl}${BASE}/templates/payment_link`);
+    const cookie = page.headers.get("set-cookie")?.split(";")[0];
+    const body = await page.text();
+    const token = body.match(/name="_csrf" value="([^"]+)"/)?.[1];
+    assert.ok(cookie);
+    assert.ok(token);
+    assert.match(body, /currently saved template/);
+
+    const response = await fetch(`${baseUrl}${BASE}/templates/payment_link/test-send`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", cookie },
+      body: new URLSearchParams({ _csrf: token, recipient: "preview@example.test" }),
+      redirect: "manual"
+    });
+    assert.equal(response.status, 303);
+    assert.equal(response.headers.get("location"), `${BASE}/templates/payment_link?notice=test-email-sent`);
+  }, {
+    sendTemplateTest: async ({ eventType, recipient }: { eventType: string; recipient: string }) => {
+      sent = { eventType, recipient };
+    }
+  });
+  assert.deepEqual(sent, { eventType: "payment_link", recipient: "preview@example.test" });
+});
+
+test("email template test send rejects invalid recipients without sending", async () => {
+  let sent = false;
+  await withServer(sessionFor(["superuser"]), async (baseUrl) => {
+    const page = await fetch(`${baseUrl}${BASE}/templates/payment_link`);
+    const cookie = page.headers.get("set-cookie")?.split(";")[0];
+    const body = await page.text();
+    const token = body.match(/name="_csrf" value="([^"]+)"/)?.[1];
+    assert.ok(cookie);
+    assert.ok(token);
+
+    const response = await fetch(`${baseUrl}${BASE}/templates/payment_link/test-send`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", cookie },
+      body: new URLSearchParams({ _csrf: token, recipient: "not-an-email" }),
+      redirect: "manual"
+    });
+    assert.equal(response.status, 303);
+    assert.equal(response.headers.get("location"), `${BASE}/templates/payment_link?notice=invalid-recipient`);
+  }, {
+    sendTemplateTest: async () => {
+      sent = true;
+    }
+  });
+  assert.equal(sent, false);
+});
+
+test("email template test sending remains superuser-only", async () => {
+  let sent = false;
+  await withServer(sessionFor(["admin"]), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}${BASE}/templates/payment_link/test-send`, {
+      method: "POST",
+      body: new URLSearchParams({ recipient: "preview@example.test" }),
+      redirect: "manual"
+    });
+    assert.equal(response.status, 403);
+  }, {
+    sendTemplateTest: async () => {
+      sent = true;
+    }
+  });
+  assert.equal(sent, false);
+});
+
 test("email settings page offers SES and Mailpit delivery modes", async () => {
   await withServer(sessionFor(["superuser"]), async (baseUrl) => {
     const response = await fetch(`${baseUrl}${BASE}`);
