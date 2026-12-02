@@ -730,7 +730,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
           draft,
           { publicBooking: true, email: booking.managerEmail },
           dependencies.now(),
-          { sendPublicNotifications: true, publicBookingFlowToken: sessionToken }
+          { publicBookingFlowToken: sessionToken }
         );
         res.clearCookie(PUBLIC_BOOKING_SESSION_COOKIE, {
           httpOnly: true,
