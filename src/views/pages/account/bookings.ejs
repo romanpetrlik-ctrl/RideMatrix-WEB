@@ -46,6 +46,7 @@
                     <td>
                       <div class="customers-table__actions-list">
                         <% if (booking.isOperational) { %><a class="button button--primary button--small" href="/account/bookings/<%= encodeURIComponent(booking.id) %>">Details / confirmation</a><% } %>
+                        <% if (booking.isOperational && booking.paymentStatus === "paid") { %><a class="button button--secondary button--small" href="/account/bookings/<%= encodeURIComponent(booking.id) %>/receipt.pdf">Download receipt (PDF)</a><% } %>
                         <% if (view === "upcoming" && booking.isOperational) { %><a class="button button--secondary button--small" href="<%= changeRequestHref(booking) %>">Request change</a><% } %>
                       </div>
                     </td>

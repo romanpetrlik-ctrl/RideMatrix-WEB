@@ -14,6 +14,8 @@ import {
 import { getOperatorBrandingSettings } from "../services/operator-branding";
 import type { OperatorBrandingSettings } from "../services/operator-branding";
 import { createBookingConfirmationPdf } from "../services/booking-confirmation-pdf";
+import { createPaidBookingReceiptAttachment } from "../services/payment-receipt-pdf";
+import type { PaymentReceiptAttachment } from "../services/payment-receipt-pdf";
 import { format24HourTime, formatEuropeanDate, formatEuropeanServiceDateTime } from "../services/date-time-format";
 
 type CustomerPortalRouterOptions = {
@@ -24,6 +26,7 @@ type CustomerPortalRouterOptions = {
   updateProfile?: typeof updateCustomerPortalProfileForUser;
   loadBranding?: typeof getOperatorBrandingSettings;
   createConfirmationPdf?: typeof createBookingConfirmationPdf;
+  createReceipt?: (bookingId: string) => Promise<PaymentReceiptAttachment>;
 };
 
 export function createCustomerPortalRouter(options: CustomerPortalRouterOptions): Router {
@@ -35,6 +38,7 @@ export function createCustomerPortalRouter(options: CustomerPortalRouterOptions)
   const updateProfile = options.updateProfile ?? updateCustomerPortalProfileForUser;
   const loadBranding = options.loadBranding ?? getOperatorBrandingSettings;
   const createConfirmationPdf = options.createConfirmationPdf ?? createBookingConfirmationPdf;
+  const createReceipt = options.createReceipt ?? createPaidBookingReceiptAttachment;
 
   async function requireCustomer(cookieHeader: string | undefined, res: Response) {
     const session = await loadSession(cookieHeader);
@@ -138,6 +142,28 @@ export function createCustomerPortalRouter(options: CustomerPortalRouterOptions)
     }
   });
 
+  router.get("/account/bookings/:bookingId/receipt.pdf", async (req, res, next) => {
+    try {
+      const user = await requireCustomer(req.headers.cookie, res);
+      if (!user) return;
+      const bookingId = String(req.params.bookingId);
+      if (!/^[0-9a-f-]{36}$/i.test(bookingId)) {
+        return res.status(404).render("pages/unavailable", { title: "Unavailable", appTitle: options.appTitle });
+      }
+      const details = await loadBooking(user.id, bookingId);
+      if (!details || details.booking.paymentStatus !== "paid") {
+        return res.status(404).render("pages/unavailable", { title: "Unavailable", appTitle: options.appTitle });
+      }
+      const receipt = await createReceipt(bookingId);
+      res.setHeader("Content-Type", receipt.contentType);
+      res.setHeader("Content-Disposition", `attachment; filename="${receipt.filename}"`);
+      res.setHeader("Content-Length", receipt.content.length);
+      return res.status(200).send(receipt.content);
+    } catch (error) {
+      return next(error);
+    }
+  });
+
   router.get("/account/bookings/:bookingId", async (req, res, next) => {
     try {
       const user = await requireCustomer(req.headers.cookie, res);
@@ -160,7 +186,8 @@ export function createCustomerPortalRouter(options: CustomerPortalRouterOptions)
             serviceTime: details.booking.serviceTime,
             pickup: details.booking.stops.find((stop) => stop.stopType === "pickup")?.label ?? "",
             dropoff: details.booking.stops.find((stop) => stop.stopType === "dropoff")?.label ?? "",
-            status: details.booking.status
+            status: details.booking.status,
+            paymentStatus: details.booking.paymentStatus ?? "scheduled"
           });
       return res.render("pages/account/booking-detail", {
         title: `Booking ${details.booking.reference}`,

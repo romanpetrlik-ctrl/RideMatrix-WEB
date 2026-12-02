@@ -23,6 +23,7 @@ export type CustomerPortalBooking = {
   pickup: string;
   dropoff: string;
   status: string;
+  paymentStatus: string;
   driverName?: string | null;
   paymentIndicator?: BookingPaymentIndicator;
 };
@@ -440,6 +441,7 @@ export async function getCustomerPortalAccountForUser(
       pickup: booking.pickup,
       dropoff: booking.dropoff,
       status: booking.status,
+      paymentStatus: booking.payment_status,
       driverName: booking.driver_name,
       paymentIndicator: bookingPaymentIndicator(booking.payment_method, booking.payment_status, booking.payment_link_sent)
     }))

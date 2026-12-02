@@ -24,6 +24,11 @@
           <p class="workspace-tile__description">Download the booking details currently held by the operator.</p>
           <a class="workspace-tile__action" href="<%= confirmationHref %>">Download PDF →</a>
         </article>
+        <% if (booking.paymentStatus === "paid") { %><article class="workspace-tile">
+          <h2 class="workspace-tile__title"><a href="/account/bookings/<%= encodeURIComponent(booking.id) %>/receipt.pdf">Download payment receipt (PDF)</a></h2>
+          <p class="workspace-tile__description">Download the receipt for your completed payment.</p>
+          <a class="workspace-tile__action" href="/account/bookings/<%= encodeURIComponent(booking.id) %>/receipt.pdf">Download receipt →</a>
+        </article><% } %>
         <% if (!isArchived) { %><article class="workspace-tile">
           <h2 class="workspace-tile__title"><a href="<%= changeRequestHref %>">Amend or change booking</a></h2>
           <p class="workspace-tile__description">Send a request to the dispatcher. Your booking is not changed until staff confirm it.</p>

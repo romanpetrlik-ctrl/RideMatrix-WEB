@@ -127,7 +127,8 @@ describe("GET /account (personal account page)", () => {
         serviceTime: "13:00",
         pickup: "Bournemouth",
         dropoff: "Heathrow",
-        status: "Accepted"
+        status: "Accepted",
+        paymentStatus: "paid"
       },
       {
         id: "archived-booking",
@@ -138,7 +139,8 @@ describe("GET /account (personal account page)", () => {
         serviceTime: "13:00",
         pickup: "Bournemouth",
         dropoff: "Heathrow",
-        status: "Accepted"
+        status: "Accepted",
+        paymentStatus: "paid"
       }
     ];
 
@@ -155,6 +157,7 @@ describe("GET /account (personal account page)", () => {
     assert.match(body, /Contact support \/ dispatcher/);
     assert.match(body, /Edit customer details/);
     assert.match(body, /RM-ACTIVE/);
+    assert.match(body, /href="\/account\/bookings\/active-booking\/receipt\.pdf">Download receipt/);
     assert.doesNotMatch(body, /RM-ARCHIVED/);
     assert.match(body, /class="workspace-tile"/);
   });
