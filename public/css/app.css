@@ -5648,6 +5648,38 @@ main.public-booking-page .new-booking-columns {
   font-size: 0.95rem;
 }
 
+.new-booking-page [data-customer-search-container]:not([hidden]) {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.new-booking-page .new-booking-customer-search__results:not([hidden]) {
+  display: grid;
+  max-height: 16rem;
+  overflow-y: auto;
+  border: 1px solid var(--rm-soft-apricot);
+  background: var(--rm-surface, #fff);
+}
+
+.new-booking-page .new-booking-customer-search__results [role="option"] {
+  padding: 0.55rem 0.7rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.new-booking-page .new-booking-customer-search__results [role="option"]:hover,
+.new-booking-page .new-booking-customer-search__results [role="option"][aria-selected="true"] {
+  background: var(--rm-antique-white);
+}
+
+.new-booking-page select[data-manager-select][hidden] {
+  display: none;
+}
+
 .new-booking-page .booking-payer-fields > .form-field select,
 .new-booking-page #paymentMethod {
   width: 50%;

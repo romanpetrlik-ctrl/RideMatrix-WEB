@@ -80,8 +80,27 @@
             <fieldset class="new-booking-fieldset">
               <legend><%= isPublicBooking ? "Booking contact" : "Booking manager" %></legend>
               <div class="form-field" data-public-customer-selector <%= isPublicBooking ? "hidden" : "" %>>
-                <label for="customerId">Customer</label>
-                <select id="customerId" name="customerId" required data-manager-select <%- invalid("customerId") %>>
+                <label for="customerSearch">Customer</label>
+                <div data-customer-search-container hidden>
+                  <input
+                    id="customerSearch"
+                    type="search"
+                    autocomplete="off"
+                    role="combobox"
+                    aria-haspopup="listbox"
+                    aria-autocomplete="list"
+                    aria-expanded="false"
+                    aria-controls="customerSearchResults"
+                    aria-describedby="customerSearchHint<%= fieldError("customerId") ? " customerId-error" : "" %>"
+                    placeholder="Search by name, business or email"
+                    data-customer-search
+                    <%- invalid("customerId") %>
+                  >
+                  <div id="customerSearchResults" class="new-booking-customer-search__results" role="listbox" aria-label="Customer suggestions" data-customer-search-results hidden></div>
+                  <p class="form-hint" id="customerSearchHint" aria-live="polite" data-customer-search-status>Type a name, business or email to search.</p>
+                  <button class="button button--secondary button--small" type="button" data-create-new-customer-button>+ Create new customer</button>
+                </div>
+                <select id="customerId" name="customerId" aria-label="Customer" required data-manager-select <%- invalid("customerId") %>>
                   <option value="">Select an existing customer</option>
                   <option value="<%= newCustomerSelectionValue %>" data-create-new-customer <%= draft.customerMode === "new" ? "selected" : "" %>>Create new customer</option>
                   <% managers.forEach((manager) => { %>
@@ -473,6 +492,6 @@
 
     <% if (!isPublicBooking) { %><%- include("../../partials/footer") %><% } %>
     <script src="/js/google-map-preview.js" defer></script>
-    <script src="/js/new-booking.js?v=20261129-1" defer></script>
+    <script src="/js/new-booking.js?v=20261202-1" defer></script>
   </body>
 </html>

@@ -202,6 +202,126 @@
     syncTime(serviceHour, serviceMinute, serviceTime);
     syncReturnFields();
     const managerSelect = $("[data-manager-select]");
+    const customerSearchContainer = $("[data-customer-search-container]");
+    const customerSearch = $("[data-customer-search]");
+    const customerSearchResults = $("[data-customer-search-results]");
+    const customerSearchStatus = $("[data-customer-search-status]");
+    const createCustomerButton = $("[data-create-new-customer-button]");
+    if (!publicBooking && customerSearchContainer && customerSearch && customerSearchResults && customerSearchStatus && managerSelect) {
+      customerSearchContainer.hidden = false;
+      managerSelect.hidden = true;
+      managerSelect.required = false;
+      managerSelect.tabIndex = -1;
+      managerSelect.setAttribute("aria-hidden", "true");
+      customerSearch.required = true;
+
+      const normaliseCustomerSearch = (value) => String(value || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase();
+      const customerOptions = Array.prototype.slice.call(managerSelect.options)
+        .filter((option) => option.value && !option.disabled);
+      let activeCustomerIndex = -1;
+      const closeCustomerResults = () => {
+        customerSearchResults.hidden = true;
+        customerSearch.setAttribute("aria-expanded", "false");
+        customerSearch.removeAttribute("aria-activedescendant");
+        activeCustomerIndex = -1;
+      };
+      const selectCustomer = (option) => {
+        if (!option) return;
+        managerSelect.value = option.value;
+        customerSearch.value = option.textContent.trim();
+        customerSearch.setCustomValidity("");
+        closeCustomerResults();
+        managerSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      };
+      const setActiveCustomer = (index) => {
+        const options = customerSearchResults.querySelectorAll("[data-customer-option]");
+        if (!options.length) return;
+        activeCustomerIndex = (index + options.length) % options.length;
+        options.forEach((option, optionIndex) => {
+          option.setAttribute("aria-selected", optionIndex === activeCustomerIndex ? "true" : "false");
+        });
+        const activeOption = options[activeCustomerIndex];
+        customerSearch.setAttribute("aria-activedescendant", activeOption.id);
+        activeOption.scrollIntoView({ block: "nearest" });
+      };
+      const renderCustomerResults = () => {
+        const query = customerSearch.value.trim();
+        customerSearchResults.replaceChildren();
+        activeCustomerIndex = -1;
+        if (!query || customerSearch.value === managerSelect.selectedOptions[0]?.textContent.trim()) {
+          closeCustomerResults();
+          return;
+        }
+
+        const normalisedQuery = normaliseCustomerSearch(query);
+        const allMatches = customerOptions
+          .filter((option) => normaliseCustomerSearch(option.textContent).includes(normalisedQuery))
+        const matches = allMatches.slice(0, 8);
+        if (!allMatches.length) {
+          customerSearchStatus.textContent = "No customers found. Try a different name, business or email.";
+          closeCustomerResults();
+          return;
+        }
+
+        matches.forEach((option, index) => {
+          const result = doc.createElement("button");
+          result.type = "button";
+          result.id = `customer-search-option-${index}`;
+          result.setAttribute("role", "option");
+          result.setAttribute("aria-selected", "false");
+          result.dataset.customerOption = "";
+          result.dataset.customerValue = option.value;
+          result.textContent = option.textContent.trim();
+          result.addEventListener("click", () => selectCustomer(option));
+          customerSearchResults.appendChild(result);
+        });
+        customerSearchStatus.textContent = allMatches.length > matches.length
+          ? `Showing the first ${matches.length} of ${allMatches.length} matching customers.`
+          : `${matches.length} customer${matches.length === 1 ? "" : "s"} found.`;
+        customerSearchResults.hidden = false;
+        customerSearch.setAttribute("aria-expanded", "true");
+      };
+
+      const selectedCustomer = managerSelect.selectedOptions[0];
+      if (selectedCustomer && selectedCustomer.value) customerSearch.value = selectedCustomer.textContent.trim();
+      customerSearch.addEventListener("input", () => {
+        const selectedOption = managerSelect.selectedOptions[0];
+        const retainsSelection = selectedOption && selectedOption.value && customerSearch.value === selectedOption.textContent.trim();
+        customerSearch.setCustomValidity(customerSearch.value.trim() && !retainsSelection
+          ? "Choose a customer from the suggestions or create a new customer."
+          : "");
+        customerSearchStatus.textContent = customerSearch.value.trim()
+          ? "Searching customers…"
+          : "Type a name, business or email to search.";
+        renderCustomerResults();
+      });
+      customerSearch.addEventListener("keydown", (event) => {
+        const options = customerSearchResults.querySelectorAll("[data-customer-option]");
+        if (event.key === "ArrowDown" && options.length) {
+          event.preventDefault();
+          setActiveCustomer(activeCustomerIndex + 1);
+        } else if (event.key === "ArrowUp" && options.length) {
+          event.preventDefault();
+          setActiveCustomer(activeCustomerIndex < 0 ? options.length - 1 : activeCustomerIndex - 1);
+        } else if (event.key === "Enter" && !customerSearchResults.hidden && options.length) {
+          event.preventDefault();
+          const index = activeCustomerIndex < 0 ? 0 : activeCustomerIndex;
+          selectCustomer(customerOptions.find((option) => option.value === options[index].dataset.customerValue));
+        } else if (event.key === "Escape") {
+          closeCustomerResults();
+        }
+      });
+      if (createCustomerButton) {
+        const createOption = managerSelect.querySelector("option[data-create-new-customer]");
+        createCustomerButton.addEventListener("click", () => selectCustomer(createOption));
+      }
+      doc.addEventListener("click", (event) => {
+        if (!customerSearchContainer.contains(event.target)) closeCustomerResults();
+      });
+    }
     const manager = { name: $("input[data-manager-name]"), phone: $("input[data-manager-phone]"), email: $("input[data-manager-email]") };
     const passenger = { name: $("[data-passenger-name]"), phone: $("[data-passenger-phone]"), email: $("[data-passenger-email]") };
     const payer = { type: $("[data-payer-type]"), name: $("#payerName"), email: $("#payerEmail"), phone: $("#payerPhone") };
@@ -274,6 +394,10 @@
     };
     managerSelect.addEventListener("change", () => {
       const option = managerSelect.selectedOptions[0];
+      if (customerSearch && option && option.value && customerSearch.value !== option.textContent.trim()) {
+        customerSearch.value = option.textContent.trim();
+        customerSearch.setCustomValidity("");
+      }
       if (option && !option.hasAttribute("data-create-new-customer") && option.value && option.value !== currentExistingCustomerId) {
         manager.name.value = option.dataset.managerName || "";
         manager.phone.value = option.dataset.managerPhone || "";
