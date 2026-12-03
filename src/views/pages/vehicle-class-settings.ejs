@@ -15,7 +15,6 @@
         <p>Only active categories are offered when creating or pricing a booking.</p>
         <a href="/settings">Back to System Settings</a>
       </header>
-      <% if (notice === "updated") { %><section class="notice" role="status">Vehicle category status updated.</section><% } %>
       <% if (error) { %><section class="notice notice--critical" role="alert"><%= error %></section><% } %>
 
       <section class="panel rm-card" aria-labelledby="vehicle-category-list-title">

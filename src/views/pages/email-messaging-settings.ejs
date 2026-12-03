@@ -14,13 +14,11 @@
         <h1>Email</h1>
         <nav aria-label="Breadcrumb"><a href="/settings">Settings</a> <span aria-hidden="true">›</span> <a href="/settings/messaging">Messaging</a> <span aria-hidden="true">›</span> Email</nav>
       </header>
-      <% if (notice === "saved") { %><section class="notice" role="status">Email settings saved.</section><% } %>
       <% if (notice === "configuration-required") { %><section class="notice notice--critical" role="alert">Configure a valid SMTP connection before switching email on.</section><% } %>
       <% if (notice === "test-required") { %><section class="notice notice--critical" role="alert">Save the SMTP settings, test the connection, then switch email on.</section><% } %>
       <% if (notice === "mode-change-requires-off") { %><section class="notice notice--critical" role="alert">Switch email messaging off and save before changing delivery mode or SMTP settings.</section><% } %>
       <% if (notice === "invalid-mode") { %><section class="notice notice--critical" role="alert">Select a valid email delivery mode.</section><% } %>
       <% if (notice === "invalid-smtp") { %><section class="notice notice--critical" role="alert">Check the SMTP host, port, and sender address. SMTP host must be a hostname or IP address without a protocol or port.</section><% } %>
-      <% if (notice === "test-succeeded") { %><section class="notice" role="status">SMTP connection test succeeded. No email was sent.</section><% } %>
       <% if (notice === "test-failed") { %><section class="notice notice--critical" role="alert">SMTP connection test failed. Check the host, port, credentials, and network access from the web container.</section><% } %>
       <% if (notice === "encryption-key-required") { %><section class="notice notice--critical" role="alert">Email credentials cannot be saved. Configure the existing STRIPE_CONFIG_ENCRYPTION_KEY on the server.</section><% } %>
       <section class="panel rm-card">

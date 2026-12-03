@@ -16,13 +16,10 @@
         </ol>
       </nav>
       <h1>${title}</h1>
-      <p class="notice poi-management__notice" role="status"><strong>Configuration only.</strong> POI Fees are not applied to booking prices, totals, customer charges, or payments. Airports and Airport Fees remain separately managed.</p>
       <nav class="poi-management__nav" aria-label="System Settings destinations">
         <a href="/settings/pois"${page === "pois" ? ' aria-current="page"' : ""}>POIs</a>
         <a href="/settings/poi-fees"${page === "fees" ? ' aria-current="page"' : ""}>POI Fees</a>
       </nav>
-      ${saved ? `<p class="notice poi-management__success" role="status">${page === "pois" ? "POI" : "POI Fee"} saved.</p>` : ""}
-      ${deleted ? `<p class="notice poi-management__success" role="status">${page === "pois" ? "POI" : "POI Fee"} deleted.</p>` : ""}
       ${hasFees ? `<p class="notice poi-management__error" role="alert">This POI has active fees. Delete or reassign its fee records before deleting the POI.</p>` : ""}
       ${page === "pois" ? `
         <p class="poi-management__intro">Manage general operational places such as hotels, railway stations, and hospitals. The configured display name is the POI’s identity; the selected Google Place is saved separately as its navigation location.</p>
@@ -176,7 +173,7 @@
                     <form method="post" action="/settings/poi-fees/${encodeURIComponent(fee.id)}/delete">
                       ${locals.csrfField || ""}
                       <h3 id="poi-fee-delete-title-${fee.id}">Delete this POI Fee?</h3>
-                      <p>${fee.poiDisplayName} — ${fee.action}. This fee is configuration only and is not applied to booking prices.</p>
+                      <p>${fee.poiDisplayName} — ${fee.action}.</p>
                       <div class="poi-management__actions">
                         <button class="button button--primary" type="submit">Confirm delete</button>
                         <button class="button button--secondary" type="button" data-poi-delete-cancel>Cancel</button>

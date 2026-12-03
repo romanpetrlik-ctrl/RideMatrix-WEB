@@ -15,9 +15,6 @@
       <span>While inactive, New Booking quotes that enter this scheme show the charge as unresolved and have no confirmed total.</span>
     </div>
   <% } %>
-  <% if (view.saved === "saved") { %><p class="notice road-charge-schedule__saved" role="status">Changes saved as version <%= view.version %>. Edited schedules are inactive until verified and enabled again.</p><% } %>
-  <% if (view.saved === "enabled") { %><p class="notice road-charge-schedule__saved" role="status">Schedule enabled as version <%= view.version %>.</p><% } %>
-  <% if (view.saved === "disabled") { %><p class="notice road-charge-schedule__saved" role="status">Schedule disabled as version <%= view.version %>.</p><% } %>
   <% if (view.formError) { %><div class="notice road-charge-schedule__error" role="alert"><%= view.formError %></div><% } %>
 
   <section class="road-charge-schedule__activation" aria-labelledby="road-charge-activation-title">

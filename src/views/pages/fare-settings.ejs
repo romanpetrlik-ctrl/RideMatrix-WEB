@@ -17,12 +17,10 @@
         </ol>
       </nav>
       <h1>${title}</h1>
-      <p class="notice fare-settings__access" role="status"><strong>Access granted.</strong> Granted by your current session role(s): ${grantedByLabel}.</p>
-      ${saved ? `<p class="notice fare-settings__saved" role="status">Fare settings saved.</p>` : ""}
       ${formError ? `<div class="notice fare-settings__error" role="alert">${formError}</div>` : ""}
 
       ${!category ? `
-        <p class="fare-settings__intro">Configure fare-related settings. Active settings affect new booking quotes where a pricing calculation is implemented; configuration-only and placeholder items are identified on their pages.</p>
+        <p class="fare-settings__intro">Configure fare-related settings.</p>
         <nav class="fare-settings__categories" aria-label="Fare Settings categories">
           ${categories.map((item) => `
             <a class="fare-settings__category" href="/settings/fare-settings/${item.slug}">
@@ -34,18 +32,10 @@
         </nav>
       ` : !category.configurable ? `
         <p class="fare-settings__intro">${category.description}</p>
-        <div class="notice fare-settings__placeholder" role="status">
-          <strong>Configuration placeholder.</strong> This category is reserved for future configuration. No fare rules or pricing behavior are configured here.
-        </div>
       ` : `
         <p class="fare-settings__intro">${category.description}</p>
-        ${category.slug !== "distance-slabs" && category.slug !== "additional-distance-slabs" && category.slug !== "dead-mileage-settings" && category.slug !== "location-based-discounts" && category.slug !== "operational-base-radius-discounts" ? `<div class="notice fare-settings__configuration-only" role="status">
-          Saved settings affect booking prices only where a pricing calculation is implemented; see the notes on this page. Time values use <strong>Europe/London</strong> local time where applicable.
-        </div>` : ""}
         ${category.slug === "minimum-fare-rules" ? `
-          <div class="notice fare-settings__configuration-only" role="status">
-            This saves configuration only; no fare is calculated or applied and booking totals are unchanged. The intended future rule is <code>base fare = max(distance-slabs fare, configured minimum base fare)</code>. Airport fees are separate and are not included in the minimum.
-          </div>
+          <p class="fare-settings__help">A matching minimum raises the base fare to the configured amount when it exceeds the Distance Slabs fare. Airport fees remain separate.</p>
           <p class="fare-settings__help">Select a RideMatrix-managed airport or point of interest by its internal ID. The rule is associated whenever that location is the journey origin or destination; the other endpoint's distance does not affect the match.</p>
           <form class="fare-settings__form fare-settings__rule-card" method="post" action="/settings/fare-settings/${category.slug}" data-fare-rule-form>
             ${locals.csrfField || ""}
@@ -103,9 +93,7 @@
             }).join("") : `<p>No minimum fare rules have been configured.</p>`}
           </section>
         ` : category.slug === "fixed-fares" ? `
-          <div class="notice fare-settings__configuration-only" role="status">
-            This saves configuration only. It does not decide whether a fixed fare overrides or combines with Distance Slabs and does not change booking totals. A fixed fare is directional: origin → destination. Configure the reverse journey separately if required.
-          </div>
+          <p class="fare-settings__help">Fixed fares are directional: origin → destination. Configure the reverse journey separately if required.</p>
           <p class="fare-settings__help">Managed airports and other points of interest are identified by their RideMatrix internal record ID. Ordinary-address criteria use an explicitly selected UK full postcode or outward code; the chosen scope is preserved. No ambiguous formatted-address-only matching is used.</p>
           <section class="fare-settings__rule-list" aria-labelledby="fixed-fare-list-title">
             <h2 id="fixed-fare-list-title">Fixed fare records</h2>
@@ -178,9 +166,7 @@
             ${configuration.fixedFares.length ? "" : `<p>No fixed fares have been configured.</p>`}
           </section>
         ` : category.slug === "dead-mileage-settings" ? `
-          <div class="notice fare-settings__configuration-only" role="status">
-            When enabled, the fee is (nearest of pick-up or drop-off distance from the operational base − free radius) × rate per mile, straight-line distance. It is added to the calculated price. Bookings without verified coordinates keep the price incomplete.
-          </div>
+          <p class="fare-settings__help">When active, the fee is the distance from the nearer journey endpoint to the operational base beyond the free radius, multiplied by the per-mile rate.</p>
           ${operationalBaseVerified ? `
             <p class="fare-settings__help">The circle is centred on the verified coordinates from the existing operational-base record (${operationalBase.latitude}, ${operationalBase.longitude}). The address is not copied into Fare Settings.</p>
             <form class="fare-settings__form" method="post" action="/settings/fare-settings/${category.slug}">
@@ -212,9 +198,6 @@
             </div>
           `}
         ` : category.slug === "distance-slabs" ? `
-          <div class="notice fare-settings__configuration-only" role="status">
-            This is one shared base distance-rate table for all vehicle categories. Vehicle-category uplifts are configured separately in future work. This saves configuration only; it is not a booking quote and does not calculate or change booking fares or totals.
-          </div>
           <form class="fare-settings__form" method="post" action="/settings/fare-settings/${category.slug}" data-distance-slab-form>
             ${locals.csrfField || ""}
             <input type="hidden" name="baseVersion" value="${currentVersion}" />
@@ -225,14 +208,11 @@
             <div class="fare-settings__actions"><button class="button button--primary" type="submit">Save distance slabs</button></div>
           </form>
         ` : category.slug === "additional-distance-slabs" ? `
-          <div class="notice fare-settings__configuration-only" role="status">
-            <strong>Configuration only — not yet used to price bookings.</strong> Additional distance slab sets are saved for future pricing work. No booking matching, pricing table, fare calculation, New Booking behaviour or booking total uses them yet, and the base <a href="/settings/fare-settings/distance-slabs">Distance slabs</a> are unchanged.
-          </div>
           ${locals.additionalRemoveSet ? (() => { const set = locals.additionalRemoveSet; return `
             <section class="fare-settings__rule-card fare-settings__additional-remove" aria-labelledby="additional-remove-title">
               <h2 id="additional-remove-title">Remove “${set.name}”?</h2>
               <p><strong>Linked to:</strong> ${set.targetLabel}</p>
-              <p>This removes the set from the current configuration. The removal is saved as a new configuration history version with your name and the time; earlier versions remain in history. Base distance slabs are not affected.</p>
+              <p>This removes the set from the current configuration. Base distance slabs are not affected.</p>
               <form class="fare-settings__actions" method="post" action="/settings/fare-settings/additional-distance-slabs">
                 ${locals.csrfField || ""}
                 <input type="hidden" name="baseVersion" value="${currentVersion}" />
@@ -308,9 +288,6 @@
             </section>
           `}
         ` : category.slug === "location-based-discounts" ? `
-          <div class="notice fare-settings__configuration-only" role="status" data-location-discount-pricing-note>
-            <strong>Configuration only — discounts are not yet applied to booking prices.</strong> The fare calculation service applies these rules to the standard Distance Slabs base fare when it is given a journey's structured endpoints, but no booking workflow supplies those inputs yet, so New Booking behaviour, booking totals and customer charges are unchanged.
-          </div>
           <section class="fare-settings__discount-semantics" aria-labelledby="discount-semantics-title">
             <h2 id="discount-semantics-title">How a location-based discount matches</h2>
             <ul class="fare-settings__help-list">
@@ -330,7 +307,7 @@
               <h2 id="discount-remove-title">Remove “${rule.name}”?</h2>
               <p><strong>Location:</strong> ${rule.locationLabel}</p>
               <p><strong>Postcode entries (${rule.precisionLabel}):</strong> ${rule.postcodes.join(", ")}</p>
-              <p>This removes the rule from the current configuration. The removal is saved as a new configuration history version with your name and the time; earlier versions remain in history.</p>
+              <p>This removes the rule from the current configuration.</p>
               <form class="fare-settings__actions" method="post" action="/settings/fare-settings/location-based-discounts">
                 ${locals.csrfField || ""}
                 <input type="hidden" name="baseVersion" value="${currentVersion}" />
@@ -434,9 +411,6 @@
             </section>
           `}
         ` : category.slug === "operational-base-radius-discounts" ? `
-          <div class="notice fare-settings__configuration-only" role="status" data-radius-discount-pricing-note>
-            <strong>Not yet applied to booking prices.</strong> The fare calculation service applies these rules to the standard Distance Slabs base fare when it is given a journey's structured endpoints and coordinates, but no booking workflow supplies those inputs yet, so New Booking behaviour, booking totals and customer charges are unchanged.
-          </div>
           ${operationalBaseVerified
             ? `<p class="fare-settings__help" data-radius-discount-centre>Every radius is measured from the verified operational-base coordinates (${operationalBase.latitude}, ${operationalBase.longitude}). The address is not copied here, and the dead-mileage free radius is separate and unchanged.</p>`
             : `<div class="notice fare-settings__error" role="alert"><strong>The operational base has no verified coordinates.</strong> Radius discounts cannot be saved or enabled, and any journey they would govern is reported as unresolved. Complete or correct the existing operational-base location; no postcode centroid or other point is substituted.</div>`}
@@ -457,7 +431,7 @@
               <h2 id="radius-discount-remove-title">Remove “${rule.name}”?</h2>
               <p><strong>Location:</strong> ${rule.locationLabel}</p>
               <p><strong>Radius:</strong> ${rule.radiusMiles} miles from the operational base</p>
-              <p>This removes the rule from the current configuration. The removal is saved as a new configuration history version with your name and the time; earlier versions remain in history.</p>
+              <p>This removes the rule from the current configuration.</p>
               <form class="fare-settings__actions" method="post" action="/settings/fare-settings/operational-base-radius-discounts">
                 ${locals.csrfField || ""}
                 <input type="hidden" name="baseVersion" value="${currentVersion}" />
@@ -583,19 +557,10 @@
               </div>
               <p class="fare-settings__help fare-settings__wide">This window repeats every day, 24/7/365, including windows that cross midnight. It is start-inclusive and end-exclusive and is intended to match the scheduled service/pick-up time, not booking creation time. Start and end must differ.</p>
             </fieldset>
-            <div class="notice fare-settings__configuration-only" role="status">
-              Time values use <strong>Europe/London</strong> local time. The percentage is calculated from the ride fare (Distance Slabs after any minimum fare), before discounts. Airport, POI, road, tunnel, dead-mileage and other separate fees or charges are excluded.
-            </div>
             ${Object.keys(errors).length ? `<div class="notice fare-settings__error" role="alert"><strong>Correct the highlighted fields before saving.</strong></div>` : ""}
             <div class="fare-settings__actions"><button class="button button--primary" type="submit">Save fare surcharge settings</button></div>
           </form>
         ` : `
-          <div class="notice fare-settings__precedence" role="status">
-            <strong>Precedence:</strong> if the scheduled service/pick-up time falls within an enabled bank holiday period, that period's surcharge takes precedence; it is not combined with the daily surcharge. Otherwise the daily window may be applicable.
-          </div>
-          <div class="notice fare-settings__configuration-only" role="status">
-            Periods use <strong>Europe/London</strong> local time. The percentage is calculated from the ride fare (Distance Slabs after any minimum fare), before discounts. Airport, POI, road, tunnel, dead-mileage and other separate fees or charges are excluded.
-          </div>
           <form class="fare-settings__form" method="post" action="/settings/fare-settings/${category.slug}" data-bank-holiday-form>
             ${locals.csrfField || ""}
             <input type="hidden" name="baseVersion" value="${currentVersion}" />
@@ -654,16 +619,16 @@
             </fieldset>
           </template>
         `}
-        <section class="fare-settings__history" aria-labelledby="fare-settings-history-title">
-          <h2 id="fare-settings-history-title">Configuration history</h2>
-          ${history.entries.length ? `
+        ${history.entries.length ? `
+          <section class="fare-settings__history" aria-labelledby="fare-settings-history-title">
+            <h2 id="fare-settings-history-title">Configuration history</h2>
             ${history.href ? `<p class="configuration-history__summary">Showing the ${history.entries.length} most recent of ${history.total} versions, newest first.</p>` : ""}
             <ol>
               ${history.entries.map((entry) => `<li><strong>Version ${entry.version}</strong> — ${entry.actorEmail}, ${entry.createdAt}</li>`).join("")}
             </ol>
             ${history.href ? `<p class="configuration-history__more"><a href="${history.href}">View all history<span class="visually-hidden"> for Fare Settings configuration</span></a></p>` : ""}
-          ` : `<p>No changes have been saved yet.</p>`}
-        </section>
+          </section>
+        ` : ""}
         <script src="/js/distance-slab-calculator.js" defer></script>
         <script src="/js/fare-settings.js" defer></script>
       `}

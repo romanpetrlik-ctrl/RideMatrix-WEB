@@ -14,10 +14,6 @@
         <h1>Stripe</h1>
         <nav aria-label="Breadcrumb"><a href="/settings">Settings</a> <span aria-hidden="true">›</span> Payments <span aria-hidden="true">›</span> Stripe</nav>
       </header>
-      <% if (notice === "saved") { %><section class="notice" role="status">Credentials saved securely. Stripe payments are Off until the connection is tested and activated.</section><% } %>
-      <% if (notice === "tested") { %><section class="notice" role="status">Stripe connection tested successfully.</section><% } %>
-      <% if (notice === "enabled") { %><section class="notice" role="status">Stripe payments are On.</section><% } %>
-      <% if (notice === "disabled") { %><section class="notice" role="status">Stripe payments are Off.</section><% } %>
       <% if (notice === "invalid") { %><section class="notice notice--critical" role="alert">Credentials could not be saved. Check their format and the server encryption-key configuration.</section><% } %>
       <% if (notice === "pending-payments") { %><section class="notice notice--critical" role="alert">Resolve outstanding Stripe payments before changing mode or credentials.</section><% } %>
       <% if (notice === "stripe-active") { %><section class="notice notice--critical" role="alert">Switch Stripe payments off before changing the mode or credentials.</section><% } %>
