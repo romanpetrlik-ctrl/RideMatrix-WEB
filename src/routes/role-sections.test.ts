@@ -2843,7 +2843,8 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     assert.match(initialBody, /Add surcharge period/);
     assert.match(initialBody, /type="datetime-local"/);
     assert.match(initialBody, /name="periodsSubmitted" value="yes"/);
-    assert.doesNotMatch(initialBody, /Access granted|Fare settings saved|configuration only|Saved precedence|The percentage is calculated from the ride fare/);
+    assert.doesNotMatch(initialBody, /Access granted|Fare settings saved|configuration only|Saved precedence/);
+    assert.match(initialBody, /The percentage is calculated from the ride fare \(Distance Slabs after any minimum fare\), before discounts/);
     const postForm = async (version: string, values: Record<string, string>) => {
       const headers = withSession(sessionCookie, ["superuser"]);
       const page = await fetch(`${baseUrl}${path}`, { headers });
@@ -2921,7 +2922,9 @@ describe("role workspaces authorize against the /auth/session role contract", ()
 
     const savedPage = await fetch(`${baseUrl}${path}`, { headers: withSession(sessionCookie, ["superuser"]) });
     const savedBody = await savedPage.text();
-    assert.doesNotMatch(savedBody, /Access granted|Fare settings saved|Saved precedence|The percentage is calculated from the ride fare/);
+    assert.doesNotMatch(savedBody, /Access granted|Fare settings saved|Saved precedence/);
+    assert.match(savedBody, /that period's surcharge takes precedence; it is not combined with the daily surcharge/);
+    assert.match(savedBody, /The percentage is calculated from the ride fare \(Distance Slabs after any minimum fare\), before discounts/);
     assert.match(savedBody, /Configuration history/);
   });
 

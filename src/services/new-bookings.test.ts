@@ -8,6 +8,7 @@ import {
   BOOKING_COUNT_FIELDS,
   NEW_CUSTOMER_SELECTION_VALUE,
   cargoSummary,
+  defaultOnlineBookingDateTime,
   defaultServiceDateTime,
   isFiveMinuteTime,
   quoteNewBooking,
@@ -105,6 +106,14 @@ test("time options are 24-hour HH:mm in five-minute steps, in the service timezo
   assert.equal(serviceLocalToUtc("2027-01-15", "10:00").toISOString(), "2027-01-15T10:00:00.000Z");
   assert.equal(serviceLocalToUtc("2027-07-15", "10:00").toISOString(), "2027-07-15T09:00:00.000Z");
   assert.deepEqual(defaultServiceDateTime(new Date("2027-07-15T09:01:30Z")), { date: "2027-07-15", time: "10:05" });
+  assert.deepEqual(
+    defaultOnlineBookingDateTime(new Date("2027-03-10T09:55:40Z"), 12),
+    { date: "2027-03-10", time: "22:00" }
+  );
+  assert.deepEqual(
+    defaultOnlineBookingDateTime(new Date("2027-03-10T20:01:00Z"), 12),
+    { date: "2027-03-11", time: "08:05" }
+  );
 });
 
 test("passenger is synchronized with the booking manager on the server when the checkbox is ticked", async () => {
@@ -151,6 +160,28 @@ test("vehicle category is required and unrecognized categories are rejected on t
   const selected = await validateNewBooking(readNewBookingDraft(body()), reference, dependencies, loadManager);
   assert.deepEqual(selected.errors, []);
   assert.equal(selected.booking?.pricingInputs.vehicleClassKey, "standard_sedan_hatchback");
+});
+
+test("booking payment methods are validated against the enabled settings", async () => {
+  const cardInVehicle = await validateNewBooking(
+    readNewBookingDraft(body({ paymentMethod: "card-in-vehicle" })),
+    reference,
+    dependencies,
+    loadManager,
+    ["invoice", "card-in-vehicle"]
+  );
+  assert.deepEqual(cardInVehicle.errors, []);
+  assert.equal(cardInVehicle.booking?.paymentMethod, "card-in-vehicle");
+
+  const disabled = await validateNewBooking(
+    readNewBookingDraft(body({ paymentMethod: "payment-link" })),
+    reference,
+    dependencies,
+    loadManager,
+    ["invoice"]
+  );
+  assert.equal(disabled.booking, null);
+  assert.ok(disabled.errors.some((error) => error.field === "paymentMethod"));
 });
 
 test("new individual customer details validate and become the booking manager without creating records during quote validation", async () => {

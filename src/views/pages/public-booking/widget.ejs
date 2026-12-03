@@ -18,19 +18,19 @@
         <div class="booking-widget__row">
           <div class="booking-widget__field">
             <label for="widget-date">Date</label>
-            <input id="widget-date" name="serviceDate" type="date" required>
+            <input id="widget-date" name="serviceDate" type="date" value="<%= defaultServiceDate %>" required>
           </div>
           <div class="booking-widget__field">
             <label class="form-field__label" for="widget-hour">Time (24-hour)</label>
             <div class="new-booking-time">
               <label class="visually-hidden" for="widget-hour">Hours</label>
               <select id="widget-hour" required>
-                <% timeHourOptions.forEach((hour) => { %><option value="<%= hour %>"><%= hour %></option><% }) %>
+                <% timeHourOptions.forEach((hour) => { %><option value="<%= hour %>" <%= defaultServiceTime.slice(0, 2) === hour ? "selected" : "" %>><%= hour %></option><% }) %>
               </select>
               <span aria-hidden="true">:</span>
               <label class="visually-hidden" for="widget-minute">Minutes</label>
               <select id="widget-minute" required>
-                <% timeMinuteOptions.forEach((minute) => { %><option value="<%= minute %>"><%= minute %></option><% }) %>
+                <% timeMinuteOptions.forEach((minute) => { %><option value="<%= minute %>" <%= defaultServiceTime.slice(3, 5) === minute ? "selected" : "" %>><%= minute %></option><% }) %>
               </select>
             </div>
           </div>
@@ -48,6 +48,6 @@
       </section>
     </main>
     <script src="/js/google-map-preview.js" defer></script>
-    <script src="/js/booking-widget.js" defer></script>
+    <script src="/js/booking-widget.js?v=20261203-1" defer></script>
   </body>
 </html>

@@ -16,6 +16,7 @@ test("System settings navigation uses the shared admin action-button style", () 
   const settingsNavigation = template.split('class="system-settings-destinations"')[1]?.split("</nav>")[0] ?? "";
 
   assert.match(settingsNavigation, /class="button button--admin-cta" href="\/settings\/payments\/stripe">Stripe \(On\/Off\)<\/a>/);
+  assert.match(settingsNavigation, /class="button button--admin-cta" href="\/settings\/payments\/methods">Payment methods<\/a>/);
   assert.match(settingsNavigation, /class="button button--admin-cta" href="\/settings\/messaging\/email">Email \(On\/Off\)<\/a>/);
   assert.match(settingsNavigation, /class="button button--admin-cta" href="\/settings\/booking-integrations">Booking Integrations<\/a>/);
   assert.match(settingsNavigation, /class="button button--admin-cta" href="\/settings\/vehicle-categories">Vehicle categories<\/a>/);

@@ -20,7 +20,7 @@
       ${formError ? `<div class="notice fare-settings__error" role="alert">${formError}</div>` : ""}
 
       ${!category ? `
-        <p class="fare-settings__intro">Configure fare-related settings.</p>
+        <p class="fare-settings__intro">Configure fare-related settings. Active settings affect new booking quotes where a pricing calculation is implemented; configuration-only and placeholder items are identified on their pages.</p>
         <nav class="fare-settings__categories" aria-label="Fare Settings categories">
           ${categories.map((item) => `
             <a class="fare-settings__category" href="/settings/fare-settings/${item.slug}">
@@ -557,10 +557,19 @@
               </div>
               <p class="fare-settings__help fare-settings__wide">This window repeats every day, 24/7/365, including windows that cross midnight. It is start-inclusive and end-exclusive and is intended to match the scheduled service/pick-up time, not booking creation time. Start and end must differ.</p>
             </fieldset>
+            <div class="notice fare-settings__configuration-only" role="status">
+              Time values use <strong>Europe/London</strong> local time. The percentage is calculated from the ride fare (Distance Slabs after any minimum fare), before discounts. Airport, POI, road, tunnel, dead-mileage and other separate fees or charges are excluded.
+            </div>
             ${Object.keys(errors).length ? `<div class="notice fare-settings__error" role="alert"><strong>Correct the highlighted fields before saving.</strong></div>` : ""}
             <div class="fare-settings__actions"><button class="button button--primary" type="submit">Save fare surcharge settings</button></div>
           </form>
         ` : `
+          <div class="notice fare-settings__precedence" role="status">
+            <strong>Precedence:</strong> if the scheduled service/pick-up time falls within an enabled bank holiday period, that period's surcharge takes precedence; it is not combined with the daily surcharge. Otherwise the daily window may be applicable.
+          </div>
+          <div class="notice fare-settings__configuration-only" role="status">
+            Periods use <strong>Europe/London</strong> local time. The percentage is calculated from the ride fare (Distance Slabs after any minimum fare), before discounts. Airport, POI, road, tunnel, dead-mileage and other separate fees or charges are excluded.
+          </div>
           <form class="fare-settings__form" method="post" action="/settings/fare-settings/${category.slug}" data-bank-holiday-form>
             ${locals.csrfField || ""}
             <input type="hidden" name="baseVersion" value="${currentVersion}" />
