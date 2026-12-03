@@ -3,8 +3,7 @@
   <%- include("../../partials/head", { title, appTitle }) %>
   <body class="booking-widget-body">
     <main class="booking-widget" data-booking-widget data-maps-key="<%= mapsBrowserApiKey %>">
-      <h1>Book a journey</h1>
-      <p class="booking-widget__intro">Enter your outbound journey details to see an indicative one-way price range across our available vehicle categories.</p>
+      <h2>Fare checker</h2>
       <form data-widget-form novalidate>
         <div class="booking-widget__field">
           <label for="widget-pickup">From</label>
@@ -42,7 +41,6 @@
       <section class="booking-widget__estimate" data-widget-estimate hidden aria-live="polite">
         <p class="booking-widget__estimate-label">Indicative price range</p>
         <p class="booking-widget__estimate-value" data-estimate-value></p>
-        <p class="booking-widget__estimate-note">This range is for the outbound journey only. A return journey is priced separately when you complete the booking details. Fares use the driving route and distance returned by Google Maps; route choice can vary and is not guaranteed to be the fastest or shortest.</p>
         <form method="post" action="/public-booking/start" target="_top" data-widget-start>
           <input type="hidden" name="widgetToken" data-widget-token>
           <button class="button button--primary" type="submit">Book Now</button>

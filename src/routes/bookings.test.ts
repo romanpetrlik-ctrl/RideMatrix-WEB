@@ -237,8 +237,10 @@ test("public widget loads without a staff session and estimates an indicative cl
     const html = await response.text();
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("content-security-policy"), "frame-ancestors *");
-    assert.match(html, /<title>Book a journey<\/title>/);
+    assert.match(html, /<title>Fare checker<\/title>/);
+    assert.match(html, /<h2>Fare checker<\/h2>/);
     assert.doesNotMatch(html, /operator branding|operator logo|<img|RideMatrix/);
+    assert.doesNotMatch(html, /Enter your outbound journey details|This range is for the outbound journey only/);
     assert.match(html, /data-widget-form/);
     assert.match(html, /From/);
     assert.match(html, /Book Now/);

@@ -372,6 +372,30 @@ test("enabled surcharges and matching fixed fares are surfaced as unresolved rat
   assert.equal(price.total, null);
 });
 
+test("a Christmas bank-holiday period matches its UK local time but leaves the fare unresolved", () => {
+  const price = priceBooking(
+    inputs({ serviceDate: "2026-12-25", serviceTime: "10:30" }),
+    context({
+      configuration: {
+        bankHolidaySurcharge: {
+          enabled: true,
+          periods: [{
+            label: "Christmas",
+            startDateTime: "2026-12-24T18:00",
+            endDateTime: "2026-12-27T06:00",
+            percentage: "35"
+          }]
+        }
+      }
+    })
+  );
+  const surcharge = one(price.lines, "time-surcharge");
+  assert.equal(surcharge.status, "unresolved");
+  assert.match(surcharge.basis, /booking-price basis has not been defined/);
+  assert.equal(price.status, "incomplete");
+  assert.equal(price.total, null);
+});
+
 test("unknown postcodes keep potentially matching fixed fares unresolved", () => {
   const fixedFares = [{
     id: "postcode-fare",

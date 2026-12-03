@@ -5298,18 +5298,10 @@ button:visited,
   font-family: "Open Sans", sans-serif;
 }
 
-.booking-widget h1 {
+.booking-widget h2 {
   margin: 0.5rem 0;
   text-align: center;
   font-size: 1.5rem;
-}
-
-.booking-widget__intro,
-.booking-widget__estimate-note {
-  margin: 0 0 1rem;
-  color: var(--rm-muted, #555);
-  font-size: 0.9rem;
-  text-align: center;
 }
 
 .booking-widget__field {
@@ -5421,14 +5413,10 @@ button:visited,
 }
 
 .booking-widget__estimate-value {
-  margin: 0.35rem 0;
+  margin: 0.35rem 0 0;
   color: var(--rm-walnut, #573c2b);
   font-size: 1.7rem;
   font-weight: 700;
-}
-
-.booking-widget__estimate-note {
-  margin-bottom: 0.8rem;
 }
 
 .public-booking-email-page {
