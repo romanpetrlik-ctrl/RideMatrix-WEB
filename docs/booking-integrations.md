@@ -130,7 +130,8 @@ and booking submissions; dispatcher-created bookings are not restricted.
 
 The full public booking form starts at `https://app.ridematrix.uk/booking`.
 The optional responsive widget remains available at
-`https://app.ridematrix.uk/booking-widget`. Embed it with the loader script;
+`https://app.ridematrix.uk/booking-widget`. The embed code is available in
+**System Settings → Web → Booking widget**. You can also embed it with the loader script;
 the parent container controls its width, and the loader adjusts the iframe
 height automatically:
 

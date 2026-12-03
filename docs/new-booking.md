@@ -22,7 +22,7 @@ Each line is separate and fees are never folded into the ride fare.
 - **Booking payment method** – independently records Card / online payment, Bank transfer, Card, or Payment link. It does not affect road-charge pricing or imply anything about TfL Auto Pay.
 - **Unresolved charge types** – the application has no reliable rate source for these, so they are never estimated:
   - tolls reported by the route that are not an identified tunnel crossing (no toll schedule; Dartford is not priced);
-  - daily/bank-holiday surcharges and fixed fares that match the journey (their booking basis is not defined);
+  - fixed fares that match the journey (their booking basis is not defined);
   - dead mileage (assessed on the booking assignment page).
   If one of these applies, or the route or required configuration is missing, the price is **incomplete**.
 

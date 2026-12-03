@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+  <%- include("../partials/head", { title, appTitle }) %>
+  <body>
+    <%- include("../partials/system-status-bar", {
+      appTitle,
+      systemStatus: "System settings",
+      currentUserEmail: email,
+      currentUserHref: "/account"
+    }) %>
+    <%- include("../partials/header", { appTitle }) %>
+    <main class="container rm-page-shell">
+      <header class="new-booking-page__title">
+        <h1>Payment methods</h1>
+        <nav aria-label="Breadcrumb"><a href="/settings">Settings</a> <span aria-hidden="true">›</span> Payments <span aria-hidden="true">›</span> Payment methods</nav>
+      </header>
+      <% if (notice === "saved") { %><section class="notice" role="status">Booking payment methods saved.</section><% } %>
+      <% if (notice === "invalid") { %><section class="notice notice--critical" role="alert">Keep at least one payment method enabled and select only supported methods.</section><% } %>
+      <section class="panel rm-card">
+        <h2>Available for internal bookings</h2>
+        <p>Choose which payment methods appear in the internal New Booking form. This does not change public bookings, which continue to use Stripe Payment link.</p>
+        <p>Stripe availability and credentials are managed separately in <a href="/settings/payments/stripe">Stripe settings</a>.</p>
+        <form method="post" action="/settings/payments/methods">
+          <%- locals.csrfField || "" %>
+          <% settings.forEach((method) => { %>
+            <div class="form-field form-field--checkbox">
+              <label for="paymentMethod-<%= method.value %>">
+                <input
+                  id="paymentMethod-<%= method.value %>"
+                  type="checkbox"
+                  name="enabledMethods"
+                  value="<%= method.value %>"
+                  <%= method.enabled ? "checked" : "" %>
+                >
+                <%= method.label %>
+              </label>
+            </div>
+          <% }); %>
+          <button class="button button--primary" type="submit">Save payment methods</button>
+        </form>
+      </section>
+    </main>
+    <%- include("../partials/footer") %>
+  </body>
+</html>

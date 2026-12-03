@@ -357,7 +357,7 @@ test("unresolved route, tolls, zones, parking and waiting make the price incompl
   assert.match(one(noSlabs.lines, "ride-fare").basis, /No valid Distance Slabs/);
 });
 
-test("enabled surcharges and matching fixed fares are surfaced as unresolved rather than ignored", () => {
+test("daily surcharge is calculated from the ride fare while matching fixed fare stays unresolved", () => {
   const price = priceBooking(
     inputs({ serviceTime: "23:30", stops: { pickup: poiStop("poi-a"), vias: [], dropoff: poiStop("poi-b") } }),
     context({
@@ -367,9 +367,58 @@ test("enabled surcharges and matching fixed fares are surfaced as unresolved rat
       }
     })
   );
-  assert.equal(one(price.lines, "time-surcharge").status, "unresolved");
+  const surcharge = one(price.lines, "time-surcharge");
+  assert.equal(surcharge.status, "applied");
+  assert.equal(surcharge.amount, "4.60");
+  assert.match(surcharge.basis, /ride fare \(£23\.00\) only, before discounts; separate fees and charges are excluded/);
   assert.equal(one(price.lines, "fixed-fare").status, "unresolved");
   assert.equal(price.total, null);
+});
+
+test("surcharge percentages retain their configured decimal precision", () => {
+  const price = priceBooking(
+    inputs({ serviceTime: "23:30" }),
+    context({
+      configuration: {
+        dailySurcharge: { enabled: true, percentage: "2.588", startTime: "22:00", endTime: "06:00" }
+      }
+    })
+  );
+  assert.equal(one(price.lines, "time-surcharge").amount, "0.60");
+});
+
+test("a Christmas bank-holiday surcharge uses only ride fare and takes precedence over the daily surcharge", () => {
+  const price = priceBooking(
+    inputs({
+      serviceDate: "2026-12-25",
+      serviceTime: "10:30",
+      stops: { pickup: airportStop("rm-lhr"), vias: [], dropoff: airportStop("rm-lgw") }
+    }),
+    context({
+      configuration: {
+        dailySurcharge: { enabled: true, percentage: "20", startTime: "10:00", endTime: "11:00" },
+        bankHolidaySurcharge: {
+          enabled: true,
+          periods: [{
+            label: "Christmas",
+            startDateTime: "2026-12-24T18:00",
+            endDateTime: "2026-12-27T06:00",
+            percentage: "35"
+          }]
+        }
+      },
+      route: route("12")
+    })
+  );
+  const surcharge = one(price.lines, "time-surcharge");
+  assert.equal(surcharge.status, "applied");
+  assert.equal(surcharge.label, "Time-based fare surcharge — Christmas");
+  assert.equal(surcharge.amount, "8.05");
+  assert.match(surcharge.basis, /ride fare \(£23\.00\) only, before discounts; separate fees and charges are excluded/);
+  assert.equal(one(price.lines, "airport-pickup-fee").amount, "7.00");
+  assert.equal(one(price.lines, "airport-dropoff-fee").amount, "6.00");
+  assert.equal(price.status, "complete");
+  assert.equal(price.total, "44.00");
 });
 
 test("unknown postcodes keep potentially matching fixed fares unresolved", () => {

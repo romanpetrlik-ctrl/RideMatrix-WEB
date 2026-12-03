@@ -87,6 +87,7 @@ import {
   getBookingIntegrationSettings,
   isOnlineBookingAllowed
 } from "../services/booking-integration-settings";
+import { getEnabledBookingPaymentMethods } from "../services/booking-payment-method-settings";
 
 export type BookingsRouterOptions = {
   appTitle: string;
@@ -107,6 +108,7 @@ export type BookingsRouterOptions = {
   listPublicVehicleClasses?: typeof listVehicleClassesWithActiveVehicles;
   loadOperatorBranding?: typeof getOperatorBrandingSettings;
   loadMinimumOnlineBookingNoticeHours?: () => Promise<number>;
+  listEnabledPaymentMethods?: typeof getEnabledBookingPaymentMethods;
   publicBookingFlow?: Partial<PublicBookingFlowDependencies>;
   onlineBookingAllowed?: typeof isOnlineBookingAllowed;
 };
@@ -236,6 +238,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
   const resendNotification = options.resendNotification ?? resendBookingNotification;
   const loadMinimumOnlineBookingNoticeHours = options.loadMinimumOnlineBookingNoticeHours
     ?? (async () => (await getBookingIntegrationSettings()).minimumOnlineNoticeHours);
+  const listEnabledPaymentMethods = options.listEnabledPaymentMethods ?? getEnabledBookingPaymentMethods;
   const publicFlowServices: PublicBookingFlowDependencies = {
     createWidgetDraft: createPublicBookingWidgetDraft,
     beginFlow: beginPublicBookingFlow,
@@ -322,6 +325,9 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       : null;
     const maps = mapConfiguration();
     const counts = Object.fromEntries(BOOKING_COUNT_FIELDS.map(([field]) => [field, Number(draft.counts[field]) || 0])) as Parameters<typeof cargoSummary>[0];
+    const enabledPaymentMethodValues = publicContext
+      ? BOOKING_PAYMENT_METHODS.map(({ value }) => value)
+      : await listEnabledPaymentMethods();
     return res.status(status).render("pages/bookings/new", {
       title: publicContext ? "Book a journey" : "New Booking",
       appTitle: options.appTitle,
@@ -340,7 +346,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       countFields: BOOKING_COUNT_FIELDS,
       countMax: BOOKING_COUNT_MAX,
       vehicleClasses: reference.vehicleClasses,
-      paymentMethods: BOOKING_PAYMENT_METHODS,
+      paymentMethods: BOOKING_PAYMENT_METHODS.filter((method) => enabledPaymentMethodValues.includes(method.value)),
       payerTypes: BOOKING_PAYER_TYPES,
       timeHourOptions: serviceTimeHourOptions(),
       timeMinuteOptions: serviceTimeMinuteOptions(),
@@ -453,7 +459,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       res.set("Content-Security-Policy", "frame-ancestors *");
       res.set("Referrer-Policy", "no-referrer");
       return res.status(200).render("pages/public-booking/widget", {
-        title: "Book a journey",
+        title: "Fare checker",
         appTitle: "",
         mapsBrowserApiKey: maps.browserApiKey ?? "",
         timeHourOptions: serviceTimeHourOptions(),
@@ -919,7 +925,9 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
     try {
       const draft = readNewBookingDraft(req.body);
       const reference = await dependencies.loadReferenceData();
-      const { errors, booking } = await validateNewBooking(draft, reference, dependencies, getManager);
+      const { errors, booking } = await validateNewBooking(
+        draft, reference, dependencies, getManager, await listEnabledPaymentMethods()
+      );
       if (!booking) return res.status(422).json({ ok: false, errors });
       const quote = await quoteNewBooking(booking, reference, dependencies.computeRoute);
       return res.json({
@@ -944,7 +952,9 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       const actor = res.locals.bookingActor as BookingActor;
       const draft = readNewBookingDraft(req.body);
       const reference = await dependencies.loadReferenceData();
-      const { errors, booking } = await validateNewBooking(draft, reference, dependencies, getManager);
+      const { errors, booking } = await validateNewBooking(
+        draft, reference, dependencies, getManager, await listEnabledPaymentMethods()
+      );
       if (!booking) {
         return await renderForm(res, 422, draft, reference, { errors, formError: "Correct the highlighted fields before saving." });
       }

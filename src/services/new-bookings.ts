@@ -41,7 +41,8 @@ export const STOP_KEYS = ["pickup", "via1", "via2", "dropoff"] as const;
 export type StopKey = (typeof STOP_KEYS)[number];
 export const BOOKING_PAYMENT_METHODS = [
   { value: "invoice", label: "Invoice" },
-  { value: "payment-link", label: "Payment link" }
+  { value: "payment-link", label: "Payment link" },
+  { value: "card-in-vehicle", label: "By card in vehicle" }
 ] as const;
 export type BookingPaymentMethod = (typeof BOOKING_PAYMENT_METHODS)[number]["value"];
 export const BOOKING_PAYER_TYPES = [
@@ -551,7 +552,8 @@ export async function validateNewBooking(
   draft: NewBookingDraft,
   reference: PricingReferenceData,
   dependencies: Pick<NewBookingDependencies, "verifyPlace" | "now">,
-  loadManager: (customerId: string) => Promise<BookingManagerCandidate | null>
+  loadManager: (customerId: string) => Promise<BookingManagerCandidate | null>,
+  availablePaymentMethods: readonly BookingPaymentMethod[] = BOOKING_PAYMENT_METHODS.map(({ value }) => value)
 ): Promise<{ errors: BookingFieldError[]; booking: ValidatedBooking | null }> {
   const errors: BookingFieldError[] = [];
   const manager = draft.customerMode === "existing" && draft.customerId ? await loadManager(draft.customerId) : null;
@@ -580,7 +582,7 @@ export async function validateNewBooking(
       source: "manual"
     };
   }
-  if (!BOOKING_PAYMENT_METHODS.some((method) => method.value === draft.paymentMethod)) {
+  if (!availablePaymentMethods.includes(draft.paymentMethod as BookingPaymentMethod)) {
     errors.push({ field: "paymentMethod", message: "Select a payment method for this booking." });
   }
   const passengerName = draft.passengerIsManager ? managerName : draft.passengerName;

@@ -157,8 +157,10 @@ export function formatFareTotal(amount: string | null): string {
 
 function percentageOfPennies(pennies: bigint, percentage: string): bigint {
   const [whole, fraction = ""] = percentage.split(".");
-  const hundredths = BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0").slice(0, 2));
-  return (pennies * hundredths + 5_000n) / 10_000n;
+  const scale = 10n ** BigInt(fraction.length);
+  const percentageUnits = BigInt(whole || "0") * scale + BigInt(fraction || "0");
+  const denominator = scale * 100n;
+  return (pennies * percentageUnits + denominator / 2n) / denominator;
 }
 
 function money(pennies: bigint): string {
@@ -398,7 +400,39 @@ function minutesOf(time: string): number {
   return hours * 60 + minutes;
 }
 
-function surchargeLine(inputs: BookingPricingInputs, context: BookingPricingContext): PriceLine {
+function validSurchargePercentage(value: string): boolean {
+  return /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(value) && Number.isFinite(Number(value)) && Number(value) >= 0;
+}
+
+function percentageSurchargeLine(
+  label: string,
+  kind: "Daily" | "Bank-holiday",
+  percentage: string,
+  ride: PriceLine,
+  source: Record<string, unknown>
+): PriceLine {
+  if (!validSurchargePercentage(percentage)) {
+    return { type: "time-surcharge", label, status: "unresolved", amount: null, basis: `${kind} surcharge has an invalid percentage and cannot be calculated.`, source };
+  }
+  if (ride.status === "unresolved" || ride.amount === null) {
+    return { type: "time-surcharge", label, status: "unresolved", amount: null, basis: `${kind} surcharge of ${percentage}% applies, but the ride fare it is based on is unresolved.`, source };
+  }
+  const ridePennies = toPennies(ride.amount);
+  if (ridePennies === null) {
+    return { type: "time-surcharge", label, status: "unresolved", amount: null, basis: `${kind} surcharge applies, but the ride fare amount is invalid.`, source };
+  }
+  const surchargePennies = percentageOfPennies(ridePennies, percentage);
+  return {
+    type: "time-surcharge",
+    label,
+    status: surchargePennies === 0n ? "zero" : "applied",
+    amount: formatPennies(surchargePennies),
+    basis: `${kind} surcharge of ${percentage}% applied to the ride fare (£${ride.amount}) only, before discounts; separate fees and charges are excluded.`,
+    source: { ...source, calculationBase: "ride-fare-before-discount", rideFare: ride.amount }
+  };
+}
+
+function surchargeLine(inputs: BookingPricingInputs, context: BookingPricingContext, ride: PriceLine): PriceLine {
   const label = "Time-based fare surcharge";
   const local = `${inputs.serviceDate}T${inputs.serviceTime}`;
   const bankHoliday = context.configuration.bankHolidaySurcharge;
@@ -406,7 +440,7 @@ function surchargeLine(inputs: BookingPricingInputs, context: BookingPricingCont
     ? bankHoliday.periods.find((entry) => entry.startDateTime <= local && local < entry.endDateTime)
     : undefined;
   if (period) {
-    return { type: "time-surcharge", label: `${label} — ${period.label}`, status: "unresolved", amount: null, basis: `Bank-holiday surcharge ${period.percentage}% is configured for this service time, but its booking-price basis has not been defined, so it cannot be calculated.`, source: { period } };
+    return percentageSurchargeLine(`${label} — ${period.label}`, "Bank-holiday", period.percentage, ride, { period });
   }
   const daily = context.configuration.dailySurcharge;
   if (daily?.enabled && /^\d{2}:\d{2}$/.test(daily.startTime) && /^\d{2}:\d{2}$/.test(daily.endTime)) {
@@ -415,7 +449,7 @@ function surchargeLine(inputs: BookingPricingInputs, context: BookingPricingCont
     const at = minutesOf(inputs.serviceTime);
     const within = start <= end ? at >= start && at < end : at >= start || at < end;
     if (within) {
-      return { type: "time-surcharge", label: `${label} — daily ${daily.startTime}–${daily.endTime}`, status: "unresolved", amount: null, basis: `Daily surcharge ${daily.percentage}% is configured for this service time, but its booking-price basis has not been defined, so it cannot be calculated.`, source: { daily } };
+      return percentageSurchargeLine(`${label} — daily ${daily.startTime}–${daily.endTime}`, "Daily", daily.percentage, ride, { daily });
     }
   }
   return { type: "time-surcharge", label, status: "not-applicable", amount: null, basis: "No enabled daily or bank-holiday surcharge covers this service time.", source: {} };
@@ -464,8 +498,8 @@ function fixedFareLine(inputs: BookingPricingInputs, context: BookingPricingCont
 
 /**
  * Prices a booking as separately itemized lines. The ride fare is the standard Distance Slabs fare raised to any
- * minimum fare rule for the exact pickup/drop-off airport ID; at most one location discount is applied to the
- * ride fare only; every fee and charge is its own line. A total is returned only when no line is unresolved.
+ * minimum fare rule for the exact pickup/drop-off airport ID; discounts and time-based surcharges use that ride fare
+ * only, before discounts, while every fee and charge is its own line. A total is returned only when no line is unresolved.
  */
 export function priceBooking(inputs: BookingPricingInputs, context: BookingPricingContext): BookingPrice {
   const ride = rideFareLine(inputs, context);
@@ -475,7 +509,7 @@ export function priceBooking(inputs: BookingPricingInputs, context: BookingPrici
     ...airportLines(inputs, context),
     ...poiLines(inputs, context),
     ...roadChargeLines(inputs.serviceDate, inputs.serviceTime, roadChargeProfileForBookingClass(inputs.vehicleClassKey), context.route, context.roadChargeSchedules ?? {}, context.roadChargeOptions),
-    surchargeLine(inputs, context),
+    surchargeLine(inputs, context, ride),
     fixedFareLine(inputs, context),
     deadMileageLine(inputs, context),
   ];

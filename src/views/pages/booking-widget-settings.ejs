@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+  <%- include("../partials/head", { title, appTitle }) %>
+  <body>
+    <%- include("../partials/system-status-bar", {
+      appTitle,
+      systemStatus: "System settings",
+      currentUserEmail: email,
+      currentUserHref: "/account"
+    }) %>
+    <%- include("../partials/header", { appTitle }) %>
+    <main class="container rm-page-shell booking-widget-settings">
+      <header class="new-booking-page__title">
+        <h1>Booking widget</h1>
+        <p>Copy this embed code into your website to display the RideMatrix booking widget.</p>
+        <a href="/settings">Back to System Settings</a>
+      </header>
+      <section class="panel rm-card">
+        <h2>Iframe embed code</h2>
+        <p>The widget resizes automatically to fit its content. The container below sets its maximum width; adjust it to match your page layout.</p>
+        <div class="form-field">
+          <label for="bookingWidgetEmbedCode">Embed code</label>
+          <textarea id="bookingWidgetEmbedCode" name="bookingWidgetEmbedCode" class="booking-widget-settings__code" rows="5" readonly spellcheck="false"><%= embedCode %></textarea>
+        </div>
+      </section>
+    </main>
+    <%- include("../partials/footer") %>
+  </body>
+</html>
