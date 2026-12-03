@@ -74,6 +74,7 @@ async function withApp(
     resendNotification?: BookingsRouterOptions["resendNotification"];
     listPublicVehicleClasses?: BookingsRouterOptions["listPublicVehicleClasses"];
     loadOperatorBranding?: BookingsRouterOptions["loadOperatorBranding"];
+    loadMinimumOnlineBookingNoticeHours?: BookingsRouterOptions["loadMinimumOnlineBookingNoticeHours"];
     listEnabledPaymentMethods?: BookingsRouterOptions["listEnabledPaymentMethods"];
     publicBookingFlow?: BookingsRouterOptions["publicBookingFlow"];
     onlineBookingAllowed?: BookingsRouterOptions["onlineBookingAllowed"];
@@ -121,6 +122,7 @@ async function withApp(
     ...(options.resendNotification ? { resendNotification: options.resendNotification } : {}),
     listPublicVehicleClasses: options.listPublicVehicleClasses ?? (async () => reference().vehicleClasses),
     loadOperatorBranding: options.loadOperatorBranding ?? (async () => null),
+    loadMinimumOnlineBookingNoticeHours: options.loadMinimumOnlineBookingNoticeHours ?? (async () => 12),
     listEnabledPaymentMethods: options.listEnabledPaymentMethods ?? (async () => BOOKING_PAYMENT_METHODS.map(({ value }) => value)),
     mapConfiguration: () => ({}),
     onlineBookingAllowed: options.onlineBookingAllowed ?? (async () => true),
@@ -247,6 +249,9 @@ test("public widget loads without a staff session and estimates an indicative cl
     assert.match(html, /data-widget-form/);
     assert.match(html, /From/);
     assert.match(html, /Book Now/);
+    assert.match(html, /id="widget-date" name="serviceDate" type="date" value="2027-03-10"/);
+    assert.match(html, /<option value="21" selected>21<\/option>/);
+    assert.match(html, /<option value="00" selected>00<\/option>/);
     assert.doesNotMatch(html, /Contact email|Who is travelling/);
     assert.equal((await fetch(`${baseUrl}/public-booking`, { redirect: "manual" })).headers.get("location"), "/booking");
 
@@ -265,6 +270,32 @@ test("public widget loads without a staff session and estimates an indicative cl
     });
     assert.equal(savedJourney?.stops.pickup.placeId, "pickup-place");
     assert.equal(savedJourney?.estimate.minimum, "20.0");
+  });
+});
+
+test("verified public booking form defaults to the online notice when the widget date is missing", async () => {
+  const flows = publicFlowMocks();
+  const getFlow = flows.getFlow;
+  flows.getFlow = async (token) => {
+    const flow = await getFlow(token);
+    return flow
+      ? { ...flow, journey: { ...flow.journey, serviceDate: "", serviceTime: "" } }
+      : null;
+  };
+  await withApp({
+    roles: null,
+    loadMinimumOnlineBookingNoticeHours: async () => 12,
+    publicBookingFlow: flows
+  }, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/public-booking/form`, {
+      headers: { cookie: "public_booking_session=verified-session" }
+    });
+    const html = await response.text();
+    assert.equal(response.status, 200);
+    assert.match(html, /id="serviceDate" name="serviceDate" type="date" required value="2027-03-10"/);
+    assert.match(html, /id="serviceTime" name="serviceTime" type="hidden" value="21:00"/);
+    assert.match(html, /<option value="21" selected>21<\/option>/);
+    assert.match(html, /<option value="00" selected>00<\/option>/);
   });
 });
 

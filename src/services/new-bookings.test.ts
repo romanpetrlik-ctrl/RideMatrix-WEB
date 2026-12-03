@@ -8,6 +8,7 @@ import {
   BOOKING_COUNT_FIELDS,
   NEW_CUSTOMER_SELECTION_VALUE,
   cargoSummary,
+  defaultOnlineBookingDateTime,
   defaultServiceDateTime,
   isFiveMinuteTime,
   quoteNewBooking,
@@ -105,6 +106,14 @@ test("time options are 24-hour HH:mm in five-minute steps, in the service timezo
   assert.equal(serviceLocalToUtc("2027-01-15", "10:00").toISOString(), "2027-01-15T10:00:00.000Z");
   assert.equal(serviceLocalToUtc("2027-07-15", "10:00").toISOString(), "2027-07-15T09:00:00.000Z");
   assert.deepEqual(defaultServiceDateTime(new Date("2027-07-15T09:01:30Z")), { date: "2027-07-15", time: "10:05" });
+  assert.deepEqual(
+    defaultOnlineBookingDateTime(new Date("2027-03-10T09:55:40Z"), 12),
+    { date: "2027-03-10", time: "22:00" }
+  );
+  assert.deepEqual(
+    defaultOnlineBookingDateTime(new Date("2027-03-10T20:01:00Z"), 12),
+    { date: "2027-03-11", time: "08:05" }
+  );
 });
 
 test("passenger is synchronized with the booking manager on the server when the checkbox is ticked", async () => {

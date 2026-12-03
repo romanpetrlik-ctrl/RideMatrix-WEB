@@ -133,9 +133,6 @@
     return hourInput.value && minuteInput.value ? hourInput.value + ":" + minuteInput.value : "";
   }
   dateInput.min = londonDateTime(new Date()).date;
-  var initialTime = londonDateTime(new Date(Math.ceil(Date.now() / 300000) * 300000)).time.split(":");
-  hourInput.value = initialTime[0];
-  minuteInput.value = initialTime[1];
   dateInput.addEventListener("input", invalidateEstimate);
   hourInput.addEventListener("change", invalidateEstimate);
   minuteInput.addEventListener("change", invalidateEstimate);
