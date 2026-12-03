@@ -153,6 +153,28 @@ test("vehicle category is required and unrecognized categories are rejected on t
   assert.equal(selected.booking?.pricingInputs.vehicleClassKey, "standard_sedan_hatchback");
 });
 
+test("booking payment methods are validated against the enabled settings", async () => {
+  const cardInVehicle = await validateNewBooking(
+    readNewBookingDraft(body({ paymentMethod: "card-in-vehicle" })),
+    reference,
+    dependencies,
+    loadManager,
+    ["invoice", "card-in-vehicle"]
+  );
+  assert.deepEqual(cardInVehicle.errors, []);
+  assert.equal(cardInVehicle.booking?.paymentMethod, "card-in-vehicle");
+
+  const disabled = await validateNewBooking(
+    readNewBookingDraft(body({ paymentMethod: "payment-link" })),
+    reference,
+    dependencies,
+    loadManager,
+    ["invoice"]
+  );
+  assert.equal(disabled.booking, null);
+  assert.ok(disabled.errors.some((error) => error.field === "paymentMethod"));
+});
+
 test("new individual customer details validate and become the booking manager without creating records during quote validation", async () => {
   const draft = readNewBookingDraft(body({
     customerId: NEW_CUSTOMER_SELECTION_VALUE,

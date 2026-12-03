@@ -11,6 +11,7 @@ import type { BookingRoute } from "../services/booking-routing";
 import type { BookingDashboardRecord, BookingDashboardView, BookingWorkflowStatus } from "../services/booking-dashboard";
 import { EMPTY_FARE_SETTINGS } from "../services/fare-settings";
 import {
+  BOOKING_PAYMENT_METHODS,
   assertQuoteAcknowledged,
   NEW_CUSTOMER_SELECTION_VALUE,
   type BookingManagerCandidate,
@@ -73,6 +74,7 @@ async function withApp(
     resendNotification?: BookingsRouterOptions["resendNotification"];
     listPublicVehicleClasses?: BookingsRouterOptions["listPublicVehicleClasses"];
     loadOperatorBranding?: BookingsRouterOptions["loadOperatorBranding"];
+    listEnabledPaymentMethods?: BookingsRouterOptions["listEnabledPaymentMethods"];
     publicBookingFlow?: BookingsRouterOptions["publicBookingFlow"];
     onlineBookingAllowed?: BookingsRouterOptions["onlineBookingAllowed"];
     dependencies?: Partial<NewBookingDependencies>;
@@ -119,6 +121,7 @@ async function withApp(
     ...(options.resendNotification ? { resendNotification: options.resendNotification } : {}),
     listPublicVehicleClasses: options.listPublicVehicleClasses ?? (async () => reference().vehicleClasses),
     loadOperatorBranding: options.loadOperatorBranding ?? (async () => null),
+    listEnabledPaymentMethods: options.listEnabledPaymentMethods ?? (async () => BOOKING_PAYMENT_METHODS.map(({ value }) => value)),
     mapConfiguration: () => ({}),
     onlineBookingAllowed: options.onlineBookingAllowed ?? (async () => true),
     ...(options.publicBookingFlow ? { publicBookingFlow: options.publicBookingFlow } : {})
@@ -326,6 +329,7 @@ test("verified email opens the full booking form with a matched customer prefill
     roles: null,
     csrf: true,
     loadSession: async () => { throw new Error("Public booking must not require a staff session."); },
+    listEnabledPaymentMethods: async () => ["invoice"],
     publicBookingFlow: flows
   }, async (baseUrl, saved) => {
     const start = await post(`${baseUrl}/public-booking/start`, new URLSearchParams({ widgetToken: "widget-token" }));
@@ -363,6 +367,7 @@ test("verified email opens the full booking form with a matched customer prefill
     assert.match(html, /value="\+44 7700 900001"/);
     assert.match(html, /value="alex@example\.test"[^>]*readonly/);
     assert.match(html, /name="pickupPlaceId" value="pickup-place"/);
+    assert.match(html, /<option value="payment-link" selected>/);
 
     const formCsrf = html.match(/name="_csrf" value="([^"]+)"/)?.[1];
     assert.ok(formCsrf);
@@ -387,6 +392,22 @@ test("verified email opens the full booking form with a matched customer prefill
     assert.equal(saved[0][0].newCustomer, null);
     assert.equal(saved[0][0].managerEmail, "alex@example.test");
     assert.deepEqual(saved[0][3], { publicBooking: true, email: "alex@example.test" });
+  });
+});
+
+test("disabled payment methods are hidden and rejected for internal bookings", async () => {
+  await withApp({
+    listEnabledPaymentMethods: async () => ["invoice"]
+  }, async (baseUrl) => {
+    const page = await fetch(`${baseUrl}/bookings/new`);
+    const html = await page.text();
+    assert.equal(page.status, 200);
+    assert.match(html, /<option value="invoice"/);
+    assert.doesNotMatch(html, /<option value="payment-link"/);
+
+    const response = await post(`${baseUrl}/bookings/quote`, form({ paymentMethod: "payment-link" }));
+    assert.equal(response.status, 422);
+    assert.ok((await response.json() as { errors: Array<{ field: string }> }).errors.some(({ field }) => field === "paymentMethod"));
   });
 });
 

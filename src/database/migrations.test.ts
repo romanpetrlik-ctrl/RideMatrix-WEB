@@ -195,6 +195,17 @@ test("booking change email migration clarifies previous and new values without o
   assert.match(migration.sql, /AND body_template = E'Hello/);
 });
 
+test("booking payment method settings are persistent, audited, and include the in-vehicle card method", () => {
+  const migration = MIGRATIONS.find((item) => item.id === "0064_booking_payment_method_settings");
+  assert.ok(migration);
+  assert.match(migration.sql, /CREATE TABLE IF NOT EXISTS booking_payment_method_settings/);
+  assert.match(migration.sql, /CREATE TABLE IF NOT EXISTS booking_payment_method_settings_history/);
+  assert.match(migration.sql, /VALUES \('invoice', TRUE\), \('payment-link', TRUE\), \('card-in-vehicle', TRUE\)/);
+  assert.match(migration.sql, /'card-in-vehicle'/);
+  assert.match(migration.sql, /updated_by_account_id TEXT/);
+  assert.match(migration.sql, /actor_email TEXT NOT NULL/);
+});
+
 test("customer portal access is explicitly linked, one-to-one, revocable, and attributed", () => {
   const migration = MIGRATIONS.find((item) => item.id === "0061_customer_portal_accounts");
   assert.ok(migration);
