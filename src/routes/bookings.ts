@@ -448,7 +448,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       res.set("Content-Security-Policy", "frame-ancestors *");
       res.set("Referrer-Policy", "no-referrer");
       return res.status(200).render("pages/public-booking/widget", {
-        title: "Book a journey",
+        title: "Fare checker",
         appTitle: "",
         mapsBrowserApiKey: maps.browserApiKey ?? "",
         timeHourOptions: serviceTimeHourOptions(),

@@ -28,7 +28,7 @@ test("payment return page uses RideMatrix styling and offers customer account na
     assert.match(html, /We are confirming your payment and updating your booking/);
     assert.match(html, /href="\/account">Return to customer account/);
     assert.match(html, /href="\/">Return to RideMatrix home/);
-    assert.match(html, /\/css\/app\.css\?v=20261202-7/);
+    assert.match(html, /\/css\/app\.css\?v=20261203-2/);
   });
 });
 

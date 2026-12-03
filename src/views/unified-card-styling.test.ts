@@ -20,8 +20,17 @@ test("customer, driver and booking cards use the shared square surface", () => {
 test("page templates version the global stylesheet so browsers fetch its updates", () => {
   const head = readFileSync("src/views/partials/head.ejs", "utf8");
   const authorization = readFileSync("src/views/pages/booking-authorization.ejs", "utf8");
-  assert.match(head, /href="\/css\/app\.css\?v=20261202-7"/);
+  assert.match(head, /href="\/css\/app\.css\?v=20261203-2"/);
   assert.match(authorization, /href="\/css\/app\.css\?v=20261201-3"/);
+});
+
+test("public booking widget date and time controls use matching bold labels and heights", () => {
+  const widget = readFileSync("src/views/pages/public-booking/widget.ejs", "utf8");
+  assert.match(widget, /<label for="widget-date">Date<\/label>/);
+  assert.match(widget, /<label class="form-field__label" for="widget-hour">Time \(24-hour\)<\/label>/);
+  assert.match(css, /\.booking-widget__field > label,\s*\.booking-widget__field > \.form-field__label,[\s\S]*?font-weight:\s*700;[\s\S]*?line-height:\s*1\.5rem;/);
+  assert.match(css, /\.booking-widget__row > \.booking-widget__field\s*\{[^}]*grid-template-rows:\s*1\.5rem 3rem;/);
+  assert.match(css, /\.booking-widget__row \.booking-widget__field > input,\s*\.booking-widget__row \.new-booking-time,\s*\.booking-widget__row \.new-booking-time select\s*\{[^}]*height:\s*3rem;[^}]*min-height:\s*3rem;/);
 });
 
 test("booking payment indicators have a wider color rail", () => {

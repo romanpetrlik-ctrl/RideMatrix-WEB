@@ -498,6 +498,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     app.use(createCsrfProtection({ appTitle: "RideMatrix Test", cookieSecure: false }));
     app.use(createRoleSectionsRouter({
       appTitle: "RideMatrix Test",
+      bookingWidgetBaseUrl: "https://app.ridematrix.uk",
       feeScheduleStore: feeSchedules.store,
       airportFeeStore: airportFees.store,
       fareSettingsStore: fareSettings.store,
@@ -552,11 +553,37 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     assert.match(body, /href="\/settings\/messaging\/whatsapp">WhatsApp \(On\/Off\)/);
     assert.match(body, /href="\/settings\/messaging\/whatsapp\/templates">WhatsApp templates<\/a>/);
     assert.match(body, /href="\/settings\/payments\/stripe">Stripe \(On\/Off\)/);
+    assert.match(body, /href="\/settings\/web\/booking-widget">Booking widget/);
+    assert.match(body, /<h2 id="settings-web-heading">Web<\/h2>/);
     assert.match(body, /href="\/settings\/toll-fees"/);
     assert.match(body, /href="\/settings\/vehicle-categories">Vehicle categories<\/a>/);
     assert.match(body, /href="\/settings\/pois">Manage POIs/);
     assert.match(body, /href="\/settings\/poi-fees">Manage POI Fees/);
     assert.doesNotMatch(body, /Unable to continue/);
+  });
+
+  test("booking widget embed code is available under Web settings and restricted to superusers", async () => {
+    const headers = withSession("sid=booking-widget-settings", ["superuser"]);
+    const response = await fetch(`${baseUrl}/settings/web/booking-widget`, { headers });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("cache-control") ?? "", /no-store/);
+    const body = await response.text();
+    assert.match(body, /<h1>Booking widget<\/h1>/);
+    assert.match(body, /name="bookingWidgetEmbedCode"/);
+    assert.match(body, /https:\/\/app\.ridematrix\.uk\/js\/booking-widget-embed\.js/);
+    assert.match(body, /data-target=&#34;ridematrix-booking-widget&#34;/);
+
+    const deniedHeaders = withSession("sid=booking-widget-settings-denied", ["admin"]);
+    const denied = await fetch(`${baseUrl}/settings/web/booking-widget`, { headers: deniedHeaders, redirect: "manual" });
+    assert.equal(denied.status, 403);
+    assert.match(await denied.text(), /does not include the System Control role required for System settings/);
+
+    const anonymous = await fetch(`${baseUrl}/settings/web/booking-widget`, {
+      headers: { cookie: "sid=booking-widget-settings-anonymous" },
+      redirect: "manual"
+    });
+    assert.equal(anonymous.status, 302);
+    assert.equal(anonymous.headers.get("location"), "/access");
   });
 
   test("Toll & Fees and every category destination are reachable with clear placeholders", async () => {
@@ -2822,6 +2849,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     assert.match(initialBody, /Add surcharge period/);
     assert.match(initialBody, /type="datetime-local"/);
     assert.match(initialBody, /name="periodsSubmitted" value="yes"/);
+    assert.match(initialBody, /The percentage is calculated from the ride fare \(Distance Slabs after any minimum fare\), before discounts/);
     const postForm = async (version: string, values: Record<string, string>) => {
       const headers = withSession(sessionCookie, ["superuser"]);
       const page = await fetch(`${baseUrl}${path}`, { headers });
@@ -2900,6 +2928,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     const savedPage = await fetch(`${baseUrl}${path}`, { headers: withSession(sessionCookie, ["superuser"]) });
     const savedBody = await savedPage.text();
     assert.match(savedBody, /that period's surcharge takes precedence; it is not combined with the daily surcharge/);
+    assert.match(savedBody, /The percentage is calculated from the ride fare \(Distance Slabs after any minimum fare\), before discounts/);
     assert.match(savedBody, /Configuration history/);
   });
 
