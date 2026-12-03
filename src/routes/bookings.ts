@@ -46,6 +46,7 @@ import {
   cargoSummary,
   createNewBooking,
   defaultNewBookingDependencies,
+  defaultOnlineBookingDateTime,
   defaultServiceDateTime,
   formatInServiceTimezone,
   getBookingManagerCandidate,
@@ -82,7 +83,10 @@ import {
   type WidgetJourneyDraft
 } from "../services/public-booking-widget";
 import { validCalendarDate } from "../services/fare-settings";
-import { isOnlineBookingAllowed } from "../services/booking-integration-settings";
+import {
+  getBookingIntegrationSettings,
+  isOnlineBookingAllowed
+} from "../services/booking-integration-settings";
 
 export type BookingsRouterOptions = {
   appTitle: string;
@@ -102,6 +106,7 @@ export type BookingsRouterOptions = {
   mapConfiguration?: () => { browserApiKey?: string; mapId?: string };
   listPublicVehicleClasses?: typeof listVehicleClassesWithActiveVehicles;
   loadOperatorBranding?: typeof getOperatorBrandingSettings;
+  loadMinimumOnlineBookingNoticeHours?: () => Promise<number>;
   publicBookingFlow?: Partial<PublicBookingFlowDependencies>;
   onlineBookingAllowed?: typeof isOnlineBookingAllowed;
 };
@@ -229,6 +234,8 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
   const archiveSavedBooking = options.archiveBooking ?? archiveBookingRecord;
   const changeSavedBookingStatus = options.changeBookingStatus ?? changeBookingStatusRecord;
   const resendNotification = options.resendNotification ?? resendBookingNotification;
+  const loadMinimumOnlineBookingNoticeHours = options.loadMinimumOnlineBookingNoticeHours
+    ?? (async () => (await getBookingIntegrationSettings()).minimumOnlineNoticeHours);
   const publicFlowServices: PublicBookingFlowDependencies = {
     createWidgetDraft: createPublicBookingWidgetDraft,
     beginFlow: beginPublicBookingFlow,
@@ -439,6 +446,10 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
   router.get("/booking-widget", async (_req, res, next) => {
     try {
       const maps = mapConfiguration();
+      const defaultJourneyDateTime = defaultOnlineBookingDateTime(
+        dependencies.now(),
+        await loadMinimumOnlineBookingNoticeHours()
+      );
       res.set("Content-Security-Policy", "frame-ancestors *");
       res.set("Referrer-Policy", "no-referrer");
       return res.status(200).render("pages/public-booking/widget", {
@@ -446,7 +457,9 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
         appTitle: "",
         mapsBrowserApiKey: maps.browserApiKey ?? "",
         timeHourOptions: serviceTimeHourOptions(),
-        timeMinuteOptions: serviceTimeMinuteOptions()
+        timeMinuteOptions: serviceTimeMinuteOptions(),
+        defaultServiceDate: defaultJourneyDateTime.date,
+        defaultServiceTime: defaultJourneyDateTime.time
       });
     } catch (error) {
       return next(error);
@@ -639,8 +652,12 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       if (!flow?.email) return res.redirect(303, flow ? "/public-booking/email" : "/booking");
       res.locals.publicBookingFlow = flow;
       const draft = publicBookingDraft(undefined, dependencies.now(), flow);
-      draft.serviceDate = flow.journey.serviceDate;
-      draft.serviceTime = flow.journey.serviceTime;
+      const defaultJourneyDateTime = defaultOnlineBookingDateTime(
+        dependencies.now(),
+        await loadMinimumOnlineBookingNoticeHours()
+      );
+      draft.serviceDate = flow.journey.serviceDate || defaultJourneyDateTime.date;
+      draft.serviceTime = flow.journey.serviceTime || defaultJourneyDateTime.time;
       draft.stops.pickup = { ...flow.journey.stops.pickup };
       draft.stops.dropoff = { ...flow.journey.stops.dropoff };
       draft.vehicleClassKey = (await loadPublicVehicleClasses())[0]?.key ?? "";

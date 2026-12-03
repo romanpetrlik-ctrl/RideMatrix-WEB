@@ -335,6 +335,19 @@ export function defaultServiceDateTime(now: Date, timeZone = SERVICE_TIMEZONE): 
   return zonedParts(rounded, timeZone);
 }
 
+export function defaultOnlineBookingDateTime(
+  now: Date,
+  minimumNoticeHours: number,
+  timeZone = SERVICE_TIMEZONE
+): { date: string; time: string } {
+  if (!Number.isFinite(minimumNoticeHours) || minimumNoticeHours < 0) {
+    throw new TypeError("Minimum online booking notice must be a non-negative number of hours.");
+  }
+  const eligibleAt = new Date(now.getTime() + minimumNoticeHours * 60 * 60_000);
+  const rounded = new Date(Math.ceil(eligibleAt.getTime() / 300_000) * 300_000);
+  return zonedParts(rounded, timeZone);
+}
+
 export function formatInServiceTimezone(value: string | Date, timeZone = SERVICE_TIMEZONE): string {
   const parts = zonedParts(new Date(value), timeZone);
   return `${parts.date} ${parts.time}`;

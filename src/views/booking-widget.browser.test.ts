@@ -23,9 +23,9 @@ test("booking widget selects verified UK places and renders a server price estim
           <p data-place-label="pickup"></p>
           <div data-place-host="dropoff"></div>
           <p data-place-label="dropoff"></p>
-          <input id="widget-date" type="date">
-          <select id="widget-hour"><option value="14">14</option><option value="15">15</option></select>
-          <select id="widget-minute"><option value="30">30</option><option value="00">00</option></select>
+          <input id="widget-date" type="date" value="2030-01-01">
+          <select id="widget-hour"><option value="14">14</option><option value="15" selected>15</option></select>
+          <select id="widget-minute"><option value="30">30</option><option value="00" selected>00</option></select>
           <button type="submit" data-estimate-button>Get indicative price</button>
           <p data-widget-status></p>
         </form>
@@ -58,6 +58,9 @@ test("booking widget selects verified UK places and renders a server price estim
     })()`);
     await page.addScriptTag({ path: path.join(process.cwd(), "public/js/booking-widget.js") });
     await page.waitForFunction(() => document.querySelectorAll("gmp-place-autocomplete").length === 2);
+    assert.equal(await page.locator("#widget-date").inputValue(), "2030-01-01");
+    assert.equal(await page.locator("#widget-hour").inputValue(), "15");
+    assert.equal(await page.locator("#widget-minute").inputValue(), "00");
 
     const selectPlacesScript = [
       "['pickup','dropoff'].forEach(function (key) {",
