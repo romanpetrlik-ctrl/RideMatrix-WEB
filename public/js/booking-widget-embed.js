@@ -3,7 +3,7 @@
 
   var script = document.currentScript;
   if (!script) return;
-  var origin = "https://app.ridematrix.uk";
+  var origin = new URL(script.src, document.baseURI).origin;
   var target = script.dataset.target ? document.getElementById(script.dataset.target) : script.parentElement;
   if (!target) return;
 

@@ -5319,9 +5319,16 @@ button:visited,
   margin-bottom: 0.9rem;
 }
 
-.booking-widget__field label,
+.booking-widget__field > label,
+.booking-widget__field > .form-field__label,
 .booking-widget__estimate-label {
   font-weight: 700;
+  line-height: 1.5rem;
+}
+
+.booking-widget__field > label,
+.booking-widget__field > .form-field__label {
+  margin-bottom: 0;
 }
 
 .booking-widget__field input,
@@ -5352,6 +5359,29 @@ button:visited,
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
+}
+
+.booking-widget__row > .booking-widget__field {
+  grid-template-rows: 1.5rem 3rem;
+}
+
+.booking-widget__row .booking-widget__field > input,
+.booking-widget__row .new-booking-time,
+.booking-widget__row .new-booking-time select {
+  box-sizing: border-box;
+  height: 3rem;
+  min-height: 3rem;
+}
+
+.booking-widget-settings .form-field .booking-widget-settings__code {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  min-height: 8rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  white-space: pre;
 }
 
 .new-booking-time {

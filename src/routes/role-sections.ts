@@ -87,6 +87,7 @@ type RoleSectionsRouterOptions = {
   fareSettingsStore?: FareSettingsStore;
   poiManagementStore?: PoiManagementStore;
   loadOperationalBase?: () => Promise<OperationalBase | null>;
+  bookingWidgetBaseUrl?: string;
 };
 
 type TollFeesRenderOptions = {
@@ -235,6 +236,22 @@ const emptyAirportFeeForm: AirportFeeFormValues = {
 
 function escapeHtml(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function bookingWidgetEmbedCode(baseUrl: string): string {
+  const url = new URL(baseUrl);
+  const isLocalHttp = url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]", "::1"].includes(url.hostname);
+  if ((url.protocol !== "https:" && !isLocalHttp) || url.username || url.password) {
+    throw new Error("The booking widget URL must use HTTPS and must not contain credentials.");
+  }
+  const origin = url.origin;
+  return [
+    '<div id="ridematrix-booking-widget" style="width: 100%; max-width: 34rem"></div>',
+    "<script",
+    `  src="${origin}/js/booking-widget-embed.js"`,
+    '  data-target="ridematrix-booking-widget"',
+    "></script>"
+  ].join("\n");
 }
 
 function sectionLabel(section: TollFeeSection): string {
@@ -1974,6 +1991,28 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
 
   router.get("/settings/toll-fees", (req, res, next) => {
     void renderTollFeesPage(req, res, next, options.appTitle, {}, feeScheduleStore, airportFeesStore);
+  });
+
+  router.get("/settings/web/booking-widget", async (req, res, next) => {
+    try {
+      const session = await getSessionAccount(req.headers.cookie);
+      if (!session.authenticated || !session.user) return res.redirect("/access");
+      const roles = Array.isArray(session.user.roles) ? session.user.roles : [];
+      if (!canAccessWorkspace(roles, systemSettingsModule.key)) {
+        return renderUnavailable(res, options.appTitle, systemSettingsModule);
+      }
+
+      const baseUrl = options.bookingWidgetBaseUrl
+        ?? (String(process.env.APP_BASE_URL ?? "").trim() || "https://app.ridematrix.uk");
+      return res.render("pages/booking-widget-settings", {
+        title: "Booking widget",
+        appTitle: options.appTitle,
+        email: session.user.email,
+        embedCode: bookingWidgetEmbedCode(baseUrl)
+      });
+    } catch (error) {
+      return next(error);
+    }
   });
 
   for (const category of tollFeeCategories) {
