@@ -114,7 +114,7 @@ export type LocationDiscountPostcodePrecision = "full" | "outward";
 /**
  * Percentage discount for journeys between one managed airport/POI (exact internal RideMatrix ID) and an
  * explicit set of UK postcode entries, in either direction. An active radius rule for the same location takes
- * precedence (see resolveJourneyLocationDiscount). Not yet applied to booking prices.
+ * precedence (see resolveJourneyLocationDiscount).
  */
 export type LocationDiscountRule = {
   id: string;

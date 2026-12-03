@@ -21,7 +21,6 @@
         </nav>
         <a href="<%= basePath %>">Back to Templates</a>
       </header>
-      <% if (notice === "saved") { %><section class="notice" role="status">Notification settings saved.</section><% } %>
       <% if (error) { %><section class="notice notice--critical" role="alert"><%= error %></section><% } %>
       <section class="panel rm-card">
         <h2>Details</h2>
@@ -73,9 +72,6 @@
           </div>
           <button class="button" type="submit">Save notification</button>
         </form>
-        <p class="form-hint">
-          <% if (setting.updatedAt) { %>Last saved <%= setting.updatedAt %><% if (setting.updatedByEmail) { %> by <%= setting.updatedByEmail %><% } %>.<% } else { %>Not saved yet. Notifications stay disabled until saved.<% } %>
-        </p>
       </section>
     </main>
     <%- include("../partials/footer") %>

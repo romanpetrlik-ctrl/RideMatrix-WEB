@@ -190,10 +190,10 @@ export type FareSettingsCategory = {
 export const fareSettingsCategories: readonly FareSettingsCategory[] = [
   { slug: "minimum-fare-rules", title: "Minimum fare rules", description: "Configure minimum base fares for journeys with a selected managed location as origin or destination.", configurable: true },
   { slug: "fixed-fares", title: "Fixed fares", description: "Configure directional fixed base fares between identified locations.", configurable: true },
-  { slug: "location-based-discounts", title: "Location-based discounts", description: "Configure percentage discounts for journeys between a managed airport or POI and explicit UK postcodes. Not yet applied to booking prices.", configurable: true },
-  { slug: "operational-base-radius-discounts", title: "Operational-base radius discounts", description: "Configure percentage discounts for journeys between a managed airport or POI and anywhere within a radius of the verified operational base. Not yet applied to booking prices.", configurable: true },
+  { slug: "location-based-discounts", title: "Location-based discounts", description: "Configure percentage discounts for journeys between a managed airport or POI and explicit UK postcodes.", configurable: true },
+  { slug: "operational-base-radius-discounts", title: "Operational-base radius discounts", description: "Configure percentage discounts for journeys between a managed airport or POI and anywhere within a radius of the verified operational base.", configurable: true },
   { slug: "distance-slabs", title: "Distance slabs", description: "Configure progressive base rates by journey distance.", configurable: true },
-  { slug: "additional-distance-slabs", title: "Additional distance slabs", description: "Configure independent progressive slab sets, each linked to one managed airport or POI. Configuration only; not yet used to price bookings.", configurable: true },
+  { slug: "additional-distance-slabs", title: "Additional distance slabs", description: "Configure independent progressive slab sets, each linked to one managed airport or POI.", configurable: true },
   { slug: "dead-mileage-settings", title: "Dead mileage settings", description: "Configure the free-radius circle around the verified operational base.", configurable: true },
   { slug: "extras", title: "Extras", description: "Future configuration for fare extras.", configurable: false },
   { slug: "fare-surcharge-settings", title: "Fare surcharge settings", description: "Configure a recurring daily fare surcharge.", configurable: true },
@@ -350,7 +350,6 @@ type ConfigurationHistoryPageOptions = {
   backHref: string;
   backLabel: string;
   fallbackActor: string;
-  emptyMessage: string;
   loadPage: (page: number) => Promise<ConfigurationHistoryPage>;
 };
 
@@ -385,7 +384,6 @@ async function renderConfigurationHistoryPage(
       breadcrumbs: view.breadcrumbs.map((crumb) => ({ ...crumb, label: escapeHtml(crumb.label) })),
       backHref: view.backHref,
       backLabel: escapeHtml(view.backLabel),
-      emptyMessage: view.emptyMessage,
       entries: safeHistoryEntries(result.entries, view.fallbackActor),
       pagination: {
         page: result.page,
@@ -974,7 +972,6 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
       backHref: fareSettingsPath,
       backLabel: "Fare Settings",
       fallbackActor: "System",
-      emptyMessage: "No changes have been saved yet.",
       loadPage: (page) => fareStore.loadHistoryPage(page)
     });
   });
@@ -1861,7 +1858,6 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
         backHref: feeSettingsPath,
         backLabel: pageTitle(feeSettingsPage),
         fallbackActor: "Initial supplied draft",
-        emptyMessage: "No versions have been recorded yet.",
         loadPage: (requestedPage) => feeScheduleStore.loadHistoryPage(scheme, requestedPage)
       });
     });

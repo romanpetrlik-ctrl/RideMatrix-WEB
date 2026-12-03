@@ -15,15 +15,10 @@
         <p>Configure online booking lead time and operational integrations.</p>
         <a href="/settings">Back to System Settings</a>
       </header>
-      <% if (notice === "saved") { %><section class="notice" role="status">Booking integration settings saved.</section><% } %>
       <% if (notice === "invalid") { %><section class="notice notice--critical" role="alert">Select a valid notice period.</section><% } %>
-      <% if (notice === "calendar-saved") { %><section class="notice" role="status">Microsoft calendar credentials saved. Test the connection before enabling synchronization.</section><% } %>
       <% if (notice === "calendar-invalid") { %><section class="notice notice--critical" role="alert">Enter all required Microsoft calendar settings. Leave the secret blank only to keep the previously saved secret.</section><% } %>
-      <% if (notice === "calendar-tested") { %><section class="notice" role="status">Microsoft credentials and calendar access verified. You can now enable synchronization.</section><% } %>
       <% if (notice === "calendar-test-failed") { %><section class="notice notice--critical" role="alert">Microsoft rejected the connection or calendar access test. Check the tenant, app credentials, calendar identifiers, API permissions, and admin consent.</section><% } %>
       <% if (notice === "calendar-not-ready") { %><section class="notice notice--critical" role="alert">Save complete Microsoft calendar credentials before testing the connection.</section><% } %>
-      <% if (notice === "calendar-enabled") { %><section class="notice" role="status">Microsoft dispatch calendar synchronization is enabled. The integration job will sync bookings on its next run.</section><% } %>
-      <% if (notice === "calendar-disabled") { %><section class="notice" role="status">Microsoft dispatch calendar synchronization is disabled.</section><% } %>
       <% if (notice === "calendar-test-required") { %><section class="notice notice--critical" role="alert">Save and successfully test the Microsoft calendar connection before enabling synchronization.</section><% } %>
       <% if (notice === "calendar-encryption-key-required") { %><section class="notice notice--critical" role="alert">Set the existing STRIPE_CONFIG_ENCRYPTION_KEY on the server before saving or testing Microsoft credentials.</section><% } %>
       <section class="panel rm-card">

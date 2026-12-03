@@ -90,7 +90,7 @@ test("Messaging hierarchy pages render their child navigation", async () => {
     assert.equal(templatesResponse.status, 200);
     const templatesBody = await templatesResponse.text();
     assert.match(templatesBody, /<h1>Templates<\/h1>/);
-    assert.match(templatesBody, /WhatsApp API is not configured/);
+    assert.match(templatesBody, /<td>API not configured<\/td>/);
   });
 });
 

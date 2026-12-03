@@ -4,7 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { chromium, type Browser } from "playwright-core";
 
-test("POI management forms expose labeled fields, linked fee details, and configuration-only messaging", () => {
+test("POI management forms expose labeled fields and linked fee details without redundant notices", () => {
   const template = fs.readFileSync(path.join(process.cwd(), "src/views/pages/poi-management.ejs"), "utf8");
 
   for (const [id, label] of [
@@ -26,7 +26,7 @@ test("POI management forms expose labeled fields, linked fee details, and config
   assert.match(template, /aria-describedby="poi-location-help poi-location-error"/);
   assert.match(template, /aria-describedby="poi-fee-amount-error"/);
   assert.match(template, /<span aria-hidden="true">£<\/span><input id="poi-fee-amount"/);
-  assert.match(template, /not applied to booking prices, totals, customer charges, or payments/);
+  assert.doesNotMatch(template, /Configuration only|not applied to booking prices, totals, customer charges, or payments/);
   assert.match(template, /explicit confirmation that the optional service is used/);
   assert.match(template, /Stable internal ID|stable internal ID/i);
 });

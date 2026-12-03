@@ -534,7 +534,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     return { cookie };
   }
 
-  test("a session holding the superuser role key can open /settings and is told access was granted", async () => {
+  test("a session holding the superuser role key can open /settings without a redundant access notice", async () => {
     const headers = withSession("sid=superuser", BOOKINGS_ROLES);
 
     const response = await fetch(`${baseUrl}/settings`, { headers, redirect: "manual" });
@@ -544,9 +544,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     assert.match(response.headers.get("cache-control") ?? "", /no-store/);
     const body = await response.text();
     assert.match(body, /System settings/);
-    assert.match(body, /Access granted\./);
-    assert.match(body, /System Control \(superuser\)/);
-    assert.match(body, /Not yet configured/);
+    assert.doesNotMatch(body, /Access granted|Granted by your current session roles|Not yet configured/);
     assert.match(body, /href="\/settings\/messaging">Messaging overview<\/a>/);
     assert.match(body, /href="\/settings\/messaging\/email">Email \(On\/Off\)/);
     assert.match(body, /href="\/settings\/messaging\/email\/templates">Email templates/);
@@ -592,8 +590,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     assert.equal(categoryResponse.status, 200);
     const categoryBody = await categoryResponse.text();
     assert.match(categoryBody, /<h1>Toll & Fees<\/h1>/);
-    assert.match(categoryBody, /Fee schedules are used only when active/);
-    assert.match(categoryBody, /The Dartford schedule remains an inactive draft/);
+    assert.doesNotMatch(categoryBody, /Fee schedules are used only when active|The Dartford schedule remains an inactive draft/);
     assert.match(categoryBody, /aria-label="Toll & Fees categories"/);
     assert.equal((categoryBody.match(/class="toll-fees-card"/g) ?? []).length, tollFeeCategories.length);
     assert.doesNotMatch(categoryBody, /class="toll-fees-subnav__item"/);
@@ -612,11 +609,12 @@ describe("role workspaces authorize against the /auth/session role contract", ()
       assert.ok(body.includes(category.title), `${category.title} should be visible`);
       assert.match(body, /aria-label="Breadcrumb"/);
       assert.match(body, /href="\/settings\/toll-fees">Toll &amp; Fees<\/a>/);
+      assert.doesNotMatch(body, /Access granted|Granted by your current session roles/);
 
       if (category.slug === "airport-fees") {
         assert.match(body, /Add Airport and Fee/);
         assert.match(body, /Saved airports/);
-        assert.match(body, /configuration only; this web layer does not apply them to booking or fare calculations/);
+        assert.doesNotMatch(body, /configuration only; this web layer does not apply them to booking or fare calculations/);
         assert.doesNotMatch(body, /Reference data \(managed\)|Fee settings|Not configured yet/);
         continue;
       }
@@ -645,6 +643,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
       assert.ok(schemeBody.includes(`href="${scheme.parentPath}">${escapeHtml(scheme.parentTitle)}</a>`), "parent breadcrumb should be linked");
       assert.ok(schemeBody.includes(`&larr; Back to ${escapeHtml(scheme.parentTitle)}</a>`), "a back link to the parent should be shown");
       assert.equal((schemeBody.match(/class="toll-fees-subnav__item"/g) ?? []).length, 2);
+      assert.doesNotMatch(schemeBody, /Access granted|Granted by your current session roles/);
 
       for (const destination of [
         { path: "reference-data", title: "Reference data (managed)", explanation: /versioned geographic boundaries/ },
@@ -655,6 +654,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
         const destinationBody = await destinationResponse.text();
         assert.ok(destinationBody.includes(`${scheme.title}: ${destination.title}`), `${scheme.title} ${destination.title} should have a page title`);
         assert.match(destinationBody, destination.explanation);
+        assert.doesNotMatch(destinationBody, /Access granted|Granted by your current session roles/);
         const isLondonLezReference = scheme.title === "London LEZ" && destination.path === "reference-data";
         const isLondonUlezReference = scheme.title === "London ULEZ" && destination.path === "reference-data";
         const isLondonCongestionChargeReference = scheme.title === "London Congestion Charge" && destination.path === "reference-data";
@@ -690,15 +690,13 @@ describe("role workspaces authorize against the /auth/session role contract", ()
         } else if (scheme.title === "Dartford Crossing" && destination.path === "fee-settings") {
           assert.match(destinationBody, /Draft \/ Inactive — not used for booking prices/);
         } else {
-          assert.match(destinationBody, /Not configured yet/);
+          assert.doesNotMatch(destinationBody, /Not configured yet/);
         }
         const selectedSubnav = destinationBody.match(/<a class="toll-fees-subnav__item"[^>]*aria-current="page"[^>]*>/g) ?? [];
         assert.equal(selectedSubnav.length, 1, "exactly one subpage should be marked as selected");
         assert.ok(selectedSubnav[0].includes(`${scheme.path}/${destination.path}`), "the selected subpage should match the current destination");
         if (destinationBody.includes("road-charge-schedule-title")) {
           assert.doesNotMatch(destinationBody, /Active — used for New Booking quotes/, "seeded schedules are not live");
-        } else {
-          assert.match(destinationBody, /does not (display maps, )?calculate fees, or charge customers|does not calculate fees or charge customers/);
         }
       }
     }
@@ -712,8 +710,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
       assert.match(response.headers.get("cache-control") ?? "", /no-store/);
       const body = await response.text();
       assert.match(body, new RegExp(`<h1>${title}</h1>`));
-      assert.match(body, /Configuration only/);
-      assert.match(body, /not applied to booking prices, totals, customer charges, or payments/);
+      assert.doesNotMatch(body, /Configuration only|not applied to booking prices, totals, customer charges, or payments/);
     }
 
     const denied = withSession("sid=poi-denied", ["admin", "staff", "tech_support"]);
@@ -877,7 +874,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
       const feesPage = await (await fetch(`${baseUrl}/settings/poi-fees`, { headers })).text();
       assert.match(feesPage, /Configured Hotel Name Updated — Drop-off/);
       assert.match(feesPage, /Configured Hotel Name Updated — Parking/);
-      assert.match(feesPage, /not applied to booking prices/);
+      assert.doesNotMatch(feesPage, /not applied to booking prices/);
       assert.equal((await fetch(`${baseUrl}/settings/toll-fees/airport-fees`, { headers })).status, 200);
       const airportBody = await (await fetch(`${baseUrl}/settings/toll-fees/airport-fees`, { headers })).text();
       assert.match(airportBody, /Saved airports/);
@@ -977,7 +974,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
       assert.match(airportForm, /name="pickupPlaceId"/);
       assert.match(airportForm, /name="pickupLatitude"/);
       assert.match(airportForm, /name="pickupLongitude"/);
-      assert.match(pageBody, /configuration only; this web layer does not apply them to booking or fare calculations/);
+      assert.doesNotMatch(pageBody, /configuration only; this web layer does not apply them to booking or fare calculations/);
       assert.doesNotMatch(pageBody, /fare total|booking price|customer charge/i);
 
       const postCookie = `${sessionCookie}; ${csrfCookie}`;
@@ -1200,7 +1197,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     assert.equal(saved.status, 303);
     assert.equal(saved.headers.get("location"), `${updatePath}?saved=1`);
     const savedPage = await (await fetch(`${baseUrl}${updatePath}?saved=1`, { headers })).text();
-    assert.match(savedPage, /Changes saved as version 3/);
+    assert.doesNotMatch(savedPage, /Changes saved as version/);
     assert.match(savedPage, /value="13\.25"/);
     assert.match(savedPage, /<li><strong>Version 3<\/strong> — bookings@romanairporttransfers\.co\.uk/);
     assert.equal(feeSchedules.current("london-ulez").status, "inactive");
@@ -1264,7 +1261,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
 
     const activePage = await (await fetch(`${baseUrl}${lezPath}?enabled=1`, { headers: withSession("sid=fee-activation", ["superuser"]) })).text();
     assert.match(activePage, /Active — used for New Booking quotes/);
-    assert.match(activePage, /Schedule enabled as version 3/);
+    assert.doesNotMatch(activePage, /Schedule enabled as version/);
     assert.match(activePage, new RegExp(`Verified on ${yesterday} by bookings@romanairporttransfers\\.co\\.uk`));
     assert.match(activePage, /<li><strong>Version 3<\/strong> — bookings@romanairporttransfers\.co\.uk/);
     assert.match(activePage, /name="action" value="disable"/);
@@ -1338,8 +1335,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     ]);
     assert.match(dartfordBody, /Dartford Crossing draft schedule/);
     assert.match(dartfordBody, /Draft \/ Inactive — not used for booking prices/);
-    assert.match(dartfordBody, /Changes do not affect estimates, bookings, invoices, notifications, or customer charges/);
-    assert.match(dartfordBody, /Saving records a new history version; this schedule cannot be activated here/);
+    assert.doesNotMatch(dartfordBody, /Changes do not affect estimates|Saving records a new history version/);
     assert.doesNotMatch(dartfordBody, /Current draft amount/);
     assert.match(dartfordBody, /06:00–22:00 UK local time every day, including weekends and bank holidays/);
     assert.match(dartfordBody, /free from 22:00 to 06:00 UK local time/);
@@ -1349,7 +1345,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     assert.match(dartfordBody, /vehicle is checked automatically/);
     assert.match(dartfordBody, /£25 for unlimited crossings or £12\.50 for 50 crossings/);
     assert.match(dartfordBody, /Effective date<\/dt><dd>Unknown \/ unverified/);
-    assert.match(dartfordBody, /this schedule cannot be activated here/);
+    assert.match(dartfordBody, /This schedule cannot be activated here/);
     for (const rate of dartford.rates) {
       const rateCard = dartfordBody.match(new RegExp(`<fieldset class="london-fee-draft__rate">[\\s\\S]*?name="amount_${rate.key}"[\\s\\S]*?</fieldset>`))?.[0];
       assert.ok(rateCard, `rate card should include ${rate.key}`);
@@ -1426,7 +1422,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     assert.equal(savedDartford.status, 303);
     assert.equal(savedDartford.headers.get("location"), `${dartfordPath}?saved=1`);
     const savedDartfordPage = await (await fetch(`${baseUrl}${dartfordPath}?saved=1`, { headers })).text();
-    assert.match(savedDartfordPage, /Draft changes saved as version 2/);
+    assert.doesNotMatch(savedDartfordPage, /Draft changes saved as version/);
     assert.match(savedDartfordPage, /value="3\.51"/);
     assert.match(savedDartfordPage, /<li><strong>Version 2<\/strong> — bookings@romanairporttransfers\.co\.uk/);
 
@@ -1435,7 +1431,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     const savedTunnel = await postForm(tunnelPath, postCookie, tunnelForm);
     assert.equal(savedTunnel.status, 303);
     const savedTunnelPage = await (await fetch(`${baseUrl}${tunnelPath}?saved=1`, { headers })).text();
-    assert.match(savedTunnelPage, /Changes saved as version 3/);
+    assert.doesNotMatch(savedTunnelPage, /Changes saved as version/);
     assert.match(savedTunnelPage, /value="1\.56"/);
     assert.equal(feeSchedules.current("dartford-crossing").currentVersion, 2, "the tunnel edit leaves Dartford unchanged");
   });
@@ -1715,17 +1711,16 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     assert.equal(minimumRuleCategory?.configurable, true);
     assert.equal(fixedFareCategory?.configurable, true);
     const minimumPage = await (await fetch(`${baseUrl}/settings/fare-settings/minimum-fare-rules`, { headers })).text();
-    assert.match(minimumPage, /base fare = max\(distance-slabs fare, configured minimum base fare\)/);
-    assert.match(minimumPage, /booking totals are unchanged/);
-    assert.match(minimumPage, /Airport fees are separate/);
+    assert.match(minimumPage, /matching minimum raises the base fare to the configured amount when it exceeds the Distance Slabs fare/);
+    assert.match(minimumPage, /Airport fees remain separate/);
     const fixedPage = await (await fetch(`${baseUrl}/settings/fare-settings/fixed-fares`, { headers })).text();
     assert.match(fixedPage, /origin → destination/);
     assert.match(fixedPage, /full postcode or outward code/);
 
     for (const category of fareSettingsCategories.filter((item) => !item.configurable)) {
       const body = await (await fetch(`${baseUrl}/settings/fare-settings/${category.slug}`, { headers })).text();
-      assert.match(body, /Configuration placeholder/);
-      assert.match(body, /No fare rules or pricing behavior are configured here/);
+      assert.match(body, /Future configuration for fare extras/);
+      assert.doesNotMatch(body, /Configuration placeholder|No fare rules or pricing behavior are configured here/);
     }
     assert.equal(fareSettingsCategories.find((item) => item.slug === "distance-slabs")?.configurable, true);
   });
@@ -1790,7 +1785,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     assert.match(initialBody, /verified coordinates from the existing operational-base record/);
     assert.match(initialBody, /\(50\.71, -2\.44\)/);
     assert.match(initialBody, /name="freeRadiusMiles"/);
-    assert.match(initialBody, /When enabled, the fee is/);
+    assert.match(initialBody, /When active, the fee is/);
     const invalid = await postForm("0", "0");
     assert.equal(invalid.status, 400);
     assert.match(await invalid.text(), /Enter a radius greater than 0/);
@@ -2193,7 +2188,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     const landing = await (await getPage()).text();
     assert.match(landing, /href="\/settings\/fare-settings\/additional-distance-slabs\/new">Create additional distance slabs set/);
     assert.match(landing, /No additional distance slab sets have been configured/);
-    assert.match(landing, /Configuration only — not yet used to price bookings/);
+    assert.doesNotMatch(landing, /Configuration only — not yet used to price bookings/);
 
     const createPage = await (await getPage("/new")).text();
     assert.match(createPage, /<label for="additional-slab-target">Select POI or Place to link it<\/label>/);
@@ -2236,7 +2231,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     assert.deepEqual(fareSettings.snapshot().configuration.additionalDistanceSlabSets![1].target, { type: "poi", id: "poi-pier" });
 
     const listed = await (await getPage("?saved=1")).text();
-    assert.match(listed, /Fare settings saved/);
+    assert.doesNotMatch(listed, /Fare settings saved/);
     assert.match(listed, /<h3>Airport rates<\/h3>/);
     assert.match(listed, /Linked to:<\/strong> Bournemouth Airport <span class="fare-settings__help">\(Airport\)/);
     assert.match(listed, /Linked to:<\/strong> Bournemouth Pier <span class="fare-settings__help">\(POI\)/);
@@ -2399,7 +2394,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
 
     const page = await (await fetch(`${baseUrl}/settings/fare-settings/location-based-discounts`, { headers })).text();
     assert.match(page, /No location-based discounts have been configured/);
-    assert.match(page, /discounts are not yet applied to booking prices/);
+    assert.doesNotMatch(page, /discounts are not yet applied to booking prices/);
     assert.match(page, /href="\/settings\/fare-settings\/location-based-discounts\/new"/);
 
     const editor = await (await fetch(`${baseUrl}/settings/fare-settings/location-based-discounts/new`, { headers })).text();
@@ -2635,8 +2630,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
 
     const page = await (await fetch(`${baseUrl}/settings/fare-settings/operational-base-radius-discounts`, { headers })).text();
     assert.match(page, /No operational-base radius discounts have been configured/);
-    assert.match(page, /data-radius-discount-pricing-note/);
-    assert.match(page, /Not yet applied to booking prices/);
+    assert.doesNotMatch(page, /data-radius-discount-pricing-note|Not yet applied to booking prices/);
     assert.match(page, /data-radius-discount-centre/);
     assert.match(page, /50\.71, -2\.44/);
 
@@ -2849,6 +2843,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     assert.match(initialBody, /Add surcharge period/);
     assert.match(initialBody, /type="datetime-local"/);
     assert.match(initialBody, /name="periodsSubmitted" value="yes"/);
+    assert.doesNotMatch(initialBody, /Access granted|Fare settings saved|configuration only|Saved precedence/);
     assert.match(initialBody, /The percentage is calculated from the ride fare \(Distance Slabs after any minimum fare\), before discounts/);
     const postForm = async (version: string, values: Record<string, string>) => {
       const headers = withSession(sessionCookie, ["superuser"]);
@@ -2927,6 +2922,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
 
     const savedPage = await fetch(`${baseUrl}${path}`, { headers: withSession(sessionCookie, ["superuser"]) });
     const savedBody = await savedPage.text();
+    assert.doesNotMatch(savedBody, /Access granted|Fare settings saved|Saved precedence/);
     assert.match(savedBody, /that period's surcharge takes precedence; it is not combined with the daily surcharge/);
     assert.match(savedBody, /The percentage is calculated from the ride fare \(Distance Slabs after any minimum fare\), before discounts/);
     assert.match(savedBody, /Configuration history/);
@@ -2986,8 +2982,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     const historyPath = "/settings/fare-settings/history";
     fareSettings.reset();
     const empty = await (await fetch(`${baseUrl}${historyPath}`, { headers })).text();
-    assert.match(empty, /No changes have been saved yet\./);
-    assert.match(empty, /Page 1 of 1/);
+    assert.doesNotMatch(empty, /No changes have been saved yet\.|No history to display|Page 1 of 1/);
 
     fareSettings.seedHistory(45);
     const first = await fetch(`${baseUrl}${historyPath}`, { headers });

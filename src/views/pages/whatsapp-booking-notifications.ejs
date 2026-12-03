@@ -19,9 +19,6 @@
           Templates
         </nav>
       </header>
-      <% if (notice === "saved") { %><section class="notice" role="status">WhatsApp notification settings saved.</section><% } %>
-      <% if (!whatsapp.enabled) { %><section class="notice notice--warning" role="status">WhatsApp messaging is Off.</section><% } %>
-      <% if (!apiConfigured) { %><section class="notice notice--warning" role="status">WhatsApp API is not configured.</section><% } %>
       <p><a class="button button--secondary" href="/settings/messaging/whatsapp">WhatsApp (On/Off)</a></p>
       <section class="panel rm-card">
         <h2>WhatsApp templates</h2>

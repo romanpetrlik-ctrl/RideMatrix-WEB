@@ -3902,7 +3902,6 @@ button:visited,
   background: var(--rm-page-bg);
 }
 
-.poi-management__notice,
 .poi-management__intro {
   max-width: 76ch;
   line-height: 1.55;
@@ -4089,10 +4088,6 @@ button:visited,
   background: rgba(0, 0, 0, 0.45);
 }
 
-.poi-management__success {
-  color: var(--rm-dark-teal);
-}
-
 @media (max-width: 40rem) {
   .poi-management {
     padding: 1rem;
@@ -4158,22 +4153,9 @@ button:visited,
   outline-offset: var(--rm-control-focus-offset);
 }
 
-.toll-fees-page__access {
-  border-color: var(--rm-pearl-aqua);
-  border-left: 0.3rem solid var(--rm-dark-teal);
-  background: rgba(148, 210, 189, 0.16);
-}
-
 .toll-fees-page__intro {
   max-width: 72ch;
   line-height: 1.55;
-}
-
-.toll-fees-page__placeholder {
-  border-color: var(--rm-border);
-  border-left: 0.3rem solid var(--rm-pearl-aqua);
-  background: rgba(148, 210, 189, 0.12);
-  color: var(--rm-text);
 }
 
 .toll-fees-cards,
@@ -4311,14 +4293,6 @@ button:visited,
 .london-fee-draft__status {
   border-left: 0.3rem solid var(--rm-dark-teal);
   background: #f2f8f7;
-}
-
-.london-fee-draft__intro {
-  max-width: 72ch;
-}
-
-.london-fee-draft__saved {
-  border-left: 0.3rem solid var(--rm-dark-teal);
 }
 
 .london-fee-draft__error,
@@ -4710,13 +4684,6 @@ button:visited,
   outline-offset: var(--rm-control-focus-offset);
 }
 
-.fare-settings__access,
-.fare-settings__saved {
-  border-color: var(--rm-pearl-aqua);
-  border-left: 0.3rem solid var(--rm-dark-teal);
-  background: rgba(148, 210, 189, 0.16);
-}
-
 .fare-settings__intro {
   max-width: 72ch;
   line-height: 1.55;
@@ -4769,15 +4736,6 @@ button:visited,
   font-weight: 700;
   text-decoration: underline;
   text-underline-offset: 0.15em;
-}
-
-.fare-settings__placeholder,
-.fare-settings__configuration-only,
-.fare-settings__precedence {
-  border-color: var(--rm-border);
-  border-left: 0.3rem solid var(--rm-pearl-aqua);
-  background: rgba(148, 210, 189, 0.12);
-  color: var(--rm-text);
 }
 
 .fare-settings__form {

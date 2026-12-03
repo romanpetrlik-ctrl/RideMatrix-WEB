@@ -12,10 +12,8 @@
     <main class="container rm-page-shell operator-settings">
       <header class="new-booking-page__title">
         <h1>Operator &amp; licence</h1>
-        <p>Changes are validated the same way as initial setup and recorded in the audit log.</p>
         <a href="/settings">Back to System Settings</a>
       </header>
-      <% if (notice === "saved") { %><section class="notice" role="status">Operator settings saved.</section><% } %>
       <% if (errors.length) { %>
         <section class="notice notice--critical" role="alert">
           <ul><% errors.forEach((message) => { %><li><%= message %></li><% }) %></ul>
