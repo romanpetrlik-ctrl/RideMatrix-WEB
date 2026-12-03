@@ -2731,6 +2731,37 @@ export const MIGRATIONS: Migration[] = [
        WHERE event_type = 'booking_changed'
          AND body_template = E'Hello {{passengerName}},\\n\\nThere has been an update to your booking {{reference}}:\\n\\n{{changes}}\\n\\nPlease contact us if you have any questions.';
     `
+  },
+  {
+    id: "0064_booking_payment_method_settings",
+    sql: `
+      CREATE TABLE IF NOT EXISTS booking_payment_method_settings (
+        payment_method TEXT PRIMARY KEY CHECK (payment_method IN ('invoice', 'payment-link', 'card-in-vehicle')),
+        enabled BOOLEAN NOT NULL DEFAULT TRUE,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_by_account_id TEXT,
+        updated_by_email TEXT
+      );
+      INSERT INTO booking_payment_method_settings (payment_method, enabled)
+      VALUES ('invoice', TRUE), ('payment-link', TRUE), ('card-in-vehicle', TRUE)
+      ON CONFLICT (payment_method) DO NOTHING;
+
+      CREATE TABLE IF NOT EXISTS booking_payment_method_settings_history (
+        id BIGSERIAL PRIMARY KEY,
+        payment_method TEXT NOT NULL REFERENCES booking_payment_method_settings(payment_method),
+        enabled BOOLEAN NOT NULL,
+        actor_account_id TEXT NOT NULL,
+        actor_email TEXT NOT NULL,
+        changed_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+
+      ALTER TABLE customer_bookings
+        DROP CONSTRAINT IF EXISTS customer_bookings_payment_method_check,
+        ADD CONSTRAINT customer_bookings_payment_method_check
+          CHECK (payment_method IS NULL OR payment_method IN (
+            'invoice', 'payment-link', 'card-online', 'bank-transfer', 'card', 'card-in-vehicle'
+          ));
+    `
   }
 ];
 

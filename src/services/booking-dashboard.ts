@@ -138,6 +138,7 @@ const PAYMENT_LABELS: Record<string, string> = {
   card: "Card",
   "bank-transfer": "Bank transfer",
   "payment-link": "Payment link",
+  "card-in-vehicle": "By card in vehicle",
   invoice: "Invoice"
 };
 

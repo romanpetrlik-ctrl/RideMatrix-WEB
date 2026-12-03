@@ -66,6 +66,7 @@ function formatReceiptDate(value: Date | string): string {
 function formatPaymentMethod(value: string | null): string {
   if (value === "payment-link") return "Online payment (Stripe)";
   if (value === "invoice") return "Invoice";
+  if (value === "card-in-vehicle") return "By card in vehicle";
   return "Recorded payment";
 }
 
