@@ -2849,7 +2849,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     assert.match(initialBody, /Add surcharge period/);
     assert.match(initialBody, /type="datetime-local"/);
     assert.match(initialBody, /name="periodsSubmitted" value="yes"/);
-    assert.match(initialBody, /matching enabled bank holiday period has no defined surcharge calculation basis/);
+    assert.match(initialBody, /The percentage is calculated from the ride fare \(Distance Slabs after any minimum fare\), before discounts/);
     const postForm = async (version: string, values: Record<string, string>) => {
       const headers = withSession(sessionCookie, ["superuser"]);
       const page = await fetch(`${baseUrl}${path}`, { headers });
@@ -2928,7 +2928,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     const savedPage = await fetch(`${baseUrl}${path}`, { headers: withSession(sessionCookie, ["superuser"]) });
     const savedBody = await savedPage.text();
     assert.match(savedBody, /that period's surcharge takes precedence; it is not combined with the daily surcharge/);
-    assert.match(savedBody, /matching enabled bank holiday period has no defined surcharge calculation basis/);
+    assert.match(savedBody, /The percentage is calculated from the ride fare \(Distance Slabs after any minimum fare\), before discounts/);
     assert.match(savedBody, /Configuration history/);
   });
 
