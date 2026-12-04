@@ -210,6 +210,7 @@ export const EMAIL_TEMPLATE_VARIABLES = {
   serviceDateTime: "Service date and time",
   pickup: "Pickup",
   dropoff: "Destination",
+  flightLine: "Flight lines (e.g. “Flight: BA249”), empty when none",
   payerName: "Payer name",
   reference: "Booking reference",
   paymentUrl: "Payment URL",
@@ -232,6 +233,7 @@ export const EMAIL_TEMPLATE_SAMPLE_VALUES: Record<keyof typeof EMAIL_TEMPLATE_VA
   serviceDateTime: "02-12-2026 10:55",
   pickup: "96 Victoria Road, Bournemouth BH1 4RS",
   dropoff: "Heathrow Airport, Terminal 5",
+  flightLine: "Flight: BA249\n",
   payerName: "Alex Passenger",
   reference: "RMB-000003",
   paymentUrl: "https://checkout.stripe.com/example",
@@ -250,7 +252,7 @@ export const EMAIL_TEMPLATE_SAMPLE_VALUES: Record<keyof typeof EMAIL_TEMPLATE_VA
 const DEFAULT_EMAIL_TEMPLATES: Record<EmailTemplateEvent, Pick<EmailTemplate, "subjectTemplate" | "bodyTemplate">> = {
   booking_received: {
     subjectTemplate: "Booking received: {{reference}}",
-    bodyTemplate: "Hello {{passengerName}},\n\nWe have received your booking {{reference}}.\n\nService: {{serviceDateTime}}\nPickup: {{pickup}}\nDestination: {{dropoff}}\nStatus: {{bookingStatus}}\n\nWe will contact you with any updates."
+    bodyTemplate: "Hello {{passengerName}},\n\nWe have received your booking {{reference}}.\n\nService: {{serviceDateTime}}\nPickup: {{pickup}}\nDestination: {{dropoff}}\n{{flightLine}}Status: {{bookingStatus}}\n\nWe will contact you with any updates."
   },
   booking_changed: {
     subjectTemplate: "Booking details changed: {{reference}}",

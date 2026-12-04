@@ -144,6 +144,7 @@ function form(fields: Record<string, string | string[]> = {}) {
     passengerIsManager: "yes", serviceDate: "2027-03-10", serviceTime: "14:30",
     vehicleClassKey: "standard_sedan_hatchback", paymentMethod: "payment-link",
     pickupKind: "airport", pickupAirportId: "airport-x", dropoffKind: "airport", dropoffAirportId: "airport-x",
+    flightNumber: "BA249",
     adults: "2", children: "0", xlBaggage: "1", childSeatRequired: "no", boosterRequired: "no",
     ...fields
   };
@@ -635,7 +636,7 @@ test("booking rows expand to expose assignment, status, cancellation, and archiv
     const summary = html.match(/<summary[^>]*>[\s\S]*?<\/summary>/)?.[0] ?? "";
     assert.ok(summary);
     const summaryContent = summary.replace(/^<summary[^>]*>/, "");
-    assert.equal((summaryContent.match(/class="booking-dashboard__(?!stop)/g) ?? []).length, 9);
+    assert.equal((summaryContent.match(/class="booking-dashboard__(?!stop|type|pickup-time|flight-badge)/g) ?? []).length, 9);
     assert.equal((summaryContent.match(/class="booking-dashboard__stop"/g) ?? []).length, 2);
     assert.doesNotMatch(summary, /<a /);
     assert.match(html, /<\/div>\s*<\/details>\s*<\/div>\s*<\/div>/);

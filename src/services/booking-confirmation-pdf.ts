@@ -59,6 +59,9 @@ export async function createBookingConfirmationPdf(
       document.moveDown(0.25);
     });
 
+    if (booking.flightNumber) line("Pickup flight", booking.flightNumber);
+    if (booking.dropoffFlightNumber) line("Drop-off flight", booking.dropoffFlightNumber);
+
     if (booking.price?.status === "complete" && booking.price.total !== null) {
       document.moveDown(0.3);
       line("Quoted total", `GBP ${booking.price.total}`);

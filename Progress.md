@@ -499,3 +499,27 @@ Ověření: 671 testů prošlo, 7 přeskočeno kvůli chybějícímu Chromiu; ty
 - `public/css/app.css`: nové styly `.dashboard-week*`, `.dashboard-nearest*`. Mezera nad tlačítky modulů (`margin: 1rem 0 1.25rem`). Starý `.dashboard-overview` (dvousloupcový layout) odstraněn. Pod 800 px jeden sloupec.
 
 **Ověření:** typecheck, build a unit testy prošly (672 OK). Vizuálně v prohlížeči neověřeno.
+
+## 2026-12-04 — Booking list row redesign and flight number
+
+**Zadání:** Řádek bookingu přestavit podle Tailwind Play (lépe viditelné typ účtu, čas vyzvednutí, let). Doplnit flight number do New booking, pokud je pickup na letišti.
+
+**Změny (větev `feat/booking-row-flight-number`):**
+- Migrace `0066_booking_flight_number`: `customer_bookings.flight_number` (nullable, `A-Z0-9` 2–8 znaků).
+- `src/services/new-bookings.ts`: pole `flightNumber` v draftu. Pro pickup typu „Managed airport“ povinné, jinak volitelné a validované. Normalizace na velká písmena bez mezer (`normaliseFlightNumber`). Ukládá se jen u odletové (outbound) nohy, zpáteční noha ho nemá.
+- `src/views/pages/bookings/new.ejs`: pole „Flight number“ u pickupu, zobrazí se jen pro letiště.
+- `src/services/booking-dashboard.ts`: `flightNumber` v záznamu řádku.
+- `src/views/pages/bookings/index.ejs` + `public/css/app.css`: osm sloupců (ID + typ účtu, pasažér, datum a čas pickupu, trasa, let jako badge, platba a tarif, řidič, status). Typ účtu přesunut k ID, tarif pod platbou.
+- Testy: `flightNumber` u fixtur s letištním pickupem, nový test normalizace. Unit testy: 673 OK.
+
+**Otevřené body:**
+- Flight number se zatím nezobrazuje na detailu bookingu ani v e-mailech.
+- Dropoff na letišti nemá vlastní pole pro let.
+- Migrace ani řádek nebyly vizuálně ani na živé DB ověřeny.
+
+**Follow-up (same branch): dropoff flight, detail page and e-mails.**
+- Migration `0067_booking_dropoff_flight_and_email_line`: `customer_bookings.dropoff_flight_number` (same format rule as `flight_number`). It also updates the stored `booking_received` template, but only when its body still equals the seeded default. Customised templates are not changed and need `{{flightLine}}` added by hand.
+- New booking: optional “Flight number (optional)” under the dropoff airport. Pickup airport still requires a flight number.
+- `flightLineText()` in `src/services/new-bookings.ts` builds `Flight: …` / `Drop-off flight: …` lines for the `flightLine` e-mail variable. It is used by the booking-received e-mail and resend. Return legs get no flight numbers.
+- Booking detail page shows pickup and drop-off flights in section 3.
+- Booking confirmation PDF (portal download, `src/services/booking-confirmation-pdf.ts`) lists Pickup/Drop-off flight when recorded. Verified by extracting text from a rendered sample. The receipt PDF (payment_paid) is unchanged.

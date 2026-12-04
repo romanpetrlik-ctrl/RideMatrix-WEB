@@ -47,6 +47,7 @@ async function priceFor(customerId: string, airportId: string, extra: Record<str
     customerId, managerName: manager.name, managerPhone: manager.phone, managerEmail: manager.email, passengerIsManager: "yes",
     serviceDate: "2027-03-10", serviceTime: "12:05", vehicleClassKey: "standard_sedan_hatchback", paymentMethod: "card-online",
     pickupKind: "airport", pickupAirportId: airportId,
+    flightNumber: "BA249",
     dropoffKind: "airport", dropoffAirportId: airportId, adults: "2", xlBaggage: "1", ...extra
   });
   const reference = await loadPricingReferenceData();
@@ -182,6 +183,7 @@ test("new customer, booking payment method and vehicle category persist atomical
     vehicleClassKey: "standard_sedan_hatchback",
     paymentMethod: "bank-transfer",
     pickupKind: "airport",
+    flightNumber: "BA249",
     pickupAirportId: airport.id,
     dropoffKind: "airport",
     dropoffAirportId: airport.id,
@@ -295,6 +297,7 @@ test("public guest booking stores its verified contact on the customer record an
     vehicleClassKey: "standard_sedan_hatchback",
     paymentMethod: "payment-link",
     pickupKind: "airport",
+    flightNumber: "BA249",
     pickupAirportId: airport.id,
     dropoffKind: "airport",
     dropoffAirportId: airport.id,
@@ -444,6 +447,7 @@ test("road charges are quoted from the active schedule and the saved snapshot ke
       customerId: customer.id, managerName: manager.name, managerPhone: manager.phone, managerEmail: manager.email, passengerIsManager: "yes",
       serviceDate: "2027-03-10", serviceTime: "12:05", vehicleClassKey: "standard_sedan_hatchback", paymentMethod: "card-online",
       pickupKind: "airport", pickupAirportId: airport.id,
+      flightNumber: "BA249",
       dropoffKind: "airport", dropoffAirportId: airport.id, adults: "1"
     });
     const reference = await loadPricingReferenceData();
