@@ -43,6 +43,20 @@
       <% if (notice === "notification-payment-link-unavailable") { %>
         <section class="notice notice--critical" role="alert">The current Stripe payment link is unavailable, expired, or already paid. No new link was created.</section>
       <% } %>
+      <% if (notice === "payment-method-changed") { %>
+        <section class="notice" role="status">Payment method changed. Any open Stripe payment link was expired.</section>
+      <% } %>
+      <% if (notice === "payment-method-unchanged") { %>
+        <section class="notice" role="status">That payment method is already set. Nothing was changed.</section>
+      <% } %>
+      <% if (notice === "payment-method-not-amendable" || notice === "payment-method-conflict" || notice === "payment-method-method-disabled" || notice === "payment-method-failed") { %>
+        <section class="notice notice--critical" role="alert"><%= {
+          "payment-method-not-amendable": "The payment method cannot be changed: the booking is closed, archived or already paid.",
+          "payment-method-conflict": "The booking changed while the payment method was being updated. Reload and try again.",
+          "payment-method-method-disabled": "That payment method is not enabled in Booking payment method settings.",
+          "payment-method-failed": "The payment method could not be changed because the payment provider request failed. Nothing was changed; try again."
+        }[notice] %></section>
+      <% } %>
       <% if (notice === "fare-amended" || notice === "fare-amended-link-sent") { %>
         <section class="notice" role="status">Fare amended.<%= notice === "fare-amended-link-sent" ? " A new payment link for the amended total has been queued and the previous link was expired." : "" %></section>
       <% } %>
@@ -116,6 +130,21 @@
             <div><dt>Email</dt><dd><%= booking.managerEmail || "—" %></dd></div>
             <div><dt>Booking payment method</dt><dd><%= paymentMethodLabels[booking.paymentMethod] || "Not recorded" %></dd></div>
           </dl>
+          <% if (canManageBooking && !["Completed", "Cancelled", "No Show"].includes(booking.status) && !booking.archivedAt && booking.paymentStatus !== "paid" && booking.paymentStatus !== "refunded") { %>
+            <form class="form-grid" method="post" action="/bookings/<%= encodeURIComponent(booking.id) %>/payment-method" data-payment-method-form>
+              <%- locals.csrfField || "" %>
+              <div class="form-field">
+                <label for="paymentMethodChange">Change payment method</label>
+                <select id="paymentMethodChange" name="paymentMethod" required>
+                  <% enabledPaymentMethods.forEach((method) => { %>
+                    <option value="<%= method %>" <%= booking.paymentMethod === method ? "selected" : "" %>><%= paymentMethodLabels[method] || method %></option>
+                  <% }) %>
+                </select>
+              </div>
+              <p class="form-hint">Only unpaid bookings can change. An open Stripe payment link is expired when the method changes.</p>
+              <button type="submit">Change payment method</button>
+            </form>
+          <% } %>
           <dl class="new-booking-detail-list">
             <div><dt>Passenger</dt><dd><%= booking.passengerName || "—" %><%= booking.passengerIsManager ? " (booking manager)" : "" %></dd></div>
             <div><dt>Phone</dt><dd><%= booking.passengerPhone || "—" %></dd></div>
