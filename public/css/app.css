@@ -6588,54 +6588,93 @@ main table thead th {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  margin: 0.75rem 0 1rem;
+  margin: 1rem 0 1.25rem;
 }
 
-.dashboard-overview {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 1rem;
-  align-items: start;
+.dashboard-calendar,
+.dashboard-nearest {
+  margin-bottom: 1rem;
 }
 
-@media (max-width: 800px) {
-  .dashboard-overview {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.dashboard-calendar__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.dashboard-calendar__header h2 {
+  margin: 0;
 }
 
 .dashboard-week {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 0.5rem;
-  list-style: none;
-  margin: 0;
-  padding: 0;
 }
 
 .dashboard-week__day {
   min-width: 0;
+  min-height: 9rem;
   border: 1px solid #d0d7de;
+  border-radius: 6px;
   padding: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
 }
 
 .dashboard-week__day.is-today {
-  border-color: #005cc5;
+  border: 2px solid #005cc5;
 }
 
-.dashboard-week__day h3 {
+.dashboard-week__date {
   font-size: 0.85rem;
-  margin: 0 0 0.25rem;
+  margin: 0;
 }
 
-.dashboard-week__day ul,
-.dashboard-nearest {
+.dashboard-week__event {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.4rem 0.5rem;
+  border-left: 4px solid #1a7f37;
+  border-radius: 4px;
+  background: #f6f8fa;
+  color: inherit;
+  text-decoration: none;
+  font-size: 0.8rem;
+  overflow: hidden;
+}
+
+.dashboard-week__event-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.dashboard-week__event-route {
+  color: #57606a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dashboard-week__empty {
+  margin: 0;
+  color: #57606a;
+  font-size: 0.8rem;
+}
+
+.dashboard-nearest__list {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-.dashboard-nearest li {
+.dashboard-nearest__list li {
   display: grid;
   gap: 0.15rem;
   padding: 0.5rem 0;

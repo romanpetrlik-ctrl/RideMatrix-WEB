@@ -489,3 +489,13 @@ Ověření: 671 testů prošlo, 7 přeskočeno kvůli chybějícímu Chromiu; ty
 **Open:** Not yet verified in a live browser session.
 
 **Follow-up (same branch): Exit left the previous user signed in.** `POST /exit` relied only on the `Set-Cookie` returned by the auth API. When the API failed or did not clear cookies, `rm_session` stayed in the browser and the previous user's session returned. Fix in `src/routes/exit.ts`: the browser session cookies (`rm_session`, `rm_refresh`) are now always cleared after logout, whatever the API result. Tests in `src/routes/exit.test.ts` updated. Open: the "Guest" label on the error page is the unauthenticated view of the 403 page; not investigated further.
+
+## 2026-12-04 — Dashboard: week tiles and stacked live bookings
+
+**Zadání:** Týdenní kalendář na dashboardu zobrazit jako dlaždice (jako pohled kalendáře), ne jako řádky. Pod ním 10 nejbližších live bookingů. Mezi tlačítky modulů a horní hranou viewportu přidat mezeru.
+
+**Změny (větev `feat/dashboard-week-tiles`, základ `main` po PR #277):**
+- `src/views/pages/dashboard.ejs`: sedm dlaždic dnů, každý booking jako kartička (čas, reference, trasa). „Open in new window“ v hlavičce kalendáře. Bookingy jsou pod kalendářem, ne vedle něj. „All live bookings“ v hlavičce sekce.
+- `public/css/app.css`: nové styly `.dashboard-week*`, `.dashboard-nearest*`. Mezera nad tlačítky modulů (`margin: 1rem 0 1.25rem`). Starý `.dashboard-overview` (dvousloupcový layout) odstraněn. Pod 800 px jeden sloupec.
+
+**Ověření:** typecheck, build a unit testy prošly (672 OK). Vizuálně v prohlížeči neověřeno.
