@@ -499,3 +499,20 @@ Ověření: 671 testů prošlo, 7 přeskočeno kvůli chybějícímu Chromiu; ty
 - `public/css/app.css`: nové styly `.dashboard-week*`, `.dashboard-nearest*`. Mezera nad tlačítky modulů (`margin: 1rem 0 1.25rem`). Starý `.dashboard-overview` (dvousloupcový layout) odstraněn. Pod 800 px jeden sloupec.
 
 **Ověření:** typecheck, build a unit testy prošly (672 OK). Vizuálně v prohlížeči neověřeno.
+
+## 2026-12-04 — Booking list row redesign and flight number
+
+**Zadání:** Řádek bookingu přestavit podle Tailwind Play (lépe viditelné typ účtu, čas vyzvednutí, let). Doplnit flight number do New booking, pokud je pickup na letišti.
+
+**Změny (větev `feat/booking-row-flight-number`):**
+- Migrace `0066_booking_flight_number`: `customer_bookings.flight_number` (nullable, `A-Z0-9` 2–8 znaků).
+- `src/services/new-bookings.ts`: pole `flightNumber` v draftu. Pro pickup typu „Managed airport“ povinné, jinak volitelné a validované. Normalizace na velká písmena bez mezer (`normaliseFlightNumber`). Ukládá se jen u odletové (outbound) nohy, zpáteční noha ho nemá.
+- `src/views/pages/bookings/new.ejs`: pole „Flight number“ u pickupu, zobrazí se jen pro letiště.
+- `src/services/booking-dashboard.ts`: `flightNumber` v záznamu řádku.
+- `src/views/pages/bookings/index.ejs` + `public/css/app.css`: osm sloupců (ID + typ účtu, pasažér, datum a čas pickupu, trasa, let jako badge, platba a tarif, řidič, status). Typ účtu přesunut k ID, tarif pod platbou.
+- Testy: `flightNumber` u fixtur s letištním pickupem, nový test normalizace. Unit testy: 673 OK.
+
+**Otevřené body:**
+- Flight number se zatím nezobrazuje na detailu bookingu ani v e-mailech.
+- Dropoff na letišti nemá vlastní pole pro let.
+- Migrace ani řádek nebyly vizuálně ani na živé DB ověřeny.

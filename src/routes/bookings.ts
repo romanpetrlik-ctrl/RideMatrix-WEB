@@ -178,6 +178,7 @@ function emptyDraft(now: Date): NewBookingDraft {
     boosterRequired: "no",
     confirmedPoiFeeIds: [],
     saveWithUnresolvedPrice: false,
+    flightNumber: "",
     quotedTotal: "",
     quotedStatus: "",
     quotedFingerprint: ""

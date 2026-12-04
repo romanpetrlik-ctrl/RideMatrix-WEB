@@ -92,13 +92,12 @@
           <div class="booking-dashboard__scroll">
             <div class="booking-dashboard__list">
               <div class="booking-dashboard__head" aria-hidden="true">
-                <span>Booking ID</span>
-                <span>Account</span>
+                <span>Booking ID · type</span>
                 <span>Passenger</span>
-                <span>Service date</span>
-                <span>Pickup / Dropoff</span>
-                <span>Payment</span>
-                <span>Total fare</span>
+                <span>Date &amp; pickup time</span>
+                <span>Pickup → dropoff</span>
+                <span>Flight</span>
+                <span>Payment · fare</span>
                 <span>Driver</span>
                 <span>Status</span>
               </div>
@@ -110,13 +109,12 @@
                 <details class="booking-dashboard__details">
                 <summary class="booking-dashboard__summary" aria-controls="booking-actions-<%= bookingKey %>" style="--booking-operational-color: <%= booking.operationalColor %>; --booking-live-color: <%= booking.liveColor %>">
                   <%- include("../../partials/booking-payment-rail", { indicator: booking.paymentIndicator }) %>
-                  <span class="booking-dashboard__reference"><strong><%= booking.reference %></strong><% if (booking.isTestBooking) { %><span class="status-pill status-pill--critical">TEST</span><% } %></span>
-                  <span class="booking-dashboard__account"><%= booking.accountType %></span>
+                  <span class="booking-dashboard__reference"><strong><%= booking.reference %></strong><span class="booking-dashboard__type"><%= booking.accountType %></span><% if (booking.isTestBooking) { %><span class="status-pill status-pill--critical">TEST</span><% } %></span>
                   <span class="booking-dashboard__passenger"><%= booking.passengerName %></span>
-                  <span class="booking-dashboard__service"><span><%= booking.serviceDate %></span><span><%= booking.serviceTime || "—" %></span></span>
+                  <span class="booking-dashboard__service"><span><%= booking.serviceDate %></span><strong class="booking-dashboard__pickup-time"><%= booking.serviceTime || "—" %></strong></span>
                   <span class="booking-dashboard__journey"><span class="booking-dashboard__stop"><%= booking.pickupAddress %></span><span class="booking-dashboard__stop"><%= booking.dropoffAddress %></span></span>
-                  <span class="booking-dashboard__payment"><span><%= booking.paymentLabel ?? "—" %></span><small><%= booking.paymentStatus || "scheduled" %></small></span>
-                  <span class="booking-dashboard__fare"><%= booking.totalFareAmount ? `£${booking.totalFareAmount}` : "—" %></span>
+                  <span class="booking-dashboard__flight"><% if (booking.flightNumber) { %><span class="booking-dashboard__flight-badge"><%= booking.flightNumber %></span><% } else { %>—<% } %></span>
+                  <span class="booking-dashboard__payment"><span><%= booking.paymentLabel ?? "—" %> · <%= booking.paymentStatus || "scheduled" %></span><strong class="booking-dashboard__fare"><%= booking.totalFareAmount ? `£${booking.totalFareAmount}` : "—" %></strong></span>
                   <span class="booking-dashboard__assignment">
                     <% if (booking.driverName) { %>
                       <%= booking.driverName %><%= booking.vehicleRegistration ? ` · ${booking.vehicleRegistration}` : "" %>

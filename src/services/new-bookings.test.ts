@@ -20,6 +20,7 @@ import {
   serviceTimeOptions,
   validateJourney,
   validateNewBooking,
+  normaliseFlightNumber,
   type BookingManagerCandidate,
   type PricingReferenceData
 } from "./new-bookings";
@@ -82,6 +83,7 @@ function body(overrides: Record<string, unknown> = {}) {
     vehicleClassKey: "standard_sedan_hatchback",
     paymentMethod: "invoice",
     pickupKind: "airport",
+    flightNumber: "BA249",
     pickupAirportId: "airport-1",
     dropoffKind: "address",
     dropoffLabel: "1 High Street",
@@ -455,4 +457,12 @@ test("price displays hide zero and inactive fees and public breakdowns omit pric
   assert.equal((publicView.match(/data-price-line=/g) ?? []).length, 1);
   assert.doesNotMatch(publicView, /Basis|Distance slab|Disabled|Not configured/);
   assert.match(publicView, /<th scope="col">Item<\/th><th scope="col">Status<\/th><th scope="col" class="booking-price__amount">Amount<\/th>/);
+});
+
+test("flight numbers are normalised to uppercase codes and reject malformed input", () => {
+  assert.equal(normaliseFlightNumber(" ba 249 "), "BA249");
+  assert.equal(normaliseFlightNumber("FR1234"), "FR1234");
+  assert.equal(normaliseFlightNumber("BA-249"), null);
+  assert.equal(normaliseFlightNumber("X"), null);
+  assert.equal(normaliseFlightNumber(""), null);
 });

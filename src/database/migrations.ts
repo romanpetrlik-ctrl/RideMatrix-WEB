@@ -2780,6 +2780,14 @@ export const MIGRATIONS: Migration[] = [
         created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
     `
+  },
+  {
+    id: "0066_booking_flight_number",
+    sql: `
+      ALTER TABLE customer_bookings
+        ADD COLUMN IF NOT EXISTS flight_number TEXT
+          CHECK (flight_number IS NULL OR flight_number ~ '^[A-Z0-9]{2,8}$');
+    `
   }
 ];
 

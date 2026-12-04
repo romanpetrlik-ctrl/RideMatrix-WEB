@@ -68,6 +68,7 @@ export type BookingDashboardRecord = {
   extrasAmount?: string | null;
   extrasPaidAt?: string | null;
   driverNotes?: string | null;
+  flightNumber?: string | null;
   paymentIndicator?: BookingPaymentIndicator;
   operationalColor?: string;
   liveColor?: string;
@@ -211,6 +212,7 @@ export async function listBookingDashboard(
     extras_amount: string | number | null;
     extras_paid_at: string | null;
     driver_notes: string | null;
+    flight_number: string | null;
     operational_color: string | null;
     live_color: string | null;
   }>(
@@ -228,7 +230,7 @@ export async function listBookingDashboard(
             b.archived_at, b.archive_reason, b.service_date <= $2 AS can_mark_no_show,
             b.live_status, COALESCE(dpres.online_until > CURRENT_TIMESTAMP, FALSE) AS driver_online,
             b.payment_status, b.payment_due_at, b.extras_description, b.extras_amount,
-            b.extras_paid_at, b.driver_notes,
+            b.extras_paid_at, b.driver_notes, b.flight_number,
             (SELECT color_hex FROM booking_status_color_settings
               WHERE status_type = 'operational'
                 AND status_key = CASE WHEN b.archived_at IS NOT NULL THEN 'Archived' ELSE b.status END) AS operational_color,
@@ -285,6 +287,7 @@ export async function listBookingDashboard(
     extrasAmount: row.extras_amount === null ? null : Number(row.extras_amount).toFixed(2),
     extrasPaidAt: row.extras_paid_at,
     driverNotes: row.driver_notes,
+    flightNumber: row.flight_number,
     operationalColor: row.operational_color ?? "#FFFFFF",
     liveColor: row.live_color ?? "transparent"
   }));

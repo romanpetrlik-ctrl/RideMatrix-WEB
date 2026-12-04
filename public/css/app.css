@@ -1958,8 +1958,8 @@ button:visited,
 }
 
 .booking-dashboard__list {
-  --booking-columns: 8rem 6rem 13rem 8rem minmax(16rem, 1fr) 7.5rem 6.5rem 10rem 9rem;
-  min-width: 1460px;
+  --booking-columns: 10rem 13rem 8rem minmax(16rem, 1fr) 7rem 10rem 10rem 9rem;
+  min-width: 1340px;
 }
 
 .booking-dashboard__head,
@@ -2077,6 +2077,37 @@ button:visited,
 .booking-dashboard__payment {
   display: grid;
   gap: 0.15rem;
+}
+
+.booking-dashboard__type {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--rm-light-bronze);
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--rm-text-soft);
+}
+
+.booking-dashboard__pickup-time {
+  font-size: 1.05rem;
+  color: var(--rm-walnut);
+}
+
+.booking-dashboard__flight-badge {
+  display: inline-block;
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+  background: #005cc5;
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.booking-dashboard__fare {
+  display: block;
+  font-size: 1rem;
 }
 
 .booking-dashboard__payment small {

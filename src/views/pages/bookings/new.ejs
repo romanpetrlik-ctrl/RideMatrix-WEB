@@ -334,6 +334,13 @@
                     </select>
                     <% if (!airports.length) { %><p class="form-hint">No active Airport Fees records are configured.</p><% } %>
                   </div>
+                  <% if (key === "pickup") { %>
+                    <div class="form-field" data-stop-panel="airport" <%= stop.kind === "airport" ? "" : "hidden" %>>
+                      <label for="flightNumber">Flight number</label>
+                      <input id="flightNumber" name="flightNumber" type="text" autocomplete="off" maxlength="20" value="<%= draft.flightNumber %>" placeholder="e.g. BA249" data-quote-input <%- invalid("flightNumber") %>>
+                      <% if (fieldError("flightNumber")) { %><p class="field-error" id="flightNumber-error"><%= fieldError("flightNumber") %></p><% } %>
+                    </div>
+                  <% } %>
                   <div class="form-field" data-stop-panel="poi" <%= stop.kind === "poi" ? "" : "hidden" %>>
                     <label for="<%= key %>PoiId">POI</label>
                     <select id="<%= key %>PoiId" name="<%= key %>PoiId" data-quote-input data-poi-select>
