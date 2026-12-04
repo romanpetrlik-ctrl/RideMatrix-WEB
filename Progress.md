@@ -549,3 +549,15 @@ Ověření: 671 testů prošlo, 7 přeskočeno kvůli chybějícímu Chromiu; ty
 - Vyžaduje nakonfigurovaný a otestovaný e-mail (Messaging settings), jinak se zaloguje chyba.
 
 **Ověření:** typecheck, build a unit testy (677 OK). Skutečné odeslání přes SMTP nebylo ověřeno.
+
+## 2026-12-04 — Driver page: large status buttons and slider
+
+**Zadání:** Na mobilu snadno ovladatelný status řidiče: velká tlačítka a slider.
+
+**Změny (branch `feat/driver-status-slider`, stránka `/driver`):**
+- `src/services/driver-bookings.ts`: `allowedDriverStatuses(previous)` vrací povolené přechody ze stavového automatu (stejná tabulka jako server kontrola).
+- `src/views/pages/driver-bookings.ejs`: u každého bookingu slider „Slide to: <další status>“ (potáhnutí na konec odešle formulář, jinak se vrátí na 0; bez JS zůstává tlačítko), mřížka velkých tlačítek jen pro povolené statusy. „Request extras payment“ a „Finish ride“ jsou ve formuláři s popisem extras, částkou a poznámkami. „Finish ride“ se nezobrazí, dokud nejsou zaplacené extras.
+- `public/css/app.css`: velké dotykové ovládání (min. výška 3,5 rem), slider 3,5 rem, mřížka do jednoho sloupce na úzkém displeji.
+- Test: `allowedDriverStatuses` pokrývá přechody včetně koncového stavu.
+
+**Ověření:** typecheck, build a unit testy (678 OK). Vzhled na mobilu nebyl ověřen v prohlížeči.

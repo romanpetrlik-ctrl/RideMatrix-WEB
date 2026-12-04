@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isAllowedDriverStatusTransition } from "./driver-bookings";
+import { allowedDriverStatuses, isAllowedDriverStatusTransition } from "./driver-bookings";
 
 test("driver live statuses follow the ordered journey workflow", () => {
   assert.equal(isAllowedDriverStatusTransition(null, "En route"), true);
@@ -20,4 +20,12 @@ test("driver live statuses cannot skip required steps or resume a finished ride"
   assert.equal(isAllowedDriverStatusTransition("On break", "Arrived at destination"), false);
   assert.equal(isAllowedDriverStatusTransition("Extras payable", "Ride finished"), false);
   assert.equal(isAllowedDriverStatusTransition("Ride finished", "Journey started"), false);
+});
+
+test("driver status choices offer only the next allowed statuses", () => {
+  assert.deepEqual(allowedDriverStatuses(null), ["En route"]);
+  assert.deepEqual(allowedDriverStatuses("En route"), ["Waiting near pickup", "Arrived at pickup"]);
+  assert.deepEqual(allowedDriverStatuses("Arrived at destination"), ["Extras payable", "Ride finished"]);
+  assert.deepEqual(allowedDriverStatuses("Ride finished"), []);
+  assert.deepEqual(allowedDriverStatuses("unknown"), []);
 });

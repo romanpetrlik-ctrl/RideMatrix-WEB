@@ -6717,3 +6717,70 @@ main table thead th {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.driver-slide {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.75rem 0;
+}
+
+.driver-slide__label {
+  font-size: 1.05rem;
+}
+
+.driver-slide__track {
+  width: 100%;
+  height: 3.5rem;
+  margin: 0;
+  accent-color: #16803c;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+.driver-status-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.6rem;
+  margin: 0.75rem 0;
+}
+
+.driver-status-grid form {
+  margin: 0;
+}
+
+.driver-status-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--rm-walnut, #5b3a1a);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--rm-walnut, #5b3a1a);
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+}
+
+.driver-status-button:focus-visible {
+  outline: 3px solid #005cc5;
+  outline-offset: 2px;
+}
+
+.driver-board__extras .driver-status-button {
+  margin-top: 0.25rem;
+}
+
+@media (max-width: 640px) {
+  .driver-board__booking {
+    padding: 1rem;
+  }
+
+  .driver-board__details > div {
+    grid-template-columns: 1fr;
+  }
+}
