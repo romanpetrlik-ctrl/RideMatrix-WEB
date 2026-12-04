@@ -469,7 +469,9 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       );
       res.set("Content-Security-Policy", "frame-ancestors *");
       res.set("Referrer-Policy", "no-referrer");
+      const appOrigin = (String(process.env.APP_BASE_URL ?? "").trim().replace(/\/+$/, "")) || `${req.protocol}://${req.get("host")}`;
       const locals = {
+        appOrigin,
         mapsBrowserApiKey: maps.browserApiKey ?? "",
         timeHourOptions: serviceTimeHourOptions(),
         timeMinuteOptions: serviceTimeMinuteOptions(),
