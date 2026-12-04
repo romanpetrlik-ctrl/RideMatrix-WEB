@@ -298,19 +298,23 @@ test("journey keeps structured stop IDs, ordered vias and rejects invalid date/t
   }
 });
 
-test("return journeys reverse all stops, use their own date/time and require a later pickup", async () => {
+test("return journeys use their own stops (reverse address copies the outbound route), keep vias reversed and use their own date/time", async () => {
   const draft = readNewBookingDraft(body({
     via1Active: "yes", via1Kind: "airport", via1AirportId: "airport-1",
     via2Active: "yes", via2Kind: "address", via2Label: "Via Lane", via2PlaceId: "via-place",
     returnJourney: "yes", returnServiceDate: "2027-03-10",
-    returnServiceTimeHour: "14", returnServiceTimeMinute: "30"
+    returnServiceTimeHour: "14", returnServiceTimeMinute: "30",
+    returnPickupKind: "address", returnPickupLabel: "1 High Street", returnPickupPlaceId: "place-1",
+    returnDropoffKind: "airport", returnDropoffAirportId: "airport-1", returnDropoffFlightNumber: "BA250"
   }));
   const { errors, booking } = await validateNewBooking(draft, reference, dependencies, loadManager);
   assert.deepEqual(errors, []);
   assert.ok(booking?.returnJourney);
   assert.equal(booking.returnJourney.serviceTime, "14:30");
   assert.equal(booking.returnJourney.stops.pickup.label, booking.stops.dropoff.label);
-  assert.equal(booking.returnJourney.stops.dropoff.label, booking.stops.pickup.label);
+  assert.equal(booking.returnJourney.stops.dropoff.label, "Airport One — Departures");
+  assert.equal(booking.returnJourney.flightNumber, null);
+  assert.equal(booking.returnJourney.dropoffFlightNumber, "BA250");
   assert.deepEqual(
     booking.returnJourney.stops.vias.map((stop) => stop.label),
     [...booking.stops.vias].reverse().map((stop) => stop.label)
@@ -334,7 +338,8 @@ test("return journeys reverse all stops, use their own date/time and require a l
     };
   });
   assert.equal(routeCalls.length, 2);
-  assert.deepEqual(routeCalls[1], [...routeCalls[0]].reverse());
+  assert.deepEqual(routeCalls[1][0], routeCalls[0].at(-1));
+  assert.equal(routeCalls[1].length, routeCalls[0].length);
   assert.equal(quote.status, "complete");
   assert.equal(quote.total, "53.00");
   assert.ok(quote.returnQuote);
@@ -345,6 +350,17 @@ test("return journeys reverse all stops, use their own date/time and require a l
   })), reference, dependencies, loadManager);
   assert.equal(sameTime.booking, null);
   assert.ok(sameTime.errors.some((error) => error.field === "returnServiceDate"));
+});
+
+test("return airport pickup requires a flight number", async () => {
+  const result = await validateNewBooking(readNewBookingDraft(body({
+    returnJourney: "yes", returnServiceDate: "2027-03-10",
+    returnServiceTimeHour: "14", returnServiceTimeMinute: "30",
+    returnPickupKind: "airport", returnPickupAirportId: "airport-1",
+    returnDropoffKind: "address", returnDropoffLabel: "1 High Street", returnDropoffPlaceId: "place-1"
+  })), reference, dependencies, loadManager);
+  assert.equal(result.booking, null);
+  assert.ok(result.errors.some((error) => error.field === "returnFlightNumber"));
 });
 
 test("address stops require a house name or number and save it in the resolved stop label", async () => {

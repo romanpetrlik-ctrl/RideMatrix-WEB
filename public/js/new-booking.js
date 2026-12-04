@@ -615,6 +615,28 @@
         quoteStatus.textContent = "Price could not be calculated. Saving will recalculate it on the server.";
       });
     }
+    const copyStopFields = (from, to) => {
+      const kind = to.querySelector("[data-stop-kind]");
+      kind.value = from.querySelector("[data-stop-kind]").value;
+      to.querySelector('select[name$="AirportId"]').value = from.querySelector('select[name$="AirportId"]').value;
+      to.querySelector('select[name$="PoiId"]').value = from.querySelector('select[name$="PoiId"]').value;
+      to.querySelector("[data-address-label]").value = from.querySelector("[data-address-label]").value;
+      to.querySelector("[data-address-place-id]").value = from.querySelector("[data-address-place-id]").value;
+      to.querySelector("[data-address-house-name-number]").value = from.querySelector("[data-address-house-name-number]").value;
+      kind.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const reverseAddressButton = $("[data-reverse-address]");
+    if (reverseAddressButton) {
+      reverseAddressButton.addEventListener("click", () => {
+        const outboundPickup = stopElement("pickup");
+        const outboundDropoff = stopElement("dropoff");
+        copyStopFields(outboundDropoff, stopElement("returnPickup"));
+        copyStopFields(outboundPickup, stopElement("returnDropoff"));
+        $("#returnFlightNumber").value = $("#dropoffFlightNumber").value;
+        $("#returnDropoffFlightNumber").value = $("#flightNumber").value;
+        scheduleQuote();
+      });
+    }
     form.addEventListener("change", (event) => { if (event.target.matches("[data-quote-input]")) scheduleQuote(); });
     form.addEventListener("input", (event) => { if (event.target.matches("input[data-quote-input]")) scheduleQuote(); });
 

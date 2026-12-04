@@ -1,0 +1,57 @@
+<fieldset class="new-booking-stop" data-stop="<%= key %>" data-stop-kind-value="<%= stop.kind %>" <%= active ? "" : "hidden" %>>
+  <legend><%= legend %></legend>
+  <% if (via) { %>
+    <input type="hidden" name="<%= key %>Active" value="<%= active ? "yes" : "" %>" data-via-active>
+  <% } %>
+  <div class="form-field">
+    <label for="<%= key %>Kind">Location type</label>
+    <select id="<%= key %>Kind" name="<%= key %>Kind" data-stop-kind data-quote-input <%- invalid(`${key}Kind`) %>>
+      <option value="">Select location type</option>
+      <option value="airport" <%= stop.kind === "airport" ? "selected" : "" %>>Managed airport</option>
+      <option value="poi" <%= stop.kind === "poi" ? "selected" : "" %>>Managed POI</option>
+      <option value="address" <%= stop.kind === "address" ? "selected" : "" %>>Address</option>
+    </select>
+    <% if (fieldError(`${key}Kind`)) { %><p class="field-error" id="<%= key %>Kind-error"><%= fieldError(`${key}Kind`) %></p><% } %>
+  </div>
+  <div class="form-field" data-stop-panel="airport" <%= stop.kind === "airport" ? "" : "hidden" %>>
+    <label for="<%= key %>AirportId">Airport</label>
+    <select id="<%= key %>AirportId" name="<%= key %>AirportId" data-quote-input>
+      <option value="">Select a managed airport</option>
+      <% airports.forEach((airport) => { %>
+        <option value="<%= airport.id %>" <%= stop.kind === "airport" && stop.managedId === airport.id ? "selected" : "" %>><%= airport.displayName %></option>
+      <% }) %>
+    </select>
+    <% if (!airports.length) { %><p class="form-hint">No active Airport Fees records are configured.</p><% } %>
+  </div>
+  <% if (flight) { %>
+    <div class="form-field" data-stop-panel="airport" <%= stop.kind === "airport" ? "" : "hidden" %>>
+      <label for="<%= flight.field %>"><%= flight.label %></label>
+      <input id="<%= flight.field %>" name="<%= flight.field %>" type="text" autocomplete="off" maxlength="20" value="<%= flight.value %>" placeholder="e.g. BA249" data-quote-input <%- invalid(flight.field) %>>
+      <% if (fieldError(flight.field)) { %><p class="field-error" id="<%= flight.field %>-error"><%= fieldError(flight.field) %></p><% } %>
+    </div>
+  <% } %>
+  <div class="form-field" data-stop-panel="poi" <%= stop.kind === "poi" ? "" : "hidden" %>>
+    <label for="<%= key %>PoiId">POI</label>
+    <select id="<%= key %>PoiId" name="<%= key %>PoiId" data-quote-input data-poi-select>
+      <option value="">Select a managed POI</option>
+      <% pois.forEach((poi) => { %>
+        <option value="<%= poi.id %>" <%= stop.kind === "poi" && stop.managedId === poi.id ? "selected" : "" %>><%= poi.displayName %> (<%= poi.category %>)</option>
+      <% }) %>
+    </select>
+    <% if (!pois.length) { %><p class="form-hint">No managed POIs are configured.</p><% } %>
+  </div>
+  <div class="form-field" data-stop-panel="address" <%= stop.kind === "address" ? "" : "hidden" %>>
+    <label for="<%= key %>Label">Address</label>
+    <div data-address-autocomplete-host></div>
+    <input id="<%= key %>Label" name="<%= key %>Label" type="text" autocomplete="off" value="<%= stop.label %>" data-address-label data-quote-input>
+    <input type="hidden" name="<%= key %>PlaceId" value="<%= stop.placeId %>" data-address-place-id>
+    <p class="form-hint" data-address-status><%= mapsBrowserApiKey ? "Select a Google Places suggestion so coordinates and postcode can be verified." : "Address search is unavailable (Google Maps not configured). Typed addresses are saved unverified and the route stays unresolved." %></p>
+    <label for="<%= key %>HouseNameNumber">House name / number</label>
+    <input id="<%= key %>HouseNameNumber" name="<%= key %>HouseNameNumber" type="text" maxlength="120" autocomplete="address-line2" placeholder="For example, 12 or The Old Rectory" value="<%= stop.houseNameNumber %>" data-address-house-name-number data-quote-input <%- invalid(`${key}HouseNameNumber`) %>>
+    <% if (fieldError(`${key}HouseNameNumber`)) { %><p class="field-error" id="<%= key %>HouseNameNumber-error"><%= fieldError(`${key}HouseNameNumber`) %></p><% } %>
+    <p class="form-hint">Required for address stops; Google may fill it when available.</p>
+  </div>
+  <% if (via) { %>
+    <button type="button" class="button button--secondary" data-remove-via="<%= key %>">Remove <%= legend.replace(" (optional)", "") %></button>
+  <% } %>
+</fieldset>

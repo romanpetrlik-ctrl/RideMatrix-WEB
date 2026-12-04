@@ -109,6 +109,9 @@ export type NewBookingDraft = {
   saveWithUnresolvedPrice: boolean;
   flightNumber: string;
   dropoffFlightNumber: string;
+  returnStops: Record<"pickup" | "dropoff", SubmittedStop>;
+  returnFlightNumber: string;
+  returnDropoffFlightNumber: string;
   googleReviewRequest?: boolean;
   quotedTotal: string;
   quotedStatus: string;
@@ -120,6 +123,8 @@ export type ValidatedJourney = {
   serviceTime: string;
   stops: BookingStops;
   pricingInputs: BookingPricingInputs;
+  flightNumber?: string | null;
+  dropoffFlightNumber?: string | null;
 };
 
 export type ValidatedBooking = ValidatedJourney & {
@@ -227,14 +232,15 @@ function list(body: Record<string, unknown>, key: string): string[] {
 
 export function readNewBookingDraft(body: unknown): NewBookingDraft {
   const source = body && typeof body === "object" ? body as Record<string, unknown> : {};
-  const stop = (key: StopKey): SubmittedStop => {
-    const kind = text(source, `${key}Kind`, 20);
+  const stop = (key: StopKey | "dropoff", prefix = ""): SubmittedStop => {
+    const base = prefix ? `${prefix}${key.charAt(0).toUpperCase()}${key.slice(1)}` : key;
+    const kind = text(source, `${base}Kind`, 20);
     return {
       kind,
-      managedId: kind === "airport" ? text(source, `${key}AirportId`, 100) : kind === "poi" ? text(source, `${key}PoiId`, 100) : "",
-      placeId: kind === "address" ? text(source, `${key}PlaceId`, 300) : "",
-      label: kind === "address" ? text(source, `${key}Label`, 300) : "",
-      houseNameNumber: kind === "address" ? text(source, `${key}HouseNameNumber`, 120) : ""
+      managedId: kind === "airport" ? text(source, `${base}AirportId`, 100) : kind === "poi" ? text(source, `${base}PoiId`, 100) : "",
+      placeId: kind === "address" ? text(source, `${base}PlaceId`, 300) : "",
+      label: kind === "address" ? text(source, `${base}Label`, 300) : "",
+      houseNameNumber: kind === "address" ? text(source, `${base}HouseNameNumber`, 120) : ""
     };
   };
   const counts = Object.fromEntries(BOOKING_COUNT_FIELDS.map(([field]) => [field, text(source, field, 5)])) as Record<BookingCountField, string>;
@@ -273,6 +279,9 @@ export function readNewBookingDraft(body: unknown): NewBookingDraft {
     vehicleClassKey: text(source, "vehicleClassKey", 100),
     paymentMethod: text(source, "paymentMethod", 40),
     stops: { pickup: stop("pickup"), via1: stop("via1"), via2: stop("via2"), dropoff: stop("dropoff") },
+    returnStops: { pickup: stop("pickup", "return"), dropoff: stop("dropoff", "return") },
+    returnFlightNumber: text(source, "returnFlightNumber", 20),
+    returnDropoffFlightNumber: text(source, "returnDropoffFlightNumber", 20),
     viaActive: { via1: text(source, "via1Active") === "yes", via2: text(source, "via2Active") === "yes" },
     counts,
     childSeatRequired: text(source, "childSeatRequired", 5),
@@ -557,6 +566,25 @@ export async function validateJourney(
   };
 }
 
+/** Return journey draft: the return stops and date/time, validated like the outbound journey (vias mirror the outbound ones). */
+function returnDraftFrom(draft: NewBookingDraft): NewBookingDraft {
+  const noVia: SubmittedStop = { kind: "", managedId: "", placeId: "", label: "", houseNameNumber: "" };
+  return {
+    ...draft,
+    serviceDate: draft.returnServiceDate,
+    serviceTime: draft.returnServiceTime,
+    stops: { pickup: draft.returnStops.pickup, via1: noVia, via2: noVia, dropoff: draft.returnStops.dropoff },
+    viaActive: { via1: false, via2: false },
+    flightNumber: draft.returnFlightNumber,
+    dropoffFlightNumber: draft.returnDropoffFlightNumber
+  };
+}
+
+/** Maps a journey validation field (e.g. `pickupKind`, `serviceDate`) to its return-journey field name. */
+function returnFieldName(field: string): string {
+  return `return${field.charAt(0).toUpperCase()}${field.slice(1)}`;
+}
+
 export async function validateNewBooking(
   draft: NewBookingDraft,
   reference: PricingReferenceData,
@@ -642,42 +670,39 @@ export async function validateNewBooking(
   if (errors.length || !journey || (draft.customerMode === "existing" && !manager)) return { errors, booking: null };
   let returnJourney: ValidatedJourney | null = null;
   if (draft.returnJourney) {
-    if (!validCalendarDate(draft.returnServiceDate)) {
-      errors.push({ field: "returnServiceDate", message: "Enter a valid return date." });
+    const returnErrors: BookingFieldError[] = [];
+    const validatedReturn = await validateJourney(returnDraftFrom(draft), reference, dependencies, returnErrors);
+    errors.push(...returnErrors.map((error) => ({ ...error, field: returnFieldName(error.field) })));
+    const returnFlightNumber = normaliseFlightNumber(draft.returnFlightNumber);
+    if (draft.returnStops.pickup.kind === "airport" && !returnFlightNumber) {
+      errors.push({ field: "returnFlightNumber", message: "Enter the flight number for an airport pickup." });
+    } else if (draft.returnFlightNumber.trim() && !returnFlightNumber) {
+      errors.push({ field: "returnFlightNumber", message: "Enter a flight number such as BA249 (letters and digits only)." });
     }
-    if (!isFiveMinuteTime(draft.returnServiceTime)) {
-      errors.push({ field: "returnServiceTime", message: "Select a return time in five-minute steps." });
+    const returnDropoffFlightNumber = normaliseFlightNumber(draft.returnDropoffFlightNumber);
+    if (draft.returnDropoffFlightNumber.trim() && !returnDropoffFlightNumber) {
+      errors.push({ field: "returnDropoffFlightNumber", message: "Enter a flight number such as BA249 (letters and digits only)." });
     }
     if (validCalendarDate(draft.returnServiceDate) && isFiveMinuteTime(draft.returnServiceTime)) {
-      const returnInstant = serviceLocalToUtc(draft.returnServiceDate, draft.returnServiceTime);
-      const local = zonedParts(returnInstant, SERVICE_TIMEZONE);
-      if (local.date !== draft.returnServiceDate || local.time !== draft.returnServiceTime) {
-        errors.push({ field: "returnServiceTime", message: `Select a valid return time in ${SERVICE_TIMEZONE}.` });
-      }
       const outboundInstant = serviceLocalToUtc(journey.serviceDate, journey.serviceTime);
+      const returnInstant = serviceLocalToUtc(draft.returnServiceDate, draft.returnServiceTime);
       if (returnInstant.getTime() <= outboundInstant.getTime()) {
         errors.push({ field: "returnServiceDate", message: "The return journey must be after the outbound journey." });
       }
-      if (returnInstant.getTime() < dependencies.now().getTime() - 300_000) {
-        errors.push({ field: "returnServiceTime", message: `The return journey must not be in the past (${SERVICE_TIMEZONE}).` });
-      }
     }
-    if (validCalendarDate(draft.returnServiceDate) && isFiveMinuteTime(draft.returnServiceTime)) {
+    if (validatedReturn) {
       const stops: BookingStops = {
-        pickup: journey.stops.dropoff,
+        pickup: validatedReturn.stops.pickup,
         vias: [...journey.stops.vias].reverse(),
-        dropoff: journey.stops.pickup
+        dropoff: validatedReturn.stops.dropoff
       };
       returnJourney = {
-        serviceDate: draft.returnServiceDate,
-        serviceTime: draft.returnServiceTime,
+        serviceDate: validatedReturn.serviceDate,
+        serviceTime: validatedReturn.serviceTime,
         stops,
-        pricingInputs: {
-          ...journey.pricingInputs,
-          serviceDate: draft.returnServiceDate,
-          serviceTime: draft.returnServiceTime,
-          stops
-        }
+        pricingInputs: { ...validatedReturn.pricingInputs, stops },
+        flightNumber: draft.returnStops.pickup.kind === "airport" ? returnFlightNumber : null,
+        dropoffFlightNumber: draft.returnStops.dropoff.kind === "airport" ? returnDropoffFlightNumber : null
       };
     }
   }
@@ -952,8 +977,8 @@ async function persistBookingLeg(
       booking.counts.cabinHandBags, booking.counts.backpacks, booking.childSeatRequired, booking.boosterRequired,
       price.status, booking.pricingInputs.vehicleClassKey, booking.paymentMethod, booking.notifyBookingManager,
       booking.bookingManagerWhatsappOptIn, booking.passengerEmail || null, booking.passengerWhatsappOptIn, booking.payerType,
-      booking.payerName, booking.payerEmail, booking.payerPhone || null, journeyGroupId, journeyLeg, journeyLeg === "return" ? null : booking.flightNumber,
-      journeyLeg === "return" ? null : booking.dropoffFlightNumber,
+      booking.payerName, booking.payerEmail, booking.payerPhone || null, journeyGroupId, journeyLeg, journey.flightNumber ?? null,
+      journey.dropoffFlightNumber ?? null,
       journeyLeg === "return" ? false : booking.googleReviewRequest
     ]
   );
@@ -997,7 +1022,7 @@ async function persistBookingLeg(
       serviceDateTime: formatEuropeanServiceDateTime(journey.serviceDate, journey.serviceTime),
       pickup: journey.stops.pickup.label,
       dropoff: journey.stops.dropoff.label,
-      flightLine: journeyLeg === "return" ? "" : flightLineText(booking.flightNumber, booking.dropoffFlightNumber),
+      flightLine: flightLineText(journey.flightNumber, journey.dropoffFlightNumber),
       passengerName: booking.passengerName,
       bookingStatus: isPublicBooking ? "New (awaiting availability check)" : "New"
     };
