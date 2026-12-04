@@ -17,42 +17,48 @@
         .join("")}
     </nav>
 
-    <div class="dashboard-overview">
-      <section class="panel rm-card dashboard-overview__calendar" aria-labelledby="dashboard-calendar-title">
+    <section class="panel rm-card dashboard-calendar" aria-labelledby="dashboard-calendar-title">
+      <div class="dashboard-calendar__header">
         <h2 id="dashboard-calendar-title">Internal calendar — this week</h2>
-        <ol class="dashboard-week">
-          ${weekDays
-            .map((day) => `
-              <li class="dashboard-week__day${day.isToday ? " is-today" : ""}">
-                <h3>${new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).format(new Date(`${day.date}T00:00:00Z`))}</h3>
-                ${day.events.length
-                  ? `<ul>${day.events
-                      .map((event) => `<li><a href="/bookings/${encodeURIComponent(event.id)}">${event.serviceTime ? event.serviceTime.slice(0, 5) : "—"} ${esc(event.reference)} · ${esc(event.pickupShort)} → ${esc(event.dropoffShort)}</a></li>`)
-                      .join("")}</ul>`
-                  : `<p class="form-hint">No bookings</p>`}
-              </li>
-            `)
-            .join("")}
-        </ol>
-        <p><a class="button button--secondary" href="/calendar?view=week" target="_blank" rel="noopener">Open in new window</a></p>
-      </section>
+        <a class="button button--secondary" href="/calendar?view=week" target="_blank" rel="noopener">Open in new window</a>
+      </div>
+      <div class="dashboard-week" role="list">
+        ${weekDays
+          .map((day) => `
+            <div class="dashboard-week__day${day.isToday ? " is-today" : ""}" role="listitem">
+              <h3 class="dashboard-week__date">${new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).format(new Date(`${day.date}T00:00:00Z`))}</h3>
+              ${day.events.length
+                ? day.events
+                    .map((event) => `
+                      <a class="dashboard-week__event" href="/bookings/${encodeURIComponent(event.id)}">
+                        <span class="dashboard-week__event-top"><strong>${event.serviceTime ? esc(event.serviceTime.slice(0, 5)) : "—"}</strong><span>${esc(event.reference)}</span></span>
+                        <span class="dashboard-week__event-route">${esc(event.pickupShort)} → ${esc(event.dropoffShort)}</span>
+                      </a>`)
+                    .join("")
+                : `<p class="dashboard-week__empty">No bookings</p>`}
+            </div>
+          `)
+          .join("")}
+      </div>
+    </section>
 
-      <section class="panel rm-card dashboard-overview__nearest" aria-labelledby="dashboard-nearest-title">
-        <h2 id="dashboard-nearest-title">Next 10 bookings</h2>
-        ${nearestBookings.length
-          ? `<ul class="dashboard-nearest">${nearestBookings
-              .map((booking) => `
-                <li>
-                  <a href="/bookings/${encodeURIComponent(booking.id)}"><strong>${esc(booking.reference)}</strong></a>
-                  <span>${esc(booking.serviceDate)} ${booking.serviceTime ? esc(booking.serviceTime.slice(0, 5)) : ""}</span>
-                  <span>${esc(booking.pickupShort)} → ${esc(booking.dropoffShort)}</span>
-                  <span>${booking.driverName ? `Assigned: ${esc(booking.driverName)}` : esc(booking.status)}</span>
-                </li>`)
-              .join("")}</ul>`
-          : `<p class="form-hint">No upcoming live bookings.</p>`}
-        <p><a class="button button--secondary" href="/bookings?view=all" target="_blank" rel="noopener">All live bookings</a></p>
-      </section>
-    </div>
+    <section class="panel rm-card dashboard-nearest" aria-labelledby="dashboard-nearest-title">
+      <div class="dashboard-calendar__header">
+        <h2 id="dashboard-nearest-title">Next 10 live bookings</h2>
+        <a class="button button--secondary" href="/bookings?view=all" target="_blank" rel="noopener">All live bookings</a>
+      </div>
+      ${nearestBookings.length
+        ? `<ul class="dashboard-nearest__list">${nearestBookings
+            .map((booking) => `
+              <li>
+                <a href="/bookings/${encodeURIComponent(booking.id)}"><strong>${esc(booking.reference)}</strong></a>
+                <span>${esc(booking.serviceDate)} ${booking.serviceTime ? esc(booking.serviceTime.slice(0, 5)) : ""}</span>
+                <span>${esc(booking.pickupShort)} → ${esc(booking.dropoffShort)}</span>
+                <span>${booking.driverName ? `Assigned: ${esc(booking.driverName)}` : esc(booking.status)}</span>
+              </li>`)
+            .join("")}</ul>`
+        : `<p class="form-hint">No upcoming live bookings.</p>`}
+    </section>
 
     <section class="operations-menu-prototype" aria-labelledby="operations-menu-title">
       <div class="operations-menu-prototype__header">
