@@ -43,6 +43,19 @@
       <% if (notice === "notification-payment-link-unavailable") { %>
         <section class="notice notice--critical" role="alert">The current Stripe payment link is unavailable, expired, or already paid. No new link was created.</section>
       <% } %>
+      <% if (notice === "fare-amended" || notice === "fare-amended-link-sent") { %>
+        <section class="notice" role="status">Fare amended.<%= notice === "fare-amended-link-sent" ? " A new payment link for the amended total has been queued and the previous link was expired." : "" %></section>
+      <% } %>
+      <% if (notice.startsWith("fare-amend-") && notice !== "fare-amended" && notice !== "fare-amended-link-sent") { %>
+        <section class="notice notice--critical" role="alert"><%= {
+          "fare-amend-invalid-total": "Enter a total in £0.10 steps, for example 44.20.",
+          "fare-amend-reason-required": "Enter a reason for the fare change (up to 500 characters).",
+          "fare-amend-unchanged": "The new total is the same as the current total. Nothing was changed.",
+          "fare-amend-not-amendable": "This fare cannot be amended: the booking is closed or already paid, or its price is incomplete.",
+          "fare-amend-conflict": "The booking changed while the fare was being amended. Reload the page and try again.",
+          "fare-amend-failed": "The fare could not be amended because the payment provider request failed. Nothing was changed; try again."
+        }[notice] ?? "The fare could not be amended." %></section>
+      <% } %>
       <% if (notice === "notification-whatsapp-opt-in-required") { %>
         <section class="notice notice--critical" role="alert">WhatsApp was not queued because this recipient has not opted in to WhatsApp messages.</section>
       <% } %>
@@ -141,6 +154,20 @@
         <% if (booking.price) { %>
           <p class="form-hint">Quoted <%= booking.price.createdAt ? formatEuropeanDateTime(booking.price.createdAt, serviceTimezone) : "" %> by <%= booking.price.createdByEmail %> using Fare Settings version <%= booking.price.fareSettingsVersion ?? "unavailable" %>. Later configuration edits do not change this snapshot.</p>
           <%- include("../../partials/booking-price-breakdown", { price: { status: booking.price.status, total: booking.price.total, lines: booking.price.lines } }) %>
+          <% if (canManageBooking && booking.price.status === "complete" && booking.paymentStatus !== "paid" && booking.paymentStatus !== "refunded" && booking.status !== "Completed" && booking.status !== "Cancelled" && booking.status !== "No Show") { %>
+            <form class="form-grid" method="post" action="/bookings/<%= encodeURIComponent(booking.id) %>/amend-fare" data-amend-fare-form>
+              <%- locals.csrfField || "" %>
+              <h3>Amend booking</h3>
+              <p class="form-hint">Current total £<%= booking.price.total %>. The price snapshot above is kept unchanged; the difference is recorded as a fare adjustment. If the payment window has opened, the unpaid Stripe link is expired and a new link for the amended total is sent to the payer.</p>
+              <label>New total (GBP, £0.10 steps)
+                <input type="text" name="total" inputmode="decimal" pattern="\d{1,5}(\.\d{1,2})?" required>
+              </label>
+              <label>Reason for change
+                <input type="text" name="reason" maxlength="500" required>
+              </label>
+              <button type="submit">Amend booking</button>
+            </form>
+          <% } %>
         <% } else { %>
           <p class="notice notice--warning">No price snapshot was recorded for this booking.</p>
         <% } %>

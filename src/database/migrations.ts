@@ -2762,6 +2762,24 @@ export const MIGRATIONS: Migration[] = [
             'invoice', 'payment-link', 'card-online', 'bank-transfer', 'card', 'card-in-vehicle'
           ));
     `
+  },
+  {
+    id: "0065_booking_fare_adjustments",
+    sql: `
+      ALTER TABLE customer_bookings
+        ADD COLUMN IF NOT EXISTS payment_checkout_revision INTEGER NOT NULL DEFAULT 0;
+
+      CREATE TABLE IF NOT EXISTS booking_fare_adjustments (
+        id BIGSERIAL PRIMARY KEY,
+        booking_id TEXT NOT NULL REFERENCES customer_bookings(id) ON DELETE CASCADE,
+        previous_total NUMERIC(12,2) NOT NULL,
+        new_total NUMERIC(12,2) NOT NULL,
+        reason TEXT NOT NULL,
+        actor_account_id TEXT,
+        actor_email TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+    `
   }
 ];
 

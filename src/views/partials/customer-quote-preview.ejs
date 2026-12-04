@@ -10,7 +10,6 @@
   };
 %>
 <div class="customer-quote" data-customer-quote data-customer-quote-status="<%= customerQuote.status %>">
-  <p class="notice customer-quote__preview-notice" data-customer-quote-preview>Preview only — this has not been sent to the customer. RideMatrix has no active customer quote delivery channel.</p>
   <% if (customerQuote.status !== "confirmed") { %>
     <p class="notice notice--warning" role="status" data-customer-quote-not-confirmed>Quote not yet confirmed. Some charges for this journey are still to be confirmed, so no total is payable and this quote must not be sent.</p>
   <% } %>

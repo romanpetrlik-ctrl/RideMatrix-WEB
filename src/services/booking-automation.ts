@@ -28,7 +28,7 @@ export async function scheduleDueBookingPaymentLinks(limit = 100): Promise<numbe
         AND NOT EXISTS (
           SELECT 1 FROM booking_delivery_outbox d
            WHERE d.booking_id = customer_bookings.id
-             AND d.event_type = 'payment_link' AND d.event_key = ''
+             AND d.event_type = 'payment_link'
              AND d.recipient_type = 'payer' AND d.channel = 'email'
              AND d.recipient_contact = btrim(customer_bookings.payer_email)
         )

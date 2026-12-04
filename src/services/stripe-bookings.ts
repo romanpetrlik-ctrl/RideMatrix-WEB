@@ -232,6 +232,11 @@ export async function handleStripeWebhookEvent(event: {
   });
 }
 
+function checkoutIdempotencyKey(bookingId: string, paymentDueAt: string, revision: number): string {
+  const base = `booking-checkout-${bookingId}-${new Date(paymentDueAt).getTime()}`;
+  return revision > 0 ? `${base}-r${revision}` : base;
+}
+
 export async function sendBookingPaymentLink(input: {
   bookingId: string;
   now?: Date;
@@ -250,10 +255,12 @@ export async function sendBookingPaymentLink(input: {
     payer_phone: string | null;
     stripe_checkout_session_id: string | null;
     stripe_checkout_url: string | null;
+    payment_checkout_revision: number;
   }>(
     `SELECT reference, status, archived_at, payment_method, payment_status,
             payment_due_at, payment_deadline_at, total_fare_amount,
-            payer_name, payer_email, payer_phone, stripe_checkout_session_id, stripe_checkout_url
+            payer_name, payer_email, payer_phone, stripe_checkout_session_id, stripe_checkout_url,
+            payment_checkout_revision
        FROM customer_bookings WHERE id = $1`,
     [input.bookingId]
   );
@@ -277,7 +284,7 @@ export async function sendBookingPaymentLink(input: {
       payerEmail: booking.payer_email,
       payerName: booking.payer_name,
       deadlineAt: booking.payment_deadline_at ? new Date(booking.payment_deadline_at) : null,
-      idempotencyKey: `booking-checkout-${input.bookingId}-${new Date(booking.payment_due_at).getTime()}`
+      idempotencyKey: checkoutIdempotencyKey(input.bookingId, booking.payment_due_at, booking.payment_checkout_revision)
     });
     if (!session.url) throw new Error(`Stripe returned no checkout URL for booking ${input.bookingId}.`);
     sessionId = session.id;
@@ -305,7 +312,8 @@ export async function sendBookingPaymentLink(input: {
     channel: "email",
     recipientName: booking.payer_name,
     recipientContact: booking.payer_email,
-    payload
+    payload,
+    eventKey: booking.payment_checkout_revision > 0 ? `checkout-revision-${booking.payment_checkout_revision}` : ""
   });
   return "sent";
 }

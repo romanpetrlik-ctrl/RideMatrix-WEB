@@ -986,7 +986,7 @@ test("booking detail adds a customer-safe quote preview from the saved snapshot 
     assert.match(html, /Fare Settings version 4/);
 
     const preview = customerQuoteSection(html);
-    assert.match(preview, /Preview only — this has not been sent to the customer/);
+    assert.doesNotMatch(preview, /Preview only|delivery channel/);
     assert.doesNotMatch(preview, /<form|<button|type="submit"/);
     assert.match(preview, /data-customer-quote-status="confirmed"/);
     const rows = [...preview.matchAll(/<tr data-customer-quote-line>\s*<th scope="row">([^<]+)<\/th>\s*<td[^>]*>([^<]+)<\/td>/g)].map((match) => [match[1], match[2]]);
