@@ -1108,14 +1108,19 @@ export async function getNewBooking(id: string): Promise<SavedNewBooking | null>
   );
   const row = bookingResult.rows[0];
   if (!row) return null;
-  const [stopsResult, snapshotResult] = await Promise.all([
+  const [stopsResult, snapshotResult, adjustmentsResult] = await Promise.all([
     query(`SELECT * FROM booking_journey_stops WHERE booking_id = $1 ORDER BY position`, [id]),
-    query(`SELECT * FROM booking_price_snapshots WHERE booking_id = $1`, [id])
+    query(`SELECT * FROM booking_price_snapshots WHERE booking_id = $1`, [id]),
+    query<{ previous_total: string; new_total: string; reason: string }>(
+      `SELECT previous_total, new_total, reason FROM booking_fare_adjustments WHERE booking_id = $1 ORDER BY id`,
+      [id]
+    )
   ]);
   const snapshot = snapshotResult.rows[0];
   const lines = snapshot
     ? (await query(`SELECT * FROM booking_price_line_items WHERE snapshot_id = $1 ORDER BY position`, [snapshot.id])).rows
     : [];
+  const adjustments = adjustmentsResult.rows;
   return {
     id: row.id,
     customerId: row.customer_id,
@@ -1168,19 +1173,29 @@ export async function getNewBooking(id: string): Promise<SavedNewBooking | null>
     })),
     price: snapshot ? {
       status: snapshot.status,
-      total: amountText(snapshot.total_amount),
+      total: adjustments.length ? amountText(row.total_fare_amount) : amountText(snapshot.total_amount),
       fareSettingsVersion: snapshot.fare_settings_version,
       route: snapshot.route,
       createdAt: new Date(snapshot.created_at).toISOString(),
       createdByEmail: snapshot.created_by_email,
-      lines: lines.map((line) => ({
-        type: line.line_type,
-        label: line.label,
-        status: line.status,
-        amount: amountText(line.amount),
-        basis: line.basis,
-        source: line.source
-      }))
+      lines: [
+        ...lines.map((line) => ({
+          type: line.line_type,
+          label: line.label,
+          status: line.status,
+          amount: amountText(line.amount),
+          basis: line.basis,
+          source: line.source
+        })),
+        ...adjustments.map((adjustment) => ({
+          type: "fare-adjustment",
+          label: `Fare amended: ${adjustment.reason}`,
+          status: "applied",
+          amount: ((Math.round(Number(adjustment.new_total) * 100) - Math.round(Number(adjustment.previous_total) * 100)) / 100).toFixed(2),
+          basis: "Dispatcher fare amendment; the original price snapshot is unchanged.",
+          source: {}
+        }))
+      ]
     } : null
   };
 }

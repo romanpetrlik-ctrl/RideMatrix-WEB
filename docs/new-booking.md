@@ -36,9 +36,16 @@ Migration `0033_new_booking_price_snapshots` adds booking-manager, passenger, se
 
 The booking detail page (`GET /bookings/:id`, `admin` only) shows **6. Customer quote preview** below the dispatcher breakdown. It is built only from the saved price snapshot — never recalculated from current settings — so later Fare Settings, Airport Fee or POI fee edits do not change it.
 
-- Shows each payable line separately: ride fare, location discount (negative, own line), airport pick-up/drop-off fees, POI fees ("Location fee — …"), tolls, road/zone charges and time-based surcharges, followed by **Total payable**.
+- Shows each payable line separately: ride fare, location discount (negative, own line), airport pick-up/drop-off fees, POI fees ("Location fee — …"), tolls, road/zone charges, time-based surcharges and any **Fare adjustment** from an amendment, followed by **Total payable**.
 - Omits not-applicable lines; shows a configured £0.00 for the ride fare, airport and POI fees. Dead mileage and fixed-fare lines are never shown.
 - Never shows line statuses, calculation basis, rule names or IDs, source records or Fare Settings versions.
 - **Total payable** is shown only when the snapshot is complete, no line is unresolved and the saved total equals the sum of the displayed lines. Otherwise the preview is marked **Quote not yet confirmed**, shows no total and must not be sent.
 
-This is a preview only. RideMatrix has no active customer quote delivery channel (no email or WhatsApp sending), so nothing is sent to customers.
+## Amending a booking fare (`src/services/booking-fare-amendment.ts`)
+
+Admins can use **Amend booking** on the detail page to replace the payable total of an unpaid booking with a complete price (`POST /bookings/:id/amend-fare`, `admin` only). Rules:
+
+- The new total must be a positive amount in £0.10 steps, matching the tenths produced by fare pricing, and a reason is required.
+- The price snapshot is never modified (it is immutable). The difference is recorded in `booking_fare_adjustments` and shown as a **Fare adjustment** line; the booking total becomes the amended value.
+- Paid, refunded, completed, cancelled and no-show bookings cannot be amended.
+- An open Stripe Checkout session is expired before the change is committed. If the payment window has opened, a new session for the amended total is created and its link is emailed. Each revision uses a new idempotency key and email event key, so the scheduler does not resend the old link.

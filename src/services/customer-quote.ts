@@ -24,6 +24,7 @@ export type CustomerQuote =
 const CUSTOMER_LINE_TYPES: ReadonlySet<PriceLineType> = new Set<PriceLineType>([
   "ride-fare",
   "location-discount",
+  "fare-adjustment",
   "airport-pickup-fee",
   "airport-dropoff-fee",
   "poi-fee",
@@ -59,6 +60,8 @@ function customerLabel(line: PriceLine): string {
       return "Ride fare";
     case "location-discount":
       return line.label.startsWith("Customer discount") ? "Customer discount" : "Location discount";
+    case "fare-adjustment":
+      return "Fare adjustment";
     case "airport-pickup-fee": {
       const airport = suffix(line.label, "Airport pick-up fee —");
       return airport ? `Airport pick-up fee — ${airport}` : "Airport pick-up fee";

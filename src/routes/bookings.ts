@@ -22,6 +22,7 @@ import {
   type SessionAccount
 } from "../services/api";
 import type { BookingRoute } from "../services/booking-routing";
+import { amendBookingFare as amendBookingFareRecord, parseFareTotal } from "../services/booking-fare-amendment";
 import { formatFareTotal, priceBooking, type BookingPrice, type BookingStops } from "../services/booking-pricing";
 import { buildCustomerQuote } from "../services/customer-quote";
 import { format24HourTime, formatEuropeanDate, formatEuropeanDateTime } from "../services/date-time-format";
@@ -102,6 +103,7 @@ export type BookingsRouterOptions = {
   resolveIntegrationAlert?: typeof resolveBookingIntegrationAlert;
   archiveBooking?: typeof archiveBookingRecord;
   changeBookingStatus?: typeof changeBookingStatusRecord;
+  amendBookingFare?: typeof amendBookingFareRecord;
   resendNotification?: typeof resendBookingNotification;
   now?: () => Date;
   mapConfiguration?: () => { browserApiKey?: string; mapId?: string };
@@ -235,6 +237,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
   const loadDashboardBookings = options.listDashboardBookings ?? ((view, search) => listBookingDashboard(view, search, options.now?.() ?? new Date()));
   const archiveSavedBooking = options.archiveBooking ?? archiveBookingRecord;
   const changeSavedBookingStatus = options.changeBookingStatus ?? changeBookingStatusRecord;
+  const amendSavedBookingFare = options.amendBookingFare ?? amendBookingFareRecord;
   const resendNotification = options.resendNotification ?? resendBookingNotification;
   const loadMinimumOnlineBookingNoticeHours = options.loadMinimumOnlineBookingNoticeHours
     ?? (async () => (await getBookingIntegrationSettings()).minimumOnlineNoticeHours);
@@ -263,6 +266,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
   const saveRateLimit = rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: true, legacyHeaders: false });
   const archiveRateLimit = rateLimit({ windowMs: 60_000, limit: 20, standardHeaders: true, legacyHeaders: false });
   const statusRateLimit = rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: true, legacyHeaders: false });
+  const amendRateLimit = rateLimit({ windowMs: 60_000, limit: 20, standardHeaders: true, legacyHeaders: false });
   const notificationRateLimit = rateLimit({ windowMs: 60_000, limit: 20, standardHeaders: true, legacyHeaders: false });
   const publicQuoteRateLimit = rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: true, legacyHeaders: false });
   const publicSaveRateLimit = rateLimit({ windowMs: 60_000, limit: 5, standardHeaders: true, legacyHeaders: false });
@@ -1012,6 +1016,39 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
 
       if (result === "not-found") return res.status(404).render("pages/unavailable", { title: "Not found", appTitle: options.appTitle });
       return res.redirect(303, `/bookings?${queryString}&notice=archived`);
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post("/bookings/:bookingId/amend-fare", requireAdminSession, amendRateLimit, csrfGuard, async (req, res, next) => {
+    try {
+      const actor = res.locals.bookingActor as BookingActor;
+      const bookingId = typeof req.params.bookingId === "string" ? req.params.bookingId : "";
+      const total = typeof req.body?.total === "string" ? req.body.total.trim().slice(0, 20) : "";
+      const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+      const redirectBase = `/bookings/${encodeURIComponent(bookingId)}`;
+      if (!parseFareTotal(total)) return res.redirect(303, `${redirectBase}?notice=fare-amend-invalid-total`);
+      if (!reason || reason.length > 500) return res.redirect(303, `${redirectBase}?notice=fare-amend-reason-required`);
+      let result;
+      try {
+        result = await amendSavedBookingFare({
+          bookingId,
+          newTotal: total,
+          reason,
+          actorAccountId: actor.accountId,
+          actorEmail: actor.email,
+          now: options.now?.()
+        });
+      } catch (error) {
+        console.error(`[bookings] Fare amendment failed for ${bookingId}: ${error instanceof Error ? error.message : "unknown error"}`);
+        return res.redirect(303, `${redirectBase}?notice=fare-amend-failed`);
+      }
+      if (result.status === "not-found") return res.status(404).render("pages/unavailable", { title: "Not found", appTitle: options.appTitle });
+      const notice = result.status === "amended"
+        ? (result.paymentLinkResent ? "fare-amended-link-sent" : "fare-amended")
+        : `fare-amend-${result.status}`;
+      return res.redirect(303, `${redirectBase}?notice=${notice}`);
     } catch (error) {
       return next(error);
     }

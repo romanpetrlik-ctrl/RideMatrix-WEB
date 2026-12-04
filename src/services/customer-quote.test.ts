@@ -97,3 +97,21 @@ test("customer quote accepts only the line sum floored to the nearest tenth", ()
   assert.equal(buildCustomerQuote({ status: "complete", total: "43.00", lines }).status, "confirmed");
   assert.equal(buildCustomerQuote({ status: "complete", total: "43.01", lines }).status, "not-confirmed");
 });
+
+test("customer quote shows a fare amendment as its own line and confirms the amended total", () => {
+  const lines = [
+    ...completeLines,
+    line({ type: "fare-adjustment", label: "Fare amended: Driver requested extra stop", status: "applied", amount: "-3.00" })
+  ];
+  assert.deepEqual(buildCustomerQuote({ status: "complete", total: "40.00", lines }), {
+    status: "confirmed",
+    total: "40.00",
+    lines: [
+      { label: "Ride fare", amount: "40.00" },
+      { label: "Location discount", amount: "-4.00" },
+      { label: "Airport pick-up fee — Heathrow", amount: "7.00" },
+      { label: "Location fee — Stadium: drop-off", amount: "0.00" },
+      { label: "Fare adjustment", amount: "-3.00" }
+    ]
+  });
+});

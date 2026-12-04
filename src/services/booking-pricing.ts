@@ -45,7 +45,8 @@ export type PriceLineType =
   | "tunnel-charge"
   | "time-surcharge"
   | "fixed-fare"
-  | "dead-mileage";
+  | "dead-mileage"
+  | "fare-adjustment";
 
 export type PriceLine = {
   type: PriceLineType;
