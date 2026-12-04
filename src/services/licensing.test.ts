@@ -7,7 +7,8 @@ import {
   listVehicleLicenses,
   saveVehicleLicense,
   selectDeterministicAuthority,
-  unassignBookingVehicle
+  unassignBookingVehicle,
+  vehicleDisplay
 } from "./licensing";
 
 test("active license semantics reject future, expired, and revoked records", () => {
@@ -224,4 +225,10 @@ test("booking cancellation can release assignment without requesting licensing r
   assert.ok(update);
   assert.match(update.sql, /assignment_review_required=\$6/);
   assert.equal(update.params[5], false);
+});
+
+test("vehicle change e-mails name the model with the plate", () => {
+  assert.equal(vehicleDisplay("Tesla Model S", "SL66BVU"), "Tesla Model S (SL66BVU)");
+  assert.equal(vehicleDisplay(null, "SL66BVU"), "SL66BVU");
+  assert.equal(vehicleDisplay(null, null), null);
 });

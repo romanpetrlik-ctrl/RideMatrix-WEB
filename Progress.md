@@ -633,3 +633,11 @@ Ověření: 671 testů prošlo, 7 přeskočeno kvůli chybějícímu Chromiu; ty
 - „Book Now“ je POST z partnerského webu na `/public-booking/start` (`target=_top`). Ověřit, že session cookie projde (SameSite).
 - Neověřeno proti živému serveru a databázi; náhled jen se statickým markupem.
 - Staré iframe embedy na cizích webech se po nasazení přepnou na nativní render bez úpravy kódu.
+
+## 2026-12-04 — Booking change e-mail: vehicle make and model
+
+**Problém:** E-mail o změně bookingu uváděl u vozidla jen SPZ (např. `SL66BVU`), ne model.
+
+**Změna (branch `feat/booking-changed-vehicle-model`):** `src/services/licensing.ts` načítá `make` a `model` vozidla a hodnota změny je `Tesla Model S (SL66BVU)`. Helper `vehicleDisplay` (exportovaný kvůli testu). Zdrojem jsou obě místa, kde se zapisuje změna vozidla (přiřazení a odebrání). Šablona `booking_changed` se nemění, text vychází z `{{changes}}`.
+
+**Ověření:** typecheck, build a unit testy (690 OK). Nevyzkoušeno v prohlížeči ani na databázi.
