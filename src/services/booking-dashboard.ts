@@ -129,10 +129,24 @@ function europeanDate(isoDate: string): string {
 }
 
 // Managed POI/airport labels are stored as "<name> — <address>"; show only the address.
-function stopAddress(label: string): string {
+const UK_POSTCODE = /\b([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})\b/i;
+
+/** Compact stop label for the booking list: airport name, or town and postcode. */
+export function compactStop(label: string, kind: string | null): string {
   const separatorIndex = label.indexOf(" — ");
-  return separatorIndex === -1 ? label : label.slice(separatorIndex + 3);
+  if (kind === "airport") return separatorIndex === -1 ? label : label.slice(0, separatorIndex);
+  const address = separatorIndex === -1 ? label : label.slice(separatorIndex + 3);
+  const postcodeMatch = address.match(UK_POSTCODE);
+  const postcode = postcodeMatch ? `${postcodeMatch[1]} ${postcodeMatch[2]}`.toUpperCase() : "";
+  const town = address
+    .replace(new RegExp(UK_POSTCODE.source, "gi"), "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part && !/^UK$/i.test(part))
+    .pop() ?? "";
+  return [town, postcode].filter(Boolean).join(" ") || label;
 }
+
 
 const PAYMENT_LABELS: Record<string, string> = {
   "card-online": "Online",
@@ -227,8 +241,11 @@ export async function listBookingDashboard(
     flight_number: string | null;
     operational_color: string | null;
     live_color: string | null;
+    pickup_kind: string | null;
+    dropoff_kind: string | null;
   }>(
     `SELECT b.id, b.customer_id, b.reference, b.service_date, b.service_time,
+            pickup_stop.location_kind AS pickup_kind, dropoff_stop.location_kind AS dropoff_kind,
             COALESCE(NULLIF(btrim(b.booking_manager_name), ''),
                      NULLIF(btrim(concat_ws(' ', c.given_name, c.surname)), ''), 'Unknown customer') AS customer_name,
             CASE WHEN bc.customer_id IS NULL THEN 'Private' ELSE 'Corporate' END AS account_type,
@@ -255,6 +272,16 @@ export async function listBookingDashboard(
        LEFT JOIN driver_profiles dp ON dp.driver_id = b.driver_id
        LEFT JOIN vehicles v ON v.id = b.vehicle_id
        LEFT JOIN driver_presence dpres ON dpres.driver_id::text = b.driver_id
+       LEFT JOIN LATERAL (
+         SELECT location_kind FROM booking_journey_stops
+          WHERE booking_id = b.id AND stop_type = 'pickup'
+          ORDER BY position ASC LIMIT 1
+       ) pickup_stop ON TRUE
+       LEFT JOIN LATERAL (
+         SELECT location_kind FROM booking_journey_stops
+          WHERE booking_id = b.id AND stop_type = 'dropoff'
+          ORDER BY position DESC LIMIT 1
+       ) dropoff_stop ON TRUE
       WHERE ${viewCondition}
         AND (
           $1 = ''
@@ -275,9 +302,9 @@ export async function listBookingDashboard(
     accountType: row.account_type,
     passengerName: row.passenger_name,
     pickup: row.pickup,
-    pickupAddress: stopAddress(row.pickup),
+    pickupAddress: compactStop(row.pickup, row.pickup_kind),
     dropoff: row.dropoff,
-    dropoffAddress: stopAddress(row.dropoff),
+    dropoffAddress: compactStop(row.dropoff, row.dropoff_kind),
     paymentLabel: paymentLabel(row.payment_method),
     status: row.status,
     assignmentStatus: row.assignment_status,

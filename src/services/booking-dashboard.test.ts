@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { changeBookingStatus } from "./booking-dashboard";
+import { changeBookingStatus, compactStop } from "./booking-dashboard";
+
+test("booking list shows airport name for airport stops and town with postcode otherwise", () => {
+  assert.equal(compactStop("Bournemouth Airport (BOH) — Premium Car Park 1, Christchurch, UK", "airport"), "Bournemouth Airport (BOH)");
+  assert.equal(compactStop("2, Sway, Lymington SO41 6AE, UK", "address"), "Lymington SO41 6AE");
+  assert.equal(compactStop("Old Christchurch Road, Bournemouth BH1 4RS, UK", "address"), "Bournemouth BH1 4RS");
+  assert.equal(compactStop("Premium Car Park 1, Christchurch, UK", "address"), "Christchurch");
+});
 
 test("cancelling an assigned booking releases its driver and vehicle in the same transaction", async () => {
   const calls: Array<{ sql: string; params: unknown[] }> = [];
