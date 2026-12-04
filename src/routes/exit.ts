@@ -33,16 +33,15 @@ export function createExitRouter(): Router {
       }
 
       if (!result.ok) {
-        console.warn(`Logout API returned HTTP ${result.status}; redirecting to access`);
+        console.warn(`Logout API returned HTTP ${result.status}; clearing browser session`);
       }
-
-      res.redirect("/access");
-    } catch (error) {
-      // Do not expose an upstream error, cookie, or session identifier to the
-      // client. The local response is deterministic even if the API is down.
-      console.warn("Logout API request failed; redirecting to access");
-      res.redirect("/access");
+    } catch {
+      console.warn("Logout API request failed; clearing browser session");
     }
+
+    // Always drop the browser's session cookies, so a failed API logout cannot leave the previous user signed in.
+    clearBrowserSession(res);
+    res.redirect("/access");
   });
 
   router.get("/exit", (_req, res) => {

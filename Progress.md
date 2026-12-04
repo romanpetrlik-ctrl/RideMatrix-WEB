@@ -487,3 +487,5 @@ Ověření: 671 testů prošlo, 7 přeskočeno kvůli chybějícímu Chromiu; ty
 - `src/middleware/csrf-exit.test.ts`: logout is not blocked, other POSTs still are.
 
 **Open:** Not yet verified in a live browser session.
+
+**Follow-up (same branch): Exit left the previous user signed in.** `POST /exit` relied only on the `Set-Cookie` returned by the auth API. When the API failed or did not clear cookies, `rm_session` stayed in the browser and the previous user's session returned. Fix in `src/routes/exit.ts`: the browser session cookies (`rm_session`, `rm_refresh`) are now always cleared after logout, whatever the API result. Tests in `src/routes/exit.test.ts` updated. Open: the "Guest" label on the error page is the unauthenticated view of the 403 page; not investigated further.
