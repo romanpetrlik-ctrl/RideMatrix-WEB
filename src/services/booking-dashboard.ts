@@ -129,11 +129,24 @@ function europeanDate(isoDate: string): string {
 }
 
 // Managed POI/airport labels are stored as "<name> — <address>"; show only the address.
-function stopAddress(label: string, kind: string | null): string {
+const UK_POSTCODE = /\b([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})\b/i;
+
+/** Compact stop label for the booking list: airport name, or town and postcode. */
+export function compactStop(label: string, kind: string | null): string {
   const separatorIndex = label.indexOf(" — ");
-  if (separatorIndex === -1) return label;
-  return kind === "airport" ? label.slice(0, separatorIndex) : label.slice(separatorIndex + 3);
+  if (kind === "airport") return separatorIndex === -1 ? label : label.slice(0, separatorIndex);
+  const address = separatorIndex === -1 ? label : label.slice(separatorIndex + 3);
+  const postcodeMatch = address.match(UK_POSTCODE);
+  const postcode = postcodeMatch ? `${postcodeMatch[1]} ${postcodeMatch[2]}`.toUpperCase() : "";
+  const town = address
+    .replace(new RegExp(UK_POSTCODE.source, "gi"), "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part && !/^UK$/i.test(part))
+    .pop() ?? "";
+  return [town, postcode].filter(Boolean).join(" ") || label;
 }
+
 
 const PAYMENT_LABELS: Record<string, string> = {
   "card-online": "Online",
@@ -289,9 +302,9 @@ export async function listBookingDashboard(
     accountType: row.account_type,
     passengerName: row.passenger_name,
     pickup: row.pickup,
-    pickupAddress: stopAddress(row.pickup, row.pickup_kind),
+    pickupAddress: compactStop(row.pickup, row.pickup_kind),
     dropoff: row.dropoff,
-    dropoffAddress: stopAddress(row.dropoff, row.dropoff_kind),
+    dropoffAddress: compactStop(row.dropoff, row.dropoff_kind),
     paymentLabel: paymentLabel(row.payment_method),
     status: row.status,
     assignmentStatus: row.assignment_status,
