@@ -2788,6 +2788,20 @@ export const MIGRATIONS: Migration[] = [
         ADD COLUMN IF NOT EXISTS flight_number TEXT
           CHECK (flight_number IS NULL OR flight_number ~ '^[A-Z0-9]{2,8}$');
     `
+  },
+  {
+    id: "0067_booking_dropoff_flight_and_email_line",
+    sql: `
+      ALTER TABLE customer_bookings
+        ADD COLUMN IF NOT EXISTS dropoff_flight_number TEXT
+          CHECK (dropoff_flight_number IS NULL OR dropoff_flight_number ~ '^[A-Z0-9]{2,8}$');
+
+      UPDATE email_templates
+         SET body_template = E'Hello {{passengerName}},\\n\\nWe have received your booking {{reference}}.\\n\\nService: {{serviceDateTime}}\\nPickup: {{pickup}}\\nDestination: {{dropoff}}\\n{{flightLine}}Status: {{bookingStatus}}\\n\\nWe will contact you with any updates.',
+             updated_at = CURRENT_TIMESTAMP
+       WHERE event_type = 'booking_received'
+         AND body_template = E'Hello {{passengerName}},\\n\\nWe have received your booking {{reference}}.\\n\\nService: {{serviceDateTime}}\\nPickup: {{pickup}}\\nDestination: {{dropoff}}\\nStatus: {{bookingStatus}}\\n\\nWe will contact you with any updates.';
+    `
   }
 ];
 

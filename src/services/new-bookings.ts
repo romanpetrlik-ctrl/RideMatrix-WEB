@@ -108,6 +108,7 @@ export type NewBookingDraft = {
   returnServiceTime: string;
   saveWithUnresolvedPrice: boolean;
   flightNumber: string;
+  dropoffFlightNumber: string;
   quotedTotal: string;
   quotedStatus: string;
   quotedFingerprint: string;
@@ -143,6 +144,7 @@ export type ValidatedBooking = ValidatedJourney & {
   childSeatRequired: boolean;
   boosterRequired: boolean;
   flightNumber: string | null;
+  dropoffFlightNumber: string | null;
 };
 
 export type PricingReferenceData = {
@@ -256,6 +258,7 @@ export function readNewBookingDraft(body: unknown): NewBookingDraft {
     passengerIsManager: text(source, "passengerIsManager") === "yes",
     passengerName: text(source, "passengerName", 200),
     flightNumber: text(source, "flightNumber", 20),
+    dropoffFlightNumber: text(source, "dropoffFlightNumber", 20),
     passengerPhone: text(source, "passengerPhone", 50),
     passengerEmail: text(source, "passengerEmail", 254),
     passengerWhatsappOptIn: text(source, "passengerWhatsappOptIn") === "yes",
@@ -591,6 +594,10 @@ export async function validateNewBooking(
   } else if (draft.flightNumber.trim() && !flightNumber) {
     errors.push({ field: "flightNumber", message: "Enter a flight number such as BA249 (letters and digits only)." });
   }
+  const dropoffFlightNumber = normaliseFlightNumber(draft.dropoffFlightNumber);
+  if (draft.dropoffFlightNumber.trim() && !dropoffFlightNumber) {
+    errors.push({ field: "dropoffFlightNumber", message: "Enter a flight number such as BA249 (letters and digits only)." });
+  }
   if (!availablePaymentMethods.includes(draft.paymentMethod as BookingPaymentMethod)) {
     errors.push({ field: "paymentMethod", message: "Select a payment method for this booking." });
   }
@@ -703,9 +710,18 @@ export async function validateNewBooking(
       counts,
       childSeatRequired: childSeat === true,
       boosterRequired: booster === true,
-      flightNumber: draft.stops.pickup.kind === "airport" ? flightNumber : null
+      flightNumber: draft.stops.pickup.kind === "airport" ? flightNumber : null,
+      dropoffFlightNumber: draft.stops.dropoff.kind === "airport" ? dropoffFlightNumber : null
     }
   };
+}
+
+/** Text for e-mail templates: one line per recorded flight, or an empty string when there are none. */
+export function flightLineText(flightNumber: string | null | undefined, dropoffFlightNumber: string | null | undefined): string {
+  return [
+    flightNumber ? `Flight: ${flightNumber}` : "",
+    dropoffFlightNumber ? `Drop-off flight: ${dropoffFlightNumber}` : ""
+  ].filter(Boolean).map((line) => `${line}\n`).join("");
 }
 
 /** Flight numbers are stored as uppercase IATA-style codes, for example BA249. */
@@ -921,8 +937,8 @@ async function persistBookingLeg(
        cabin_hand_bags, backpacks, child_seat_required, booster_required, price_status,
        vehicle_class_key, payment_method, notify_booking_manager, booking_manager_whatsapp_opt_in,
        passenger_email, passenger_whatsapp_opt_in,
-       payer_type, payer_name, payer_email, payer_phone, journey_group_id, journey_leg, flight_number
-     ) VALUES ($1,$2,$3,$4,$5,$6,'New',$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41)`,
+       payer_type, payer_name, payer_email, payer_phone, journey_group_id, journey_leg, flight_number, dropoff_flight_number
+     ) VALUES ($1,$2,$3,$4,$5,$6,'New',$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42)`,
     [
       id, customerId, reference, journey.serviceDate, journey.stops.pickup.label, journey.stops.dropoff.label, createdAt,
       price.total, journey.serviceTime, SERVICE_TIMEZONE, actorAccountId, actor.email,
@@ -932,7 +948,8 @@ async function persistBookingLeg(
       booking.counts.cabinHandBags, booking.counts.backpacks, booking.childSeatRequired, booking.boosterRequired,
       price.status, booking.pricingInputs.vehicleClassKey, booking.paymentMethod, booking.notifyBookingManager,
       booking.bookingManagerWhatsappOptIn, booking.passengerEmail || null, booking.passengerWhatsappOptIn, booking.payerType,
-      booking.payerName, booking.payerEmail, booking.payerPhone || null, journeyGroupId, journeyLeg, journeyLeg === "return" ? null : booking.flightNumber
+      booking.payerName, booking.payerEmail, booking.payerPhone || null, journeyGroupId, journeyLeg, journeyLeg === "return" ? null : booking.flightNumber,
+      journeyLeg === "return" ? null : booking.dropoffFlightNumber
     ]
   );
   const ordered: Array<["pickup" | "via" | "dropoff", BookingStop]> = [
@@ -975,6 +992,7 @@ async function persistBookingLeg(
       serviceDateTime: formatEuropeanServiceDateTime(journey.serviceDate, journey.serviceTime),
       pickup: journey.stops.pickup.label,
       dropoff: journey.stops.dropoff.label,
+      flightLine: journeyLeg === "return" ? "" : flightLineText(booking.flightNumber, booking.dropoffFlightNumber),
       passengerName: booking.passengerName,
       bookingStatus: isPublicBooking ? "New (awaiting availability check)" : "New"
     };
@@ -1073,6 +1091,7 @@ export type SavedBookingStop = BookingStop & { position: number; stopType: "pick
 
 export type SavedNewBooking = {
   flightNumber?: string | null;
+  dropoffFlightNumber?: string | null;
   id: string;
   customerId: string;
   reference: string;
@@ -1157,6 +1176,7 @@ export async function getNewBooking(id: string): Promise<SavedNewBooking | null>
       Boolean(row.stripe_checkout_session_id || row.payment_link_sent_at)
     ),
     flightNumber: row.flight_number ?? null,
+    dropoffFlightNumber: row.dropoff_flight_number ?? null,
     managerName: row.booking_manager_name,
     managerPhone: row.booking_manager_phone,
     managerEmail: row.booking_manager_email,

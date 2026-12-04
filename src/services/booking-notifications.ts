@@ -7,6 +7,7 @@ import { formatFareTotal } from "./booking-pricing";
 import { retrieveBookingCheckoutSession, isStripeCheckoutPaymentValid } from "./stripe-bookings";
 import { loadSendableWhatsAppSettings } from "./whatsapp-booking-notifications";
 import { formatEuropeanServiceDateTime } from "./date-time-format";
+import { flightLineText } from "./new-bookings";
 
 export type BookingNotificationKind = "booking_received" | "payment_link" | "driver_assignment";
 export type BookingNotificationChannel = "email" | "whatsapp";
@@ -27,6 +28,8 @@ type BookingNotificationRow = {
   id: string;
   reference: string;
   status: string;
+  flight_number: string | null;
+  dropoff_flight_number: string | null;
   archived_at: string | null;
   service_date: string;
   service_time: string | null;
@@ -81,7 +84,7 @@ export async function resendBookingNotification(input: {
 }): Promise<void> {
   const result = await query<BookingNotificationRow>(
     `SELECT b.id, b.reference, b.status, b.archived_at, b.service_date, b.service_time,
-            b.pickup, b.dropoff, b.passenger_name, b.passenger_email, b.passenger_phone,
+            b.pickup, b.dropoff, b.flight_number, b.dropoff_flight_number, b.passenger_name, b.passenger_email, b.passenger_phone,
             b.passenger_whatsapp_opt_in, b.booking_manager_phone, b.booking_manager_whatsapp_opt_in,
             b.payer_type, b.payer_name, b.payer_email, b.payer_phone, b.payment_method,
             b.payment_status, b.payment_deadline_at, b.total_fare_amount,
@@ -107,7 +110,8 @@ export async function resendBookingNotification(input: {
     reference: booking.reference,
     serviceDateTime: formatEuropeanServiceDateTime(booking.service_date, booking.service_time),
     pickup: booking.pickup,
-    dropoff: booking.dropoff
+    dropoff: booking.dropoff,
+    flightLine: flightLineText(booking.flight_number, booking.dropoff_flight_number)
   };
   if (input.kind === "booking_received") {
     recipientName = booking.passenger_name;

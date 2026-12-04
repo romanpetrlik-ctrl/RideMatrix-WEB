@@ -334,11 +334,11 @@
                     </select>
                     <% if (!airports.length) { %><p class="form-hint">No active Airport Fees records are configured.</p><% } %>
                   </div>
-                  <% if (key === "pickup") { %>
+                  <% if (key === "pickup" || key === "dropoff") { const flightField = key === "pickup" ? "flightNumber" : "dropoffFlightNumber"; const flightValue = key === "pickup" ? draft.flightNumber : draft.dropoffFlightNumber; %>
                     <div class="form-field" data-stop-panel="airport" <%= stop.kind === "airport" ? "" : "hidden" %>>
-                      <label for="flightNumber">Flight number</label>
-                      <input id="flightNumber" name="flightNumber" type="text" autocomplete="off" maxlength="20" value="<%= draft.flightNumber %>" placeholder="e.g. BA249" data-quote-input <%- invalid("flightNumber") %>>
-                      <% if (fieldError("flightNumber")) { %><p class="field-error" id="flightNumber-error"><%= fieldError("flightNumber") %></p><% } %>
+                      <label for="<%= flightField %>"><%= key === "pickup" ? "Flight number" : "Flight number (optional)" %></label>
+                      <input id="<%= flightField %>" name="<%= flightField %>" type="text" autocomplete="off" maxlength="20" value="<%= flightValue %>" placeholder="e.g. BA249" data-quote-input <%- invalid(flightField) %>>
+                      <% if (fieldError(flightField)) { %><p class="field-error" id="<%= flightField %>-error"><%= fieldError(flightField) %></p><% } %>
                     </div>
                   <% } %>
                   <div class="form-field" data-stop-panel="poi" <%= stop.kind === "poi" ? "" : "hidden" %>>

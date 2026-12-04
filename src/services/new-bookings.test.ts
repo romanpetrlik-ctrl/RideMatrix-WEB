@@ -20,6 +20,7 @@ import {
   serviceTimeOptions,
   validateJourney,
   validateNewBooking,
+  flightLineText,
   normaliseFlightNumber,
   type BookingManagerCandidate,
   type PricingReferenceData
@@ -465,4 +466,10 @@ test("flight numbers are normalised to uppercase codes and reject malformed inpu
   assert.equal(normaliseFlightNumber("BA-249"), null);
   assert.equal(normaliseFlightNumber("X"), null);
   assert.equal(normaliseFlightNumber(""), null);
+});
+
+test("flight lines for e-mails list each recorded flight and stay empty when none", () => {
+  assert.equal(flightLineText(null, null), "");
+  assert.equal(flightLineText("BA249", null), "Flight: BA249\n");
+  assert.equal(flightLineText("BA249", "FR1234"), "Flight: BA249\nDrop-off flight: FR1234\n");
 });

@@ -127,6 +127,12 @@
         <h2 id="detail-journey-title">3. Journey</h2>
         <p><strong>Service:</strong> <%= formatEuropeanDate(booking.serviceDate) %><%= booking.serviceTime ? ` ${format24HourTime(booking.serviceTime)}` : "" %> (<%= serviceTimezone %>)</p>
         <p><strong>Vehicle category:</strong> <%= booking.vehicleClassLabel || booking.vehicleClassKey || "Not recorded" %></p>
+        <% if (booking.flightNumber || booking.dropoffFlightNumber) { %>
+          <p>
+            <% if (booking.flightNumber) { %><strong>Pickup flight:</strong> <%= booking.flightNumber %><% } %>
+            <% if (booking.dropoffFlightNumber) { %><strong>Drop-off flight:</strong> <%= booking.dropoffFlightNumber %><% } %>
+          </p>
+        <% } %>
         <ol class="new-booking-map__stops" data-route-stops>
           <% booking.stops.forEach((stop) => { %>
             <li><strong><%= stopTypeLabel(stop) %>:</strong> <%= stop.label %> <span class="form-hint">(<%= kindLabel[stop.kind] || stop.kind %><%= stop.postcode ? `, ${stop.postcode}` : "" %><%= stop.coordinatesVerified ? "" : ", unverified — no coordinates" %>)</span></li>

@@ -516,3 +516,10 @@ Ověření: 671 testů prošlo, 7 přeskočeno kvůli chybějícímu Chromiu; ty
 - Flight number se zatím nezobrazuje na detailu bookingu ani v e-mailech.
 - Dropoff na letišti nemá vlastní pole pro let.
 - Migrace ani řádek nebyly vizuálně ani na živé DB ověřeny.
+
+**Follow-up (same branch): dropoff flight, detail page and e-mails.**
+- Migration `0067_booking_dropoff_flight_and_email_line`: `customer_bookings.dropoff_flight_number` (same format rule as `flight_number`). It also updates the stored `booking_received` template, but only when its body still equals the seeded default. Customised templates are not changed and need `{{flightLine}}` added by hand.
+- New booking: optional “Flight number (optional)” under the dropoff airport. Pickup airport still requires a flight number.
+- `flightLineText()` in `src/services/new-bookings.ts` builds `Flight: …` / `Drop-off flight: …` lines for the `flightLine` e-mail variable. It is used by the booking-received e-mail and resend. Return legs get no flight numbers.
+- Booking detail page shows pickup and drop-off flights in section 3.
+- Not done: flight numbers in the confirmation PDF.
