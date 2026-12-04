@@ -6,6 +6,12 @@ import { recordBookingCustomerChanges } from "./booking-change-notifications";
 type Queryable = Pool | PoolClient;
 const db = (client?: Queryable): Queryable => client || getPool();
 
+/** Shows the model with the plate, for example "Tesla Model S (SL66BVU)", so e-mails name the car. */
+export function vehicleDisplay(label: string | null, registration: string | null): string | null {
+  if (!registration) return label;
+  return label ? `${label} (${registration})` : registration;
+}
+
 export type LicensingAuthority = {
   id: string;
   name: string;
@@ -510,10 +516,12 @@ export async function assignBookingWithLicensing(input: {
       vehicle_id: string | null;
       driver_name: string | null;
       vehicle_registration: string | null;
+      vehicle_label: string | null;
     }>(
       `SELECT b.service_date, b.status, b.driver_id, b.vehicle_id,
               COALESCE(NULLIF(btrim(dp.short_name), ''), NULLIF(btrim(u.email), '')) AS driver_name,
-              v.registration AS vehicle_registration
+              v.registration AS vehicle_registration,
+              NULLIF(btrim(concat_ws(' ', v.make, v.model)), '') AS vehicle_label
          FROM customer_bookings b
          LEFT JOIN users u ON u.id::text = b.driver_id::text
          LEFT JOIN driver_profiles dp ON dp.driver_id = b.driver_id::text
@@ -578,9 +586,11 @@ export async function assignBookingWithLicensing(input: {
       vehicle_id: string;
       vehicle_license_badge: string | null;
       registration: string;
+      vehicle_label: string | null;
       authority_name: string;
     }>(
-      `SELECT vl.vehicle_id, vl.vehicle_license_badge, v.registration, a.name AS authority_name
+      `SELECT vl.vehicle_id, vl.vehicle_license_badge, v.registration,
+              NULLIF(btrim(concat_ws(' ', v.make, v.model)), '') AS vehicle_label, a.name AS authority_name
          FROM vehicle_licensing_authorities vl
          JOIN vehicles v ON v.id = vl.vehicle_id AND v.status = 'active'
          JOIN licensing_authorities a ON a.id = vl.licensing_authority_id AND a.active = TRUE
@@ -669,8 +679,8 @@ export async function assignBookingWithLicensing(input: {
     if (booking.rows[0].vehicle_id !== vehicleId) {
       changes.push({
         field: "Vehicle",
-        from: booking.rows[0].vehicle_registration ?? (booking.rows[0].vehicle_id ? "Assigned vehicle" : "Not assigned"),
-        to: vehicleLicense.rows[0].registration
+        from: vehicleDisplay(booking.rows[0].vehicle_label, booking.rows[0].vehicle_registration) ?? (booking.rows[0].vehicle_id ? "Assigned vehicle" : "Not assigned"),
+        to: vehicleDisplay(vehicleLicense.rows[0].vehicle_label, vehicleLicense.rows[0].registration) ?? vehicleLicense.rows[0].registration
       });
     }
     if (previousStatus !== "Driver assigned") {
@@ -704,10 +714,12 @@ export async function unassignBookingVehicle(input: {
       vehicle_id: string | null;
       driver_name: string | null;
       vehicle_registration: string | null;
+      vehicle_label: string | null;
     }>(
       `SELECT b.operator_id, b.driver_id, b.vehicle_id,
               COALESCE(NULLIF(btrim(dp.short_name), ''), NULLIF(btrim(u.email), '')) AS driver_name,
-              v.registration AS vehicle_registration
+              v.registration AS vehicle_registration,
+              NULLIF(btrim(concat_ws(' ', v.make, v.model)), '') AS vehicle_label
          FROM customer_bookings b
          LEFT JOIN users u ON u.id::text = b.driver_id::text
          LEFT JOIN driver_profiles dp ON dp.driver_id = b.driver_id::text
@@ -770,7 +782,7 @@ export async function unassignBookingVehicle(input: {
       if (booking.rows[0].vehicle_id) {
         changes.push({
           field: "Vehicle",
-          from: booking.rows[0].vehicle_registration ?? "Assigned vehicle",
+          from: vehicleDisplay(booking.rows[0].vehicle_label, booking.rows[0].vehicle_registration) ?? "Assigned vehicle",
           to: "Not assigned"
         });
       }
