@@ -89,8 +89,9 @@
         <form method="post" action="/settings/booking-integrations/google-review">
           <%- locals.csrfField || "" %>
           <div class="form-field">
-            <label for="googleReviewUrl">Google review link (https://)</label>
-            <input id="googleReviewUrl" name="googleReviewUrl" type="url" maxlength="500" value="<%= settings.googleReviewUrl || "" %>" placeholder="https://g.page/r/…/review">
+            <label for="googleReviewUrl">Google review link</label>
+            <input id="googleReviewUrl" name="googleReviewUrl" type="url" maxlength="500" autocomplete="off" value="<%= settings.googleReviewUrl || "" %>" placeholder="https://g.page/r/your-place/review">
+            <p class="form-hint">Must start with https://. Leave empty to turn review requests off.</p>
           </div>
           <button class="button" type="submit">Save review link</button>
         </form>
