@@ -172,7 +172,8 @@ export function createDriverBookingsRouter(options: DriverBookingsRouterOptions)
         status: statusText as BookingLiveStatus,
         extrasDescription: typeof req.body?.extrasDescription === "string" ? req.body.extrasDescription : "",
         extrasAmount: typeof req.body?.extrasAmount === "string" ? req.body.extrasAmount : "",
-        driverNotes: typeof req.body?.driverNotes === "string" ? req.body.driverNotes : ""
+        driverNotes: typeof req.body?.driverNotes === "string" ? req.body.driverNotes : "",
+        driverLocation: readDriverLocation(req.body)
       });
       if (result === "not-found") return res.status(404).render("pages/unavailable", { title: "Not found", appTitle: options.appTitle });
       return res.redirect(303, `/driver?notice=${result === "updated" ? "updated" : "not-changeable"}`);
@@ -182,4 +183,15 @@ export function createDriverBookingsRouter(options: DriverBookingsRouterOptions)
   });
 
   return router;
+}
+
+/** Reads the optional GPS position sent with an "En route" update; invalid or missing values are ignored. */
+function readDriverLocation(body: unknown): { latitude: number; longitude: number } | null {
+  const source = (body ?? {}) as Record<string, unknown>;
+  if (source.driverLatitude === undefined || source.driverLatitude === "" ||
+      source.driverLongitude === undefined || source.driverLongitude === "") return null;
+  const latitude = Number(source.driverLatitude);
+  const longitude = Number(source.driverLongitude);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+  return { latitude, longitude };
 }

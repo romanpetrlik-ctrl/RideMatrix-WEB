@@ -70,7 +70,7 @@
               <textarea id="smsTemplate_<%= index %>" name="smsTemplate_<%= index %>" maxlength="160" rows="2"><%= item.template %></textarea>
             </fieldset>
           <% }) %>
-          <p class="form-hint">Placeholders: {{reference}}, {{status}}, {{pickup}}, {{dropoff}}, {{serviceDateTime}}.</p>
+          <p class="form-hint">Placeholders: {{reference}}, {{status}}, {{pickup}}, {{dropoff}}, {{serviceDateTime}}, {{eta}} (arrival at pickup, set on En route).</p>
           <button class="button" type="submit">Save SMS settings</button>
         </form>
         <form method="post" action="/settings/booking-integrations/sms/test">

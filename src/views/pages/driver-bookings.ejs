@@ -145,6 +145,37 @@
     <%- include("../partials/footer") %>
     <script>
       (() => {
+        document.querySelectorAll("form[action*='/driver/bookings/']").forEach((form) => {
+          form.addEventListener("submit", (event) => {
+            if (form.dataset.locationReady === "yes") return;
+            const submitter = event.submitter;
+            const status = submitter && submitter.name === "status" ? submitter.value : form.querySelector("input[name='status']")?.value;
+            if (status !== "En route") return;
+            event.preventDefault();
+            const submitWithLocation = (location) => {
+              if (location) {
+                for (const [name, value] of [["driverLatitude", location.latitude], ["driverLongitude", location.longitude]]) {
+                  let field = form.querySelector(`input[name='${name}']`);
+                  if (!field) {
+                    field = document.createElement("input");
+                    field.type = "hidden";
+                    field.name = name;
+                    form.appendChild(field);
+                  }
+                  field.value = String(value);
+                }
+              }
+              form.dataset.locationReady = "yes";
+              form.requestSubmit(submitter || undefined);
+            };
+            if (!navigator.geolocation) return submitWithLocation(null);
+            navigator.geolocation.getCurrentPosition(
+              (position) => submitWithLocation({ latitude: position.coords.latitude, longitude: position.coords.longitude }),
+              () => submitWithLocation(null),
+              { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+            );
+          });
+        });
         document.querySelectorAll("[data-slide-form]").forEach((form) => {
           const track = form.querySelector("[data-slide-track]");
           if (!track) return;
