@@ -16,8 +16,8 @@
         <a href="/settings">Back to System Settings</a>
       </header>
       <section class="panel rm-card">
-        <h2>Iframe embed code</h2>
-        <p>The widget resizes automatically to fit its content. The container below sets its maximum width; adjust it to match your page layout.</p>
+        <h2>Embed code</h2>
+        <p>The widget is rendered directly in your page, so it uses your site's fonts and inherits its text colour. Set --booking-widget-accent on your page to change the button colour. Partner domains must be listed in BOOKING_WIDGET_ALLOWED_ORIGINS on the server.</p>
         <div class="form-field">
           <label for="bookingWidgetEmbedCode">Embed code</label>
           <textarea id="bookingWidgetEmbedCode" name="bookingWidgetEmbedCode" class="booking-widget-settings__code" rows="5" readonly spellcheck="false"><%= embedCode %></textarea>

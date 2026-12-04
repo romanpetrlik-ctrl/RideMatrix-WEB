@@ -1,31 +1,28 @@
 (function () {
   "use strict";
 
-  var root = document.querySelector("[data-booking-widget]");
-  if (!root) return;
+  // Mounts one fare checker. `origin` is the RideMatrix origin ("" on the app's own page).
+  function mount(root, origin) {
+    if (!root || root.dataset.mounted === "yes") return;
+    root.dataset.mounted = "yes";
+    origin = origin || "";
 
-  var form = root.querySelector("[data-widget-form]");
-  var status = root.querySelector("[data-widget-status]");
-  var estimate = root.querySelector("[data-widget-estimate]");
-  var estimateValue = root.querySelector("[data-estimate-value]");
-  var tokenInput = root.querySelector("[data-widget-token]");
-  var selected = { pickup: null, dropoff: null };
-  var selectionVersion = { pickup: 0, dropoff: 0 };
-  var estimateTimer = 0;
-  var estimateVersion = 0;
-  var mapKey = root.dataset.mapsKey || "";
-  var dateInput = root.querySelector("#widget-date");
-  var hourInput = root.querySelector("#widget-hour");
-  var minuteInput = root.querySelector("#widget-minute");
+    var form = root.querySelector("[data-widget-form]");
+    var status = root.querySelector("[data-widget-status]");
+    var estimate = root.querySelector("[data-widget-estimate]");
+    var estimateValue = root.querySelector("[data-estimate-value]");
+    var tokenInput = root.querySelector("[data-widget-token]");
+    var selected = { pickup: null, dropoff: null };
+    var selectionVersion = { pickup: 0, dropoff: 0 };
+    var estimateTimer = 0;
+    var estimateVersion = 0;
+    var mapKey = root.dataset.mapsKey || "";
+    var dateInput = root.querySelector("#widget-date");
+    var hourInput = root.querySelector("#widget-hour");
+    var minuteInput = root.querySelector("#widget-minute");
 
-  function resize() {
-    var height = Math.ceil(Math.max(root.scrollHeight, document.documentElement.scrollHeight));
-    window.parent.postMessage({ type: "ridematrix-booking-widget:resize", height: height }, "*");
-  }
-
-  function announce(message) {
-    status.textContent = message;
-    resize();
+      function announce(message) {
+      status.textContent = message;
   }
 
   function invalidateEstimate() {
@@ -33,7 +30,6 @@
     estimate.hidden = true;
     tokenInput.value = "";
     root.querySelector("[data-estimate-button]").disabled = false;
-    resize();
   }
 
   function component(components, type, property) {
@@ -152,7 +148,7 @@
     var version = estimateVersion;
     button.disabled = true;
     announce("Calculating your indicative price…");
-    fetch("/public-booking/widget/quote", {
+    fetch(origin + "/public-booking/widget/quote", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -186,7 +182,6 @@
       })
       .finally(function () {
         if (version === estimateVersion) button.disabled = false;
-        resize();
       });
   }
 
@@ -205,7 +200,11 @@
     requestEstimate(true);
   });
 
-  if (typeof ResizeObserver === "function") new ResizeObserver(resize).observe(root);
-  window.addEventListener("load", resize);
   initPlaces();
+  }
+
+  window.RideMatrixBookingWidget = { mount: mount };
+  if (document.body && document.body.dataset.widgetPage === "yes") {
+    mount(document.querySelector("[data-booking-widget]"), "");
+  }
 })();

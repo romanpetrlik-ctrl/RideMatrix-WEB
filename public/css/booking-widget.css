@@ -1,0 +1,184 @@
+/*
+ * Standalone styles for the embeddable fare checker. Every rule is scoped to .booking-widget so it never
+ * restyles the host page. Typography and text colour are inherited from the host; the accent colour can be
+ * overridden with --booking-widget-accent on the host page.
+ */
+.rm-booking-widget-host {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.booking-widget {
+  --booking-widget-button-bg: var(--booking-widget-accent, #1f5f99);
+  --booking-widget-button-text: #fff;
+  --booking-widget-border: #87909a;
+  --booking-widget-muted: #5c6670;
+  --booking-widget-error: #8b1e1e;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: 1rem;
+  color: inherit;
+  font: inherit;
+  line-height: 1.4;
+}
+
+.booking-widget h2 {
+  margin: 0 0 0.75rem;
+  color: inherit;
+  font: inherit;
+  font-size: 1.35rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.booking-widget .visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.booking-widget__field {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  margin-bottom: 0.85rem;
+}
+
+.booking-widget__field > label,
+.booking-widget__field > .form-field__label {
+  margin: 0;
+  font-weight: 700;
+  line-height: 1.5rem;
+}
+
+.booking-widget__field input,
+.booking-widget select {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--booking-widget-border);
+  border-radius: 0.35rem;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.booking-widget__field input:focus-visible,
+.booking-widget select:focus-visible,
+.booking-widget .button:focus-visible {
+  outline: 3px solid var(--booking-widget-accent, #1f5f99);
+  outline-offset: 2px;
+}
+
+.booking-widget__place gmp-place-autocomplete {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+}
+
+.booking-widget__place-label {
+  min-height: 1.1rem;
+  margin: 0;
+  color: var(--booking-widget-muted);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.booking-widget__row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.booking-widget__row > .booking-widget__field {
+  grid-template-rows: 1.5rem 3rem;
+}
+
+.booking-widget__row .booking-widget__field > input,
+.booking-widget__row .new-booking-time,
+.booking-widget__row .new-booking-time select {
+  box-sizing: border-box;
+  height: 3rem;
+  min-height: 3rem;
+}
+
+.booking-widget .new-booking-time {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.booking-widget .new-booking-time select {
+  min-width: 0;
+  flex: 1;
+}
+
+.booking-widget .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 2.8rem;
+  padding: 0.6rem 1rem;
+  border: 0;
+  border-radius: 0.35rem;
+  background: var(--booking-widget-button-bg);
+  color: var(--booking-widget-button-text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.booking-widget .button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.booking-widget__status {
+  min-height: 1rem;
+  margin: 0.6rem 0 0;
+  color: var(--booking-widget-error);
+  font-size: 0.9rem;
+}
+
+.booking-widget__estimate {
+  margin-top: 1rem;
+  padding: 0.9rem;
+  border: 1px solid var(--booking-widget-border);
+  border-radius: 0.5rem;
+  background: #fff;
+  text-align: center;
+}
+
+.booking-widget__estimate[hidden] {
+  display: none;
+}
+
+.booking-widget__estimate-label {
+  margin: 0;
+  font-weight: 700;
+}
+
+.booking-widget__estimate-value {
+  margin: 0.3rem 0 0.7rem;
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+
+@media (max-width: 30rem) {
+  .booking-widget {
+    padding: 0.75rem;
+  }
+
+  .booking-widget__row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
