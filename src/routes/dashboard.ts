@@ -1,9 +1,13 @@
 import { Router } from "express";
 import { getSessionAccount } from "../services/api";
 import { noStoreProtectedResponse } from "../middleware/no-store";
+import { buildCalendarDays, calendarDates, listBookingCalendarEvents, listNearestActiveBookings } from "../services/booking-calendar";
+import { formatInServiceTimezone } from "../services/new-bookings";
+import { availableWorkspaceModules } from "./role-sections";
 
 type DashboardRouterOptions = {
   appTitle: string;
+  now?: () => Date;
 };
 
 type OperationalMenuAction = {
@@ -79,10 +83,21 @@ export function createDashboardRouter(options: DashboardRouterOptions): Router {
 
       if (!roles.includes("admin")) return res.status(403).render("pages/unavailable", { title: "Unavailable", appTitle: options.appTitle });
 
+      const now = options.now?.() ?? new Date();
+      const today = formatInServiceTimezone(now).slice(0, 10);
+      const weekDates = calendarDates("week", today);
+      const [weekEvents, nearestBookings] = await Promise.all([
+        listBookingCalendarEvents({ kind: "all" }, weekDates[0], weekDates[weekDates.length - 1]),
+        listNearestActiveBookings(today, 10)
+      ]);
+
       return res.render("pages/dashboard", {
         title: "Admin Dashboard",
         appTitle: options.appTitle,
         email: session.user.email,
+        moduleLinks: availableWorkspaceModules(roles).filter((module) => module.href !== "/dashboard"),
+        weekDays: buildCalendarDays("week", today, weekEvents, today),
+        nearestBookings,
         operationalMenuRows
       });
     } catch (error) {

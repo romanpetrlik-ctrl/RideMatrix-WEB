@@ -5,6 +5,7 @@ import { logStaffLogin, STAFF_LOGIN_FAILED, STAFF_LOGIN_SUCCEEDED } from "../ser
 import { availableWorkspaceModules } from "./role-sections";
 
 export function getLandingRoute(roles: string[]): string {
+  if (roles.includes("admin")) return "/dashboard";
   const modules = availableWorkspaceModules(roles);
   if (modules.length === 0) return "/account";
   return modules.length === 1 ? modules[0].href : "/choose-role";

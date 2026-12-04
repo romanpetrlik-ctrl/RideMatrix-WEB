@@ -66,7 +66,7 @@ test("workspace authorization is explicit and never treats customer or staff as 
 test("only a single authorized module receives a direct landing route", () => {
   assert.equal(getLandingRoute(["tech_support"]), "/tech-support");
   assert.equal(getLandingRoute(["driver"]), "/driver");
-  assert.equal(getLandingRoute(["admin", "superuser"]), "/choose-role");
+  assert.equal(getLandingRoute(["admin", "superuser"]), "/dashboard");
   assert.equal(getLandingRoute(["customer"]), "/account");
 });
 

@@ -456,3 +456,23 @@ Hotovo: v detailu bookingu je nyní Amend fare / booking. Úprava přepočítá 
 Ověření: 671 testů prošlo, 7 přeskočeno kvůli chybějícímu Chromiu; typecheck i build prošly. Integrační testy nebyly spuštěny, protože TEST_DATABASE_URL není nastavené. Změny jsou lokálně necommitnuté; PR jsem neotevíral. Ключové файлы: /root/RideMatrix-WEB/src/services/new-bookings.ts, /root/RideMatrix-WEB/src/routes/bookings.ts и /root/RideMatrix-WEB/src/views/pages/bookings/detail.ejs.
 
 
+
+## 2026-12-04 — Admin dashboard: module buttons, internal calendar, next 10 bookings
+
+**Zadání (uživatel):** Zrušit stránku výběru modulů `/choose-role` jako dashboard. Moduly zobrazit jako tlačítka pod systémovou lištou. Odstranit upozornění „You are signed in as…“. Pod tlačítky týdenní interní kalendář a vedle něj 10 nejbližších bookingů. Pod kalendářem tlačítko „Open in new window“, pod bookingy „All live bookings“.
+
+**Změny (větev `feat/admin-dashboard-buttons`):**
+- `src/routes/dashboard.ts`: dashboard načítá moduly podle rolí, týdenní kalendář (`listBookingCalendarEvents`) a nejbližší bookingy.
+- `src/views/pages/dashboard.ejs`: tlačítka modulů, týdenní přehled, seznam bookingů, tlačítka „Open in new window“ a „All live bookings“. Starší „Quick links“ zůstaly pod novým rozložením.
+- `src/services/booking-calendar.ts`: nová `listNearestActiveBookings` (live statusy, nearchivované, od dneška, limit).
+- `src/routes/account.ts`: `GET /choose-role` pro admina přesměruje na `/dashboard`. Upozornění odstraněno z `src/views/pages/choose-role.ejs`.
+- `src/routes/auth-callback.ts`: `getLandingRoute` vrací `/dashboard` pro admina.
+- `public/css/app.css`: styly pro nové rozložení dashboardu.
+- Upraveny testy `workspaces.test.ts` a `exit.test.ts` (očekávají nový landing `/dashboard`); přidán test pro `listNearestActiveBookings`.
+
+**Rozhodnutí / otevřené body:**
+- Uživatel nerozhodl, zda „All live bookings“ má vést na `/bookings?view=all` (použito), nebo na užší filtr jen aktivních statusů.
+- Uživatel nemusí být admin, ale má více rolí: stránka `/choose-role` zůstává pro ne-admin uživatele s více moduly.
+- UX bude dále posuzováno podle používání.
+
+**Ověření:** typecheck, build a unit testy prošly (po opravě testů). Integrační testy nebyly spuštěny. Vizuální kontrola v prohlížeči nebyla provedena.
