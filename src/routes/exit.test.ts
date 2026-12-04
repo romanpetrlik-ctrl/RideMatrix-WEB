@@ -74,7 +74,11 @@ describe("logout flow", () => {
     assert.equal(receivedCookie, "rm_session=session-value; rm_refresh=refresh-value");
     assert.equal(response.status, 302);
     assert.equal(response.headers.get("location"), "/access");
-    assert.deepEqual(response.headers.getSetCookie(), logoutCookies);
+    assert.deepEqual(response.headers.getSetCookie(), [
+      ...logoutCookies,
+      "rm_session=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax",
+      "rm_refresh=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax"
+    ]);
   });
 
   test("logout API failure still redirects safely and forwards its cookie state", async () => {
@@ -89,7 +93,11 @@ describe("logout flow", () => {
 
     assert.equal(response.status, 302);
     assert.equal(response.headers.get("location"), "/access");
-    assert.deepEqual(response.headers.getSetCookie(), logoutCookies);
+    assert.deepEqual(response.headers.getSetCookie(), [
+      ...logoutCookies,
+      "rm_session=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax",
+      "rm_refresh=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax"
+    ]);
   });
 
   test("setup exit clears the authenticated session and lands on sign-in after successful logout", async () => {

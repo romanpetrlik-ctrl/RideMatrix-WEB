@@ -476,3 +476,16 @@ Ověření: 671 testů prošlo, 7 přeskočeno kvůli chybějícímu Chromiu; ty
 - UX bude dále posuzováno podle používání.
 
 **Ověření:** typecheck, build a unit testy prošly (po opravě testů). Integrační testy nebyly spuštěny. Vizuální kontrola v prohlížeči nebyla provedena.
+
+## 2026-12-04 — Logout dead-end ("Unable to continue" on /exit)
+
+**Problem:** After logout, the browser showed "Unable to continue" at `/exit` with no way forward. `POST /exit` failed CSRF validation (missing or stale token) and the 403 page had no links.
+
+**Changes (branch `fix/exit-destination`):**
+- `src/index.ts`: `/exit` and `/setup/exit` are exempt from CSRF validation, so logout always reaches `/access`. Trade-off: a third-party page can log the user out; it cannot change data.
+- `src/views/pages/unavailable.ejs`: error page now links to "Go to RideMatrix home" and "Sign in again".
+- `src/middleware/csrf-exit.test.ts`: logout is not blocked, other POSTs still are.
+
+**Open:** Not yet verified in a live browser session.
+
+**Follow-up (same branch): Exit left the previous user signed in.** `POST /exit` relied only on the `Set-Cookie` returned by the auth API. When the API failed or did not clear cookies, `rm_session` stayed in the browser and the previous user's session returned. Fix in `src/routes/exit.ts`: the browser session cookies (`rm_session`, `rm_refresh`) are now always cleared after logout, whatever the API result. Tests in `src/routes/exit.test.ts` updated. Open: the "Guest" label on the error page is the unauthenticated view of the 403 page; not investigated further.

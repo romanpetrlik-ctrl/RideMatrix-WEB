@@ -5,6 +5,10 @@
     <section class="panel">
       <h1>Unable to continue</h1>
       ${typeof message !== "undefined" && message ? `<p>${escapeFn(message)}</p>` : ""}
+      <p class="unavailable__actions">
+        <a class="button button--secondary" href="/">Go to RideMatrix home</a>
+        <a class="button" href="/access">Sign in again</a>
+      </p>
     </section>
   `
 }) %>

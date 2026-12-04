@@ -68,7 +68,8 @@ async function startServer() {
   app.use("/booking-authorization", bookingAuthorizationResponseHeaders);
   app.use(createCsrfProtection({
     appTitle,
-    skipPaths: ["/public-booking/widget/quote", "/public-booking/start"]
+    // Logout is exempt so an expired or missing token cannot leave the user on a dead-end 403 page.
+    skipPaths: ["/public-booking/widget/quote", "/public-booking/start", "/exit", "/setup/exit"]
   }));
   app.use(createBookingAuthorizationRouter({ appTitle }));
   app.use(createPublicHubRouter({ appTitle }));
