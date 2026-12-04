@@ -641,3 +641,16 @@ Ověření: 671 testů prošlo, 7 přeskočeno kvůli chybějícímu Chromiu; ty
 **Změna (branch `feat/booking-changed-vehicle-model`):** `src/services/licensing.ts` načítá `make` a `model` vozidla a hodnota změny je `Tesla Model S (SL66BVU)`. Helper `vehicleDisplay` (exportovaný kvůli testu). Zdrojem jsou obě místa, kde se zapisuje změna vozidla (přiřazení a odebrání). Šablona `booking_changed` se nemění, text vychází z `{{changes}}`.
 
 **Ověření:** typecheck, build a unit testy (690 OK). Nevyzkoušeno v prohlížeči ani na databázi.
+
+## 2026-12-04 — Change payment method of an unpaid booking
+
+**Problém:** Typ platby se po uložení bookingu nedal změnit; v RideMatrixu není obecná editace bookingu.
+
+**Změny (branch `feat/edit-booking-payment-method`):**
+- Migrace `0071_booking_payment_method_changes`: audit tabulka `booking_payment_method_changes`.
+- `src/services/booking-payment-method-change.ts`: `changeBookingPaymentMethod`. Pravidla jako u amendu ceny: jen nezaplacené, nearchivované, neuzavřené bookingy. Metoda musí být povolená v nastavení. Otevřená Stripe session se expiruje, `payment_checkout_revision` se zvýší, aby se starý odkaz nedal znovu poslat.
+- `POST /bookings/:id/payment-method` (admin, CSRF, rate limit). Notice zprávy na detailu.
+- Detail bookingu: formulář „Change payment method“ se zobrazí jen u upravitelných bookingů.
+
+**Ověření:** typecheck, build a unit testy (690 OK). Nevyzkoušeno v prohlížeči ani proti Stripe a databázi.
+**Otevřené:** změna na `payment-link` u bookingu bez e-mailu platebníka nic neodešle; odkaz se vytvoří až v plánovaném čase.

@@ -23,6 +23,7 @@ import {
 } from "../services/api";
 import type { BookingRoute } from "../services/booking-routing";
 import { amendBookingFare as amendBookingFareRecord, parseFareTotal } from "../services/booking-fare-amendment";
+import { changeBookingPaymentMethod as changeBookingPaymentMethodRecord } from "../services/booking-payment-method-change";
 import { formatFareTotal, priceBooking, type BookingPrice, type BookingStops } from "../services/booking-pricing";
 import { buildCustomerQuote } from "../services/customer-quote";
 import { format24HourTime, formatEuropeanDate, formatEuropeanDateTime, formatEuropeanServiceDateTime } from "../services/date-time-format";
@@ -107,6 +108,7 @@ export type BookingsRouterOptions = {
   archiveBooking?: typeof archiveBookingRecord;
   changeBookingStatus?: typeof changeBookingStatusRecord;
   amendBookingFare?: typeof amendBookingFareRecord;
+  changeBookingPaymentMethod?: typeof changeBookingPaymentMethodRecord;
   resendNotification?: typeof resendBookingNotification;
   now?: () => Date;
   mapConfiguration?: () => { browserApiKey?: string; mapId?: string };
@@ -245,6 +247,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
   const archiveSavedBooking = options.archiveBooking ?? archiveBookingRecord;
   const changeSavedBookingStatus = options.changeBookingStatus ?? changeBookingStatusRecord;
   const amendSavedBookingFare = options.amendBookingFare ?? amendBookingFareRecord;
+  const changeSavedPaymentMethod = options.changeBookingPaymentMethod ?? changeBookingPaymentMethodRecord;
   const resendNotification = options.resendNotification ?? resendBookingNotification;
   const loadMinimumOnlineBookingNoticeHours = options.loadMinimumOnlineBookingNoticeHours
     ?? (async () => (await getBookingIntegrationSettings()).minimumOnlineNoticeHours);
@@ -1091,6 +1094,32 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
     }
   });
 
+  router.post("/bookings/:bookingId/payment-method", requireAdminSession, amendRateLimit, csrfGuard, async (req, res, next) => {
+    try {
+      const actor = res.locals.bookingActor as BookingActor;
+      const bookingId = typeof req.params.bookingId === "string" ? req.params.bookingId : "";
+      const paymentMethod = typeof req.body?.paymentMethod === "string" ? req.body.paymentMethod.trim() : "";
+      const redirectBase = `/bookings/${encodeURIComponent(bookingId)}`;
+      let result;
+      try {
+        result = await changeSavedPaymentMethod({
+          bookingId,
+          paymentMethod,
+          actorAccountId: actor.accountId,
+          actorEmail: actor.email
+        });
+      } catch (error) {
+        console.error(`[bookings] Payment method change failed for ${bookingId}: ${error instanceof Error ? error.message : "unknown error"}`);
+        return res.redirect(303, `${redirectBase}?notice=payment-method-failed`);
+      }
+      if (result.status === "not-found") return res.status(404).render("pages/unavailable", { title: "Not found", appTitle: options.appTitle });
+      const notice = result.status === "changed" ? "payment-method-changed" : `payment-method-${result.status}`;
+      return res.redirect(303, `${redirectBase}?notice=${notice}`);
+    } catch (error) {
+      return next(error);
+    }
+  });
+
   router.post("/bookings/:bookingId/status", requireAdminSession, statusRateLimit, csrfGuard, async (req, res, next) => {
     try {
       const actor = res.locals.bookingActor as BookingActor;
@@ -1180,6 +1209,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
         appTitle: options.appTitle,
         email: actor.email,
         canManageBooking: session.user?.roles.includes("admin") ?? false,
+        enabledPaymentMethods: await listEnabledPaymentMethods(),
         canResendNotifications: session.user?.roles.some((role) => role === "admin" || role === "dispatcher") ?? false,
         booking,
         returnBookingId,

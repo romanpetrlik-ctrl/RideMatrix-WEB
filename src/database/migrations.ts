@@ -2871,6 +2871,20 @@ export const MIGRATIONS: Migration[] = [
           'customer_welcome', 'booking_changed', 'google_review_request'
         ));
     `
+  },
+  {
+    id: "0071_booking_payment_method_changes",
+    sql: `
+      CREATE TABLE IF NOT EXISTS booking_payment_method_changes (
+        id BIGSERIAL PRIMARY KEY,
+        booking_id TEXT NOT NULL REFERENCES customer_bookings(id) ON DELETE CASCADE,
+        previous_method TEXT,
+        new_method TEXT NOT NULL,
+        actor_account_id TEXT,
+        actor_email TEXT NOT NULL,
+        changed_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+    `
   }
 ];
 
