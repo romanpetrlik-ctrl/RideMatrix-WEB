@@ -523,3 +523,11 @@ Ověření: 671 testů prošlo, 7 přeskočeno kvůli chybějícímu Chromiu; ty
 - `flightLineText()` in `src/services/new-bookings.ts` builds `Flight: …` / `Drop-off flight: …` lines for the `flightLine` e-mail variable. It is used by the booking-received e-mail and resend. Return legs get no flight numbers.
 - Booking detail page shows pickup and drop-off flights in section 3.
 - Booking confirmation PDF (portal download, `src/services/booking-confirmation-pdf.ts`) lists Pickup/Drop-off flight when recorded. Verified by extracting text from a rendered sample. The receipt PDF (payment_paid) is unchanged.
+
+## 2026-12-04 — New booking: return ride moved to block 3A
+
+**Problem:** The "return journey" checkbox sat inside block 3 and was easy to miss.
+
+**Change (branch `feat/new-booking-return-block`):** `src/views/pages/bookings/new.ejs` moves the checkbox (`#returnJourney`, label "Return ride requested") and the return date/time fields into a new section "3A. Return ride" between blocks 3 and 4. Public booking shows "Return journey". Field names, ids and JS hooks are unchanged; the JS queries the whole form. Test in `src/routes/bookings.test.ts` checks the order.
+
+**Verification:** unit tests (674 pass) and build pass. The browser test `new-booking.browser.test.ts` was not run because Chromium is not installed.
