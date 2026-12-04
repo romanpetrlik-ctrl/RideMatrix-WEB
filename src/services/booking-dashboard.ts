@@ -57,6 +57,8 @@ export type BookingDashboardRecord = {
   paymentLabel: string | null;
   pickupAddress: string;
   dropoffAddress: string;
+  journeyLeg: "outbound" | "return" | null;
+  journeyPartnerReference: string | null;
   archivedAt?: string | null;
   archiveReason?: string | null;
   canMarkNoShow?: boolean;
@@ -243,9 +245,15 @@ export async function listBookingDashboard(
     live_color: string | null;
     pickup_kind: string | null;
     dropoff_kind: string | null;
+    journey_leg: "outbound" | "return" | null;
+    journey_partner_reference: string | null;
   }>(
     `SELECT b.id, b.customer_id, b.reference, b.service_date, b.service_time,
             pickup_stop.location_kind AS pickup_kind, dropoff_stop.location_kind AS dropoff_kind,
+            b.journey_leg,
+            (SELECT p.reference FROM customer_bookings p
+              WHERE b.journey_group_id IS NOT NULL AND p.journey_group_id = b.journey_group_id AND p.id <> b.id
+              LIMIT 1) AS journey_partner_reference,
             COALESCE(NULLIF(btrim(b.booking_manager_name), ''),
                      NULLIF(btrim(concat_ws(' ', c.given_name, c.surname)), ''), 'Unknown customer') AS customer_name,
             CASE WHEN bc.customer_id IS NULL THEN 'Private' ELSE 'Corporate' END AS account_type,
@@ -305,6 +313,8 @@ export async function listBookingDashboard(
     pickupAddress: compactStop(row.pickup, row.pickup_kind),
     dropoff: row.dropoff,
     dropoffAddress: compactStop(row.dropoff, row.dropoff_kind),
+    journeyLeg: row.journey_leg,
+    journeyPartnerReference: row.journey_partner_reference,
     paymentLabel: paymentLabel(row.payment_method),
     status: row.status,
     assignmentStatus: row.assignment_status,

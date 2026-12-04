@@ -670,3 +670,5 @@ Ověření: 671 testů prošlo, 7 přeskočeno kvůli chybějícímu Chromiu; ty
 
 **Ověření:** typecheck a unit testy (691 OK), včetně browser testu formuláře. Nevyzkoušeno na produkci ani v plném e-mailovém toku.
 **Otevřené:** po „Reverse address“ se u Google Places pole nemusí přepsat vizuálně (zdrojem je skrytý vstup `*Label`).
+
+**Doplněno:** značka „R“ v přehledu bookingů (All Bookings i dashboard) u obou nohou zpáteční jízdy. Popisek ukazuje odkaz na druhou nohu (`journey_group_id`). Bez nové migrace.

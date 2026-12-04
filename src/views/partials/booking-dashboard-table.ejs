@@ -18,7 +18,7 @@
       <details class="booking-dashboard__details">
         <summary class="booking-dashboard__summary" aria-controls="booking-actions-<%= bookingKey %>" style="--booking-operational-color: <%= booking.operationalColor %>; --booking-live-color: <%= booking.liveColor %>">
           <%- include("./booking-payment-rail", { indicator: booking.paymentIndicator }) %>
-          <span class="booking-dashboard__reference"><strong><%= booking.reference %></strong><span class="booking-dashboard__type"><%= booking.accountType %></span><% if (booking.isTestBooking) { %><span class="status-pill status-pill--critical">TEST</span><% } %></span>
+          <span class="booking-dashboard__reference"><strong><%= booking.reference %></strong><span class="booking-dashboard__type"><%= booking.accountType %></span><% if (booking.isTestBooking) { %><span class="status-pill status-pill--critical">TEST</span><% } %><% if (booking.journeyPartnerReference) { %><span class="booking-dashboard__leg-badge" title="<%= booking.journeyLeg === "return" ? "Return journey" : "Outbound journey with a return" %>, linked to <%= booking.journeyPartnerReference %>">R</span><% } %></span>
           <span class="booking-dashboard__passenger"><%= booking.passengerName %></span>
           <span class="booking-dashboard__service"><span><%= booking.serviceDate %></span><strong class="booking-dashboard__pickup-time"><%= booking.serviceTime || "—" %></strong></span>
           <span class="booking-dashboard__journey"><span class="booking-dashboard__stop"><%= booking.pickupAddress %></span><span class="booking-dashboard__stop"><%= booking.dropoffAddress %></span></span>
