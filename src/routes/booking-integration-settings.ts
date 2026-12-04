@@ -4,6 +4,7 @@ import { noStoreProtectedResponse } from "../middleware/no-store";
 import { getSessionAccount } from "../services/api";
 import {
   saveOnlineRequestAlertEmail,
+  saveGoogleReviewUrl,
   getBookingIntegrationSettings,
   ONLINE_BOOKING_NOTICE_HOURS,
   saveMinimumOnlineNotice
@@ -181,6 +182,21 @@ export function createBookingIntegrationSettingsRouter(options: Options): Router
     } catch (error) {
       if (error instanceof TypeError) return res.redirect(303, "/settings/booking-integrations?notice=sms-invalid");
       return res.redirect(303, "/settings/booking-integrations?notice=sms-test-failed");
+    }
+  });
+
+  router.post("/settings/booking-integrations/google-review", requireSuperuser, csrf, async (req, res, next) => {
+    try {
+      const actor = res.locals.integrationSettingsActor as { id: string; email: string };
+      await saveGoogleReviewUrl({
+        url: typeof req.body?.googleReviewUrl === "string" ? req.body.googleReviewUrl : "",
+        actorId: actor.id,
+        actorEmail: actor.email
+      });
+      return res.redirect(303, "/settings/booking-integrations?notice=review-saved");
+    } catch (error) {
+      if (error instanceof TypeError) return res.redirect(303, "/settings/booking-integrations?notice=review-invalid");
+      return next(error);
     }
   });
 

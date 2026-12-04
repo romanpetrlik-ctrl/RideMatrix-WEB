@@ -20,6 +20,8 @@
       <% if (notice === "sms-test-failed") { %><section class="notice notice--critical" role="alert">Firetext did not accept the test SMS. Check the API key and sender.</section><% } %>
       <% if (notice === "sms-invalid") { %><section class="notice notice--critical" role="alert">Check the SMS settings: each message must use valid placeholders and fit in 160 characters, and the sender is 1–11 letters, digits or spaces.</section><% } %>
       <% if (notice === "sms-encryption-key-required") { %><section class="notice notice--critical" role="alert">Set STRIPE_CONFIG_ENCRYPTION_KEY on the server before saving the SMS API key.</section><% } %>
+      <% if (notice === "review-saved") { %><section class="notice" role="status">Google review link saved.</section><% } %>
+      <% if (notice === "review-invalid") { %><section class="notice notice--critical" role="alert">Enter a plain https:// Google review link, or leave it empty.</section><% } %>
       <% if (notice === "alert-saved") { %><section class="notice" role="status">Online booking alert address saved.</section><% } %>
       <% if (notice === "alert-invalid") { %><section class="notice notice--critical" role="alert">Enter a valid email address for online booking alerts, or leave it empty to turn alerts off.</section><% } %>
       <% if (notice === "invalid") { %><section class="notice notice--critical" role="alert">Select a valid notice period.</section><% } %>
@@ -80,6 +82,19 @@
           <button class="button button--secondary" type="submit">Send test SMS</button>
         </form>
         <p class="form-hint"><%= sms.updatedByEmail ? `Last saved by ${sms.updatedByEmail}.` : "" %></p>
+      </section>
+      <section class="panel rm-card">
+        <h2>Google review request</h2>
+        <p>Used when a booking has the review request switched on in New booking. The passenger receives this link by e-mail 24 hours after drop-off.</p>
+        <form method="post" action="/settings/booking-integrations/google-review">
+          <%- locals.csrfField || "" %>
+          <div class="form-field">
+            <label for="googleReviewUrl">Google review link (https://)</label>
+            <input id="googleReviewUrl" name="googleReviewUrl" type="url" maxlength="500" value="<%= settings.googleReviewUrl || "" %>" placeholder="https://g.page/r/…/review">
+          </div>
+          <button class="button" type="submit">Save review link</button>
+        </form>
+        <p class="form-hint">Current value: <%= settings.googleReviewUrl ? "set" : "not set — review requests cannot be sent" %>.</p>
       </section>
       <section class="panel rm-card">
         <h2>Online booking request alert</h2>

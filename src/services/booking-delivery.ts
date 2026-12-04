@@ -22,13 +22,14 @@ import {
 } from "./whatsapp-booking-notifications";
 import { getOperatorBrandingSettings } from "./operator-branding";
 import { sendBookingSmsForStatus } from "./firetext-sms";
+import { googleReviewEmail } from "./google-review-request";
 import {
   createPaidBookingReceiptAttachment,
   type PaymentReceiptAttachment
 } from "./payment-receipt-pdf";
 
 type DeliveryEvent = "payment_link" | "payment_paid" | "payment_cancelled" | "customer_reminder_24h" | "driver_reminder_24h" | "live_status"
-  | "customer_welcome" | "booking_changed"
+  | "customer_welcome" | "booking_changed" | "google_review_request"
   | WhatsAppBookingEventType;
 type DeliveryChannel = "email" | "whatsapp" | "sms";
 
@@ -176,6 +177,18 @@ export async function sendEmailTemplateTest(input: {
       html: content.html,
       messageId: `<${randomUUID()}@ridematrix.local>`
     });
+  } finally {
+    transporter.close();
+  }
+}
+
+async function sendGoogleReviewEmail(row: DeliveryRow): Promise<void> {
+  const config = await getStoredEmailDeliveryConfig(row.email_delivery_mode);
+  if (!config) throw new Error("E-mail delivery is not configured for the Google review request.");
+  const { subject, text } = googleReviewEmail(String(row.payload.reference ?? ""), String(row.payload.reviewUrl ?? ""));
+  const transporter = createSmtpTransport(config);
+  try {
+    await transporter.sendMail({ from: config.from, to: row.recipient_contact, subject, text, messageId: `<${row.id}@ridematrix.local>` });
   } finally {
     transporter.close();
   }
@@ -391,7 +404,23 @@ export async function deliverPendingBookingMessages(limit = 50): Promise<number>
   let delivered = 0;
   for (const row of rows) {
     try {
-      if (row.channel === "email") {
+      if (row.channel === "email" && row.event_type === "google_review_request") {
+        const reviewStatus = await query<{ status: string; archived_at: string | null }>(
+          `SELECT status, archived_at FROM customer_bookings WHERE id = $1`,
+          [row.booking_id]
+        );
+        const current = reviewStatus.rows[0];
+        if (!current || current.archived_at || current.status === "Cancelled") {
+          await query(
+            `UPDATE booking_delivery_outbox
+                SET delivery_status = 'skipped', last_error = 'Booking was cancelled or archived before the review request.'
+              WHERE id = $1 AND delivery_status = 'sending'`,
+            [row.id]
+          );
+          continue;
+        }
+        await sendGoogleReviewEmail(row);
+      } else if (row.channel === "email") {
         await sendBookingEmail(row);
       } else if (row.channel === "sms") {
         const outcome = await sendBookingSmsForStatus({

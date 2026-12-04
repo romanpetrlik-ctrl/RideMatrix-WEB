@@ -4,6 +4,7 @@ import { query, withTransaction } from "../database/connection";
 import { BOOKING_LIVE_STATUSES, type BookingLiveStatus } from "./booking-dashboard";
 import { loadSendableWhatsAppSettings } from "./whatsapp-booking-notifications";
 import { enqueueSmsLiveStatus } from "./firetext-sms";
+import { queueGoogleReviewRequest } from "./google-review-request";
 
 export type DriverBooking = {
   id: string;
@@ -210,13 +211,15 @@ export async function updateDriverBookingStatus(input: {
       pickup_deferred_enabled: boolean | null;
       pickup_deferred_minutes: number | null;
       pickup_fee_covered_minutes: number | null;
+      google_review_requested: boolean;
     }>(
       `SELECT b.live_status, b.reference, b.passenger_name, b.passenger_phone, b.passenger_email,
               b.passenger_whatsapp_opt_in, b.passenger_is_booking_manager,
               b.booking_manager_name, b.booking_manager_phone, b.booking_manager_email,
               b.booking_manager_whatsapp_opt_in, b.notify_booking_manager, b.extras_amount, b.extras_paid_at,
               pickup.location_kind AS pickup_location_kind, pickup.managed_location_id AS pickup_airport_id,
-              airport.pickup_deferred_enabled, airport.pickup_deferred_minutes, airport.pickup_fee_covered_minutes
+              airport.pickup_deferred_enabled, airport.pickup_deferred_minutes, airport.pickup_fee_covered_minutes,
+              b.google_review_requested
          FROM customer_bookings b
          LEFT JOIN booking_journey_stops pickup
            ON pickup.booking_id = b.id AND pickup.stop_type = 'pickup'
@@ -269,6 +272,15 @@ export async function updateDriverBookingStatus(input: {
       [input.bookingId, input.status, description || null, amount, occurredAt, notes]
     );
 
+    if (input.status === "Arrived at destination" && current.google_review_requested && current.passenger_email) {
+      await queueGoogleReviewRequest(client, {
+        bookingId: input.bookingId,
+        reference: current.reference,
+        passengerName: current.passenger_name ?? "",
+        passengerEmail: current.passenger_email,
+        droppedOffAt: occurredAt
+      });
+    }
     await enqueueSmsLiveStatus(client, {
       bookingId: input.bookingId,
       status: input.status,

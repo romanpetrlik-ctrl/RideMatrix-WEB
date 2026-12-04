@@ -183,6 +183,7 @@ function emptyDraft(now: Date): NewBookingDraft {
     saveWithUnresolvedPrice: false,
     flightNumber: "",
     dropoffFlightNumber: "",
+    googleReviewRequest: false,
     quotedTotal: "",
     quotedStatus: "",
     quotedFingerprint: ""
