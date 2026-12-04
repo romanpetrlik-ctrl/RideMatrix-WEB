@@ -5,6 +5,7 @@ import { BOOKING_LIVE_STATUSES, type BookingLiveStatus } from "./booking-dashboa
 import { loadSendableWhatsAppSettings } from "./whatsapp-booking-notifications";
 import { enqueueSmsLiveStatus } from "./firetext-sms";
 import { queueGoogleReviewRequest } from "./google-review-request";
+import { calculatePickupEta, etaClockText } from "./pickup-eta";
 
 export type DriverBooking = {
   id: string;
@@ -172,6 +173,7 @@ export async function updateDriverBookingStatus(input: {
   extrasDescription?: string;
   extrasAmount?: string;
   driverNotes?: string;
+  driverLocation?: { latitude: number; longitude: number } | null;
   now?: Date;
 }): Promise<"updated" | "not-found" | "not-changeable"> {
   if (!BOOKING_LIVE_STATUSES.includes(input.status)) throw new TypeError("Choose a valid journey status.");
@@ -189,6 +191,10 @@ export async function updateDriverBookingStatus(input: {
   if (input.status === "Ride finished" && notes.length > 2000) {
     throw new TypeError("Driver notes must be no more than 2000 characters.");
   }
+
+  const pickupEta = input.status === "En route"
+    ? await calculatePickupEta({ bookingId: input.bookingId, driverLocation: input.driverLocation ?? null, now: input.now ?? new Date() })
+    : null;
 
   return withTransaction(async (client) => {
     const currentResult = await client.query<{
@@ -252,6 +258,8 @@ export async function updateDriverBookingStatus(input: {
       details.extrasAmount = amount;
     }
     if (input.status === "Ride finished" && notes) details.driverNotes = notes;
+    if (input.driverLocation) details.driverLocation = input.driverLocation;
+    if (pickupEta) details.pickupEta = pickupEta;
 
     const occurredAt = (input.now ?? new Date()).toISOString();
     const eventId = randomUUID();
@@ -286,7 +294,8 @@ export async function updateDriverBookingStatus(input: {
       status: input.status,
       eventKey: `${eventId}:${input.status}`,
       availableAt: occurredAt,
-      phone: current.passenger_phone
+      phone: current.passenger_phone,
+      eta: pickupEta ? etaClockText(pickupEta.etaAt) : ""
     });
 
     const earlyStatus = ["En route", "Waiting near pickup", "Arrived at pickup"].includes(input.status);

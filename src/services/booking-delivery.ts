@@ -426,7 +426,8 @@ export async function deliverPendingBookingMessages(limit = 50): Promise<number>
         const outcome = await sendBookingSmsForStatus({
           bookingId: row.booking_id,
           status: String(row.payload.status ?? ""),
-          recipient: row.recipient_contact
+          recipient: row.recipient_contact,
+          eta: String(row.payload.eta ?? "")
         });
         if (outcome.state === "skipped") {
           await query(
