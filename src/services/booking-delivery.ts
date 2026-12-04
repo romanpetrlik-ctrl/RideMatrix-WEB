@@ -77,7 +77,7 @@ function messageText(row: DeliveryRow): string {
   return `Reminder: booking ${reference} is scheduled for ${String(payload.serviceDateTime ?? "")}. Pickup: ${String(payload.pickup ?? "")}. Destination: ${String(payload.dropoff ?? "")}.`;
 }
 
-function createSmtpTransport(config: EmailDeliveryConfig) {
+export function createSmtpTransport(config: EmailDeliveryConfig) {
   return nodemailer.createTransport({
     host: config.host,
     port: config.port,

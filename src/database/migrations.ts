@@ -2802,6 +2802,14 @@ export const MIGRATIONS: Migration[] = [
        WHERE event_type = 'booking_received'
          AND body_template = E'Hello {{passengerName}},\\n\\nWe have received your booking {{reference}}.\\n\\nService: {{serviceDateTime}}\\nPickup: {{pickup}}\\nDestination: {{dropoff}}\\nStatus: {{bookingStatus}}\\n\\nWe will contact you with any updates.';
     `
+  },
+  {
+    id: "0068_online_request_alert_email",
+    sql: `
+      ALTER TABLE booking_integration_settings
+        ADD COLUMN IF NOT EXISTS online_request_alert_email TEXT
+          CHECK (online_request_alert_email IS NULL OR length(online_request_alert_email) <= 254);
+    `
   }
 ];
 

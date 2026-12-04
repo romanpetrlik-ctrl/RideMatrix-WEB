@@ -7,17 +7,31 @@ export type OnlineBookingNoticeHours = (typeof ONLINE_BOOKING_NOTICE_HOURS)[numb
 
 export type BookingIntegrationSettings = {
   minimumOnlineNoticeHours: OnlineBookingNoticeHours;
+  onlineRequestAlertEmail: string | null;
   updatedAt: string;
   updatedByEmail: string | null;
 };
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Returns the trimmed address, or null when empty. Throws TypeError for an invalid address. */
+export function normaliseAlertEmail(value: string): string | null {
+  const email = value.trim();
+  if (!email) return null;
+  if (email.length > 254 || !EMAIL_PATTERN.test(email)) {
+    throw new TypeError("Enter a valid email address for online booking alerts.");
+  }
+  return email;
+}
+
 export async function getBookingIntegrationSettings(): Promise<BookingIntegrationSettings> {
   const result = await query<{
     minimum_online_notice_hours: number;
+    online_request_alert_email: string | null;
     updated_at: string;
     updated_by_email: string | null;
   }>(
-    `SELECT minimum_online_notice_hours, updated_at, updated_by_email
+    `SELECT minimum_online_notice_hours, online_request_alert_email, updated_at, updated_by_email
        FROM booking_integration_settings WHERE id = 1`
   );
   const row = result.rows[0];
@@ -27,9 +41,26 @@ export async function getBookingIntegrationSettings(): Promise<BookingIntegratio
   }
   return {
     minimumOnlineNoticeHours: row.minimum_online_notice_hours as OnlineBookingNoticeHours,
+    onlineRequestAlertEmail: row.online_request_alert_email,
     updatedAt: row.updated_at,
     updatedByEmail: row.updated_by_email
   };
+}
+
+export async function saveOnlineRequestAlertEmail(input: {
+  email: string;
+  actorId: string;
+  actorEmail: string;
+}): Promise<string | null> {
+  const email = normaliseAlertEmail(input.email);
+  await query(
+    `UPDATE booking_integration_settings
+        SET online_request_alert_email = $1, updated_by_account_id = $2,
+            updated_by_email = $3, updated_at = CURRENT_TIMESTAMP
+      WHERE id = 1`,
+    [email, input.actorId, input.actorEmail]
+  );
+  return email;
 }
 
 export async function saveMinimumOnlineNotice(input: {
@@ -42,6 +73,7 @@ export async function saveMinimumOnlineNotice(input: {
   }
   const result = await query<{
     minimum_online_notice_hours: number;
+    online_request_alert_email: string | null;
     updated_at: string;
     updated_by_email: string | null;
   }>(
@@ -49,13 +81,14 @@ export async function saveMinimumOnlineNotice(input: {
         SET minimum_online_notice_hours = $1, updated_by_account_id = $2,
             updated_by_email = $3, updated_at = CURRENT_TIMESTAMP
       WHERE id = 1
-      RETURNING minimum_online_notice_hours, updated_at, updated_by_email`,
+      RETURNING minimum_online_notice_hours, online_request_alert_email, updated_at, updated_by_email`,
     [input.hours, input.actorId, input.actorEmail]
   );
   const row = result.rows[0];
   if (!row) throw new Error("Booking integration settings have not been initialized.");
   return {
     minimumOnlineNoticeHours: row.minimum_online_notice_hours as OnlineBookingNoticeHours,
+    onlineRequestAlertEmail: row.online_request_alert_email,
     updatedAt: row.updated_at,
     updatedByEmail: row.updated_by_email
   };

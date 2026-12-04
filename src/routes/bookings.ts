@@ -25,7 +25,8 @@ import type { BookingRoute } from "../services/booking-routing";
 import { amendBookingFare as amendBookingFareRecord, parseFareTotal } from "../services/booking-fare-amendment";
 import { formatFareTotal, priceBooking, type BookingPrice, type BookingStops } from "../services/booking-pricing";
 import { buildCustomerQuote } from "../services/customer-quote";
-import { format24HourTime, formatEuropeanDate, formatEuropeanDateTime } from "../services/date-time-format";
+import { format24HourTime, formatEuropeanDate, formatEuropeanDateTime, formatEuropeanServiceDateTime } from "../services/date-time-format";
+import { sendOnlineBookingRequestAlert as sendOnlineBookingRequestAlertRecord } from "../services/online-booking-alert";
 import { readMapConfiguration } from "../services/maps";
 import { getOperatorBrandingSettings, type OperatorBrandingSettings } from "../services/operator-branding";
 import { listVehicleClassesWithActiveVehicles } from "../services/vehicles";
@@ -71,6 +72,7 @@ import {
   type NewBookingQuote,
   type PricingReferenceData,
   type SavedNewBooking,
+  flightLineText,
   type ValidatedBooking
 } from "../services/new-bookings";
 import {
@@ -97,6 +99,7 @@ export type BookingsRouterOptions = {
   listManagers?: () => Promise<BookingManagerCandidate[]>;
   getManager?: (customerId: string) => Promise<BookingManagerCandidate | null>;
   createBooking?: typeof createNewBooking;
+  sendOnlineRequestAlert?: typeof sendOnlineBookingRequestAlertRecord;
   getBooking?: (id: string) => Promise<SavedNewBooking | null>;
   listDashboardBookings?: (view: BookingDashboardView, search: string) => Promise<BookingDashboardRecord[]>;
   listIntegrationAlerts?: typeof listOpenBookingIntegrationAlerts;
@@ -235,6 +238,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
   const listManagers = options.listManagers ?? (() => listBookingManagerCandidates());
   const getManager = options.getManager ?? getBookingManagerCandidate;
   const saveBooking = options.createBooking ?? createNewBooking;
+  const sendOnlineRequestAlert = options.sendOnlineRequestAlert ?? sendOnlineBookingRequestAlertRecord;
   const loadBooking = options.getBooking ?? getNewBooking;
   const loadDashboardBookings = options.listDashboardBookings ?? ((view, search) => listBookingDashboard(view, search, options.now?.() ?? new Date()));
   const archiveSavedBooking = options.archiveBooking ?? archiveBookingRecord;
@@ -761,6 +765,23 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
           dependencies.now(),
           { publicBookingFlowToken: sessionToken }
         );
+        try {
+          await sendOnlineRequestAlert({
+            reference: saved.reference,
+            returnReference: saved.returnReference ?? null,
+            serviceDateTime: formatEuropeanServiceDateTime(booking.serviceDate, booking.serviceTime),
+            pickup: booking.stops.pickup.label,
+            dropoff: booking.stops.dropoff.label,
+            flightLine: flightLineText(booking.flightNumber, booking.dropoffFlightNumber),
+            customerName: draft.managerName,
+            customerEmail: booking.managerEmail,
+            customerPhone: booking.managerPhone || null,
+            quotedTotal: (quote.total !== undefined ? quote.total : quote.price.total) ?? null
+          });
+        } catch (alertError) {
+          // The booking is already saved; a failed staff alert must not show the customer an error.
+          console.error(`[bookings] Online request alert failed for ${saved.reference}: ${alertError instanceof Error ? alertError.message : "unknown error"}`);
+        }
         res.clearCookie(PUBLIC_BOOKING_SESSION_COOKIE, {
           httpOnly: true,
           sameSite: "lax",
