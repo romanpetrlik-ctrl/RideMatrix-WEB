@@ -1,8 +1,10 @@
 import { Router } from "express";
 import { getSessionAccount } from "../services/api";
 import { noStoreProtectedResponse } from "../middleware/no-store";
-import { buildCalendarDays, calendarDates, listBookingCalendarEvents, listNearestActiveBookings } from "../services/booking-calendar";
+import { buildCalendarDays, calendarDates, listBookingCalendarEvents } from "../services/booking-calendar";
+import { listNextLiveBookings } from "../services/booking-dashboard";
 import { formatInServiceTimezone } from "../services/new-bookings";
+import { formatEuropeanDateTime } from "../services/date-time-format";
 import { availableWorkspaceModules } from "./role-sections";
 
 type DashboardRouterOptions = {
@@ -88,7 +90,7 @@ export function createDashboardRouter(options: DashboardRouterOptions): Router {
       const weekDates = calendarDates("week", today);
       const [weekEvents, nearestBookings] = await Promise.all([
         listBookingCalendarEvents({ kind: "all" }, weekDates[0], weekDates[weekDates.length - 1]),
-        listNearestActiveBookings(today, 10)
+        listNextLiveBookings(now, 10)
       ]);
 
       return res.render("pages/dashboard", {
@@ -98,6 +100,7 @@ export function createDashboardRouter(options: DashboardRouterOptions): Router {
         moduleLinks: availableWorkspaceModules(roles).filter((module) => module.href !== "/dashboard"),
         weekDays: buildCalendarDays("week", today, weekEvents, today),
         nearestBookings,
+        formatEuropeanDateTime,
         operationalMenuRows
       });
     } catch (error) {

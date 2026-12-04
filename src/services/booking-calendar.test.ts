@@ -4,7 +4,6 @@ import {
   buildCalendarDays,
   calendarDates,
   listBookingCalendarEvents,
-  listNearestActiveBookings,
   mapCalendarBooking,
   parseCalendarDate,
   shiftCalendarAnchor,
@@ -111,28 +110,4 @@ test("dispatch scope includes all non-archived bookings with driver names", asyn
   assert.match(calls[0].sql, /dp\.short_name/);
   assert.match(calls[0].sql, /dp\.calendar_color/);
   assert.deepEqual(calls[0].params, ["2026-03-01", "2026-03-31"]);
-});
-
-test("nearest bookings query filters live statuses from today, caps the limit and maps events", async () => {
-  const calls: Array<{ sql: string; params: unknown[] }> = [];
-  const fakeRun = (async (sql: string, params: unknown[]) => {
-    calls.push({ sql, params });
-    return {
-      rows: [{
-        id: "b1", reference: "RMB-000010", service_date: "2026-12-05", service_time: "09:30",
-        service_timezone: "Europe/London", pickup: "Bournemouth Airport, Christchurch Road, BH23 6NE", dropoff: "Poole Station",
-        status: "Driver assigned", live_status: null, driver_name: "Roman P", payment_method: "payment-link",
-        payment_status: "scheduled", payment_link_sent: false, driver_id: "d1", driver_calendar_color: null,
-        pickup_postcode: "BH23 6NE", dropoff_postcode: null
-      }]
-    };
-  }) as unknown as Parameters<typeof listNearestActiveBookings>[2];
-  const events = await listNearestActiveBookings("2026-12-04", 10, fakeRun);
-  assert.equal(calls.length, 1);
-  assert.match(calls[0].sql, /b\.archived_at IS NULL/);
-  assert.match(calls[0].sql, /b\.status = ANY\(\$1::text\[\]\)/);
-  assert.deepEqual(calls[0].params.slice(1), ["2026-12-04", 10]);
-  assert.equal(events[0].reference, "RMB-000010");
-  assert.equal(events[0].driverName, "Roman P");
-  assert.equal(events[0].pickupShort, "BH23 6NE");
 });

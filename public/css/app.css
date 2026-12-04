@@ -6700,19 +6700,6 @@ main table thead th {
   font-size: 0.8rem;
 }
 
-.dashboard-nearest__list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.dashboard-nearest__list li {
-  display: grid;
-  gap: 0.15rem;
-  padding: 0.5rem 0;
-  border-bottom: 1px solid #d0d7de;
-}
-
 @media (max-width: 800px) {
   .dashboard-week {
     grid-template-columns: minmax(0, 1fr);

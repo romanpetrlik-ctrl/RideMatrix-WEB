@@ -158,10 +158,22 @@ function serviceDate(now: Date): string {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
+export async function listNextLiveBookings(
+  now: Date,
+  limit: number
+): Promise<BookingDashboardRecord[]> {
+  const [today, upcoming] = await Promise.all([
+    listBookingDashboard("today", "", now, limit),
+    listBookingDashboard("upcoming", "", now, limit)
+  ]);
+  return [...today, ...upcoming].slice(0, limit);
+}
+
 export async function listBookingDashboard(
   view: BookingDashboardView,
   search: string,
-  now = new Date()
+  now = new Date(),
+  limit = 250
 ): Promise<BookingDashboardRecord[]> {
   const selectedDate = serviceDate(now);
   const normalizedSearch = search.trim().slice(0, 100).toLocaleLowerCase("en-GB");
@@ -250,8 +262,8 @@ export async function listBookingDashboard(
                  b.pickup, b.dropoff, b.status, dp.short_name, v.registration))) > 0
         )
       ORDER BY ${order}
-      LIMIT 250`,
-    [normalizedSearch, selectedDate]
+      LIMIT $3`,
+    [normalizedSearch, selectedDate, limit]
   );
   return result.rows.map((row) => ({
     id: row.id,
