@@ -522,4 +522,4 @@ Ověření: 671 testů prošlo, 7 přeskočeno kvůli chybějícímu Chromiu; ty
 - New booking: optional “Flight number (optional)” under the dropoff airport. Pickup airport still requires a flight number.
 - `flightLineText()` in `src/services/new-bookings.ts` builds `Flight: …` / `Drop-off flight: …` lines for the `flightLine` e-mail variable. It is used by the booking-received e-mail and resend. Return legs get no flight numbers.
 - Booking detail page shows pickup and drop-off flights in section 3.
-- Not done: flight numbers in the confirmation PDF.
+- Booking confirmation PDF (portal download, `src/services/booking-confirmation-pdf.ts`) lists Pickup/Drop-off flight when recorded. Verified by extracting text from a rendered sample. The receipt PDF (payment_paid) is unchanged.
