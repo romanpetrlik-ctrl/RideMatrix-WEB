@@ -143,6 +143,45 @@ export async function listBookingCalendarEvents(
   return result.rows.map((row) => mapCalendarBooking(row));
 }
 
+const ACTIVE_BOOKING_STATUSES = ["New", "Under availability review", "Accepted", "Driver assigned"];
+
+/** Returns the next live, non-archived bookings from `fromDate` onward, earliest first. */
+export async function listNearestActiveBookings(
+  fromDate: string,
+  limit: number,
+  run: typeof query = query
+): Promise<BookingCalendarEvent[]> {
+  const result = await run<CalendarBookingRow>(
+    `SELECT b.id, b.reference, b.service_date, b.service_time, b.service_timezone, b.pickup, b.dropoff,
+            b.status, b.live_status,
+            dp.short_name AS driver_name,
+            b.payment_method, b.payment_status,
+            (b.stripe_checkout_session_id IS NOT NULL OR b.payment_link_sent_at IS NOT NULL) AS payment_link_sent,
+            b.driver_id AS driver_id,
+            dp.calendar_color AS driver_calendar_color,
+            pickup_stop.postcode AS pickup_postcode, dropoff_stop.postcode AS dropoff_postcode
+       FROM customer_bookings b
+       LEFT JOIN driver_profiles dp ON dp.driver_id = b.driver_id
+       LEFT JOIN LATERAL (
+         SELECT postcode FROM booking_journey_stops
+          WHERE booking_id = b.id AND stop_type = 'pickup'
+          ORDER BY position ASC LIMIT 1
+       ) pickup_stop ON TRUE
+       LEFT JOIN LATERAL (
+         SELECT postcode FROM booking_journey_stops
+          WHERE booking_id = b.id AND stop_type = 'dropoff'
+          ORDER BY position DESC LIMIT 1
+       ) dropoff_stop ON TRUE
+      WHERE b.archived_at IS NULL
+        AND b.status = ANY($1::text[])
+        AND b.service_date >= $2
+      ORDER BY b.service_date ASC, b.service_time ASC NULLS LAST, b.reference ASC
+      LIMIT $3`,
+    [ACTIVE_BOOKING_STATUSES, fromDate, limit]
+  );
+  return result.rows.map((row) => mapCalendarBooking(row));
+}
+
 export function mapCalendarBooking(row: CalendarBookingRow): BookingCalendarEvent {
   const startsAt = row.service_time
     ? serviceLocalToUtc(row.service_date, row.service_time, row.service_timezone || SERVICE_TIMEZONE).toISOString()

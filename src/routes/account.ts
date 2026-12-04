@@ -149,6 +149,8 @@ export function createAccountRouter(options: AccountRouterOptions): Router {
         return res.redirect("/access");
       }
 
+      if (roles.includes("admin")) return res.redirect("/dashboard");
+
       return res.render("pages/choose-role", {
         title: "Choose workspace",
         appTitle: options.appTitle,

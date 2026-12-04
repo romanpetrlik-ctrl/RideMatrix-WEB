@@ -101,7 +101,7 @@ describe("logout flow", () => {
       redirect: "manual"
     });
     assert.equal(authenticatedAccessResponse.status, 302);
-    assert.equal(authenticatedAccessResponse.headers.get("location"), "/choose-role");
+    assert.equal(authenticatedAccessResponse.headers.get("location"), "/dashboard");
 
     const response = await fetch(`${baseUrl}/setup/exit`, {
       method: "POST",
