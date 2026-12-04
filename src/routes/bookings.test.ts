@@ -359,6 +359,16 @@ test("the app booking entry starts email verification for the full booking form 
   });
 });
 
+test("native widget fragment posts Book Now to the app origin, not the host page", async () => {
+  await withApp({}, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/booking-widget?fragment=1`);
+    const html = await response.text();
+    assert.equal(response.status, 200);
+    assert.doesNotMatch(html, /<html|<body/);
+    assert.match(html, new RegExp(`action="${baseUrl.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/public-booking/start"`));
+  });
+});
+
 test("verified email opens the full booking form with a matched customer prefilled", async () => {
   const flows = publicFlowMocks();
   const alerts: unknown[] = [];

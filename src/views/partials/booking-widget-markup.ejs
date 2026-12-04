@@ -37,7 +37,7 @@
       <section class="booking-widget__estimate" data-widget-estimate hidden aria-live="polite">
         <p class="booking-widget__estimate-label">Indicative price range</p>
         <p class="booking-widget__estimate-value" data-estimate-value></p>
-        <form method="post" action="/public-booking/start" target="_top" data-widget-start>
+        <form method="post" action="<%= typeof appOrigin !== 'undefined' ? appOrigin : '' %>/public-booking/start" target="_top" data-widget-start>
           <input type="hidden" name="widgetToken" data-widget-token>
           <button class="button button--primary" type="submit">Book Now</button>
         </form>
