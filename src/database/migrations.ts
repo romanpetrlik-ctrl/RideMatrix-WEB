@@ -2810,6 +2810,67 @@ export const MIGRATIONS: Migration[] = [
         ADD COLUMN IF NOT EXISTS online_request_alert_email TEXT
           CHECK (online_request_alert_email IS NULL OR length(online_request_alert_email) <= 254);
     `
+  },
+  {
+    id: "0069_firetext_sms_status_messages",
+    sql: `
+      ALTER TABLE booking_delivery_outbox
+        DROP CONSTRAINT IF EXISTS booking_delivery_outbox_channel_check,
+        ADD CONSTRAINT booking_delivery_outbox_channel_check CHECK (channel IN ('email', 'whatsapp', 'sms'));
+
+      CREATE TABLE IF NOT EXISTS sms_settings (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        enabled BOOLEAN NOT NULL DEFAULT FALSE,
+        sender TEXT NOT NULL DEFAULT 'RideMatrix' CHECK (sender ~ '^[A-Za-z0-9 ]{1,11}$'),
+        api_key_config JSONB,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_by_account_id TEXT,
+        updated_by_email TEXT
+      );
+      INSERT INTO sms_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+
+      CREATE TABLE IF NOT EXISTS sms_live_status_settings (
+        status TEXT PRIMARY KEY CHECK (status IN (
+          'En route', 'Waiting near pickup', 'Arrived at pickup', 'Passenger on board', 'Journey started',
+          'On break', 'Resume journey', 'Arrived at destination', 'Extras payable', 'Extras paid', 'Ride finished'
+        )),
+        enabled BOOLEAN NOT NULL DEFAULT FALSE,
+        message_template TEXT NOT NULL CHECK (length(message_template) BETWEEN 1 AND 500)
+      );
+      INSERT INTO sms_live_status_settings (status, enabled, message_template) VALUES
+        ('En route', TRUE, 'RideMatrix: your driver is on the way for booking {{reference}}. Pickup: {{pickup}}.'),
+        ('Waiting near pickup', FALSE, 'RideMatrix: your driver is waiting near pickup for booking {{reference}}.'),
+        ('Arrived at pickup', TRUE, 'RideMatrix: your driver has arrived at pickup for booking {{reference}}.'),
+        ('Passenger on board', FALSE, 'RideMatrix: booking {{reference}} update: {{status}}.'),
+        ('Journey started', TRUE, 'RideMatrix: your journey has started for booking {{reference}}.'),
+        ('On break', FALSE, 'RideMatrix: booking {{reference}} update: {{status}}.'),
+        ('Resume journey', FALSE, 'RideMatrix: booking {{reference}} update: {{status}}.'),
+        ('Arrived at destination', TRUE, 'RideMatrix: you have arrived at your destination. Booking {{reference}}. Thank you.'),
+        ('Extras payable', FALSE, 'RideMatrix: booking {{reference}} update: {{status}}.'),
+        ('Extras paid', FALSE, 'RideMatrix: booking {{reference}} update: {{status}}.'),
+        ('Ride finished', FALSE, 'RideMatrix: booking {{reference}} update: {{status}}.')
+      ON CONFLICT (status) DO NOTHING;
+    `
+  },
+  {
+    id: "0070_google_review_request",
+    sql: `
+      ALTER TABLE customer_bookings
+        ADD COLUMN IF NOT EXISTS google_review_requested BOOLEAN NOT NULL DEFAULT FALSE;
+
+      ALTER TABLE booking_integration_settings
+        ADD COLUMN IF NOT EXISTS google_review_url TEXT
+          CHECK (google_review_url IS NULL OR (google_review_url LIKE 'https://%' AND length(google_review_url) <= 500));
+
+      ALTER TABLE booking_delivery_outbox
+        DROP CONSTRAINT IF EXISTS booking_delivery_outbox_event_type_check,
+        ADD CONSTRAINT booking_delivery_outbox_event_type_check CHECK (event_type IN (
+          'payment_link', 'payment_paid', 'payment_cancelled', 'customer_reminder_24h',
+          'driver_reminder_24h', 'live_status', 'booking_received',
+          'availability_review', 'booking_accepted', 'driver_assignment',
+          'customer_welcome', 'booking_changed', 'google_review_request'
+        ));
+    `
   }
 ];
 

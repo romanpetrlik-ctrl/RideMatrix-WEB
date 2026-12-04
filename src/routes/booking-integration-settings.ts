@@ -4,11 +4,14 @@ import { noStoreProtectedResponse } from "../middleware/no-store";
 import { getSessionAccount } from "../services/api";
 import {
   saveOnlineRequestAlertEmail,
+  saveGoogleReviewUrl,
   getBookingIntegrationSettings,
   ONLINE_BOOKING_NOTICE_HOURS,
   saveMinimumOnlineNotice
 } from "../services/booking-integration-settings";
 import { getStripeSettingsSummary } from "../services/stripe-settings";
+import { getSmsSettings, saveSmsSettings, sendTestSms } from "../services/firetext-sms";
+import { BOOKING_LIVE_STATUSES } from "../services/booking-dashboard";
 import { getEmailMessagingSettings } from "../services/email-templates";
 import {
   getMicrosoftDispatchCalendarSettings,
@@ -30,6 +33,7 @@ type Options = {
   saveDispatchCalendarCredentials?: typeof saveMicrosoftDispatchCalendarCredentials;
   testDispatchCalendarConnection?: typeof testMicrosoftDispatchCalendarConnection;
   setDispatchCalendarEnabled?: typeof setMicrosoftDispatchCalendarEnabled;
+  getSmsSettings?: typeof getSmsSettings;
 };
 
 function integrationReadiness(
@@ -110,6 +114,8 @@ export function createBookingIntegrationSettingsRouter(options: Options): Router
       integrations[0].ready = stripe.enabled && stripeReady;
       integrations[0].status = !stripeReady ? "Not configured" : stripe.enabled ? "Configured" : "Configured (Off)";
       return res.render("pages/booking-integrations-settings", {
+        sms: await (options.getSmsSettings ?? getSmsSettings)(),
+        smsStatuses: BOOKING_LIVE_STATUSES,
         title: "Booking integrations",
         appTitle: options.appTitle,
         email: actor.email,
@@ -138,6 +144,58 @@ export function createBookingIntegrationSettingsRouter(options: Options): Router
       await saveMinimumNotice({ hours, actorId: actor.id, actorEmail: actor.email });
       return res.redirect(303, "/settings/booking-integrations?notice=saved");
     } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post("/settings/booking-integrations/sms", requireSuperuser, csrf, async (req, res, next) => {
+    try {
+      const actor = res.locals.integrationSettingsActor as { id: string; email: string };
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const statuses = BOOKING_LIVE_STATUSES.map((status, index) => ({
+        status,
+        enabled: body[`smsEnabled_${index}`] === "yes",
+        template: typeof body[`smsTemplate_${index}`] === "string" ? String(body[`smsTemplate_${index}`]) : ""
+      }));
+      await saveSmsSettings({
+        enabled: body.smsEnabled === "yes",
+        sender: typeof body.smsSender === "string" ? body.smsSender : "",
+        apiKey: typeof body.smsApiKey === "string" ? body.smsApiKey : "",
+        statuses,
+        actorId: actor.id,
+        actorEmail: actor.email
+      });
+      return res.redirect(303, "/settings/booking-integrations?notice=sms-saved");
+    } catch (error) {
+      if (error instanceof TypeError) return res.redirect(303, "/settings/booking-integrations?notice=sms-invalid");
+      if (error instanceof Error && error.message.startsWith("Set STRIPE_CONFIG_ENCRYPTION_KEY")) {
+        return res.redirect(303, "/settings/booking-integrations?notice=sms-encryption-key-required");
+      }
+      return next(error);
+    }
+  });
+
+  router.post("/settings/booking-integrations/sms/test", requireSuperuser, csrf, async (req, res, next) => {
+    try {
+      await sendTestSms(typeof req.body?.testNumber === "string" ? req.body.testNumber : "");
+      return res.redirect(303, "/settings/booking-integrations?notice=sms-test-sent");
+    } catch (error) {
+      if (error instanceof TypeError) return res.redirect(303, "/settings/booking-integrations?notice=sms-invalid");
+      return res.redirect(303, "/settings/booking-integrations?notice=sms-test-failed");
+    }
+  });
+
+  router.post("/settings/booking-integrations/google-review", requireSuperuser, csrf, async (req, res, next) => {
+    try {
+      const actor = res.locals.integrationSettingsActor as { id: string; email: string };
+      await saveGoogleReviewUrl({
+        url: typeof req.body?.googleReviewUrl === "string" ? req.body.googleReviewUrl : "",
+        actorId: actor.id,
+        actorEmail: actor.email
+      });
+      return res.redirect(303, "/settings/booking-integrations?notice=review-saved");
+    } catch (error) {
+      if (error instanceof TypeError) return res.redirect(303, "/settings/booking-integrations?notice=review-invalid");
       return next(error);
     }
   });

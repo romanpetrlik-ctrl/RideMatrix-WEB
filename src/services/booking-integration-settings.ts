@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import { query, withTransaction } from "../database/connection";
 import { serviceLocalToUtc } from "./new-bookings";
+import { normaliseGoogleReviewUrl } from "./google-review-request";
 
 export const ONLINE_BOOKING_NOTICE_HOURS = [6, 12, 24] as const;
 export type OnlineBookingNoticeHours = (typeof ONLINE_BOOKING_NOTICE_HOURS)[number];
@@ -8,6 +9,7 @@ export type OnlineBookingNoticeHours = (typeof ONLINE_BOOKING_NOTICE_HOURS)[numb
 export type BookingIntegrationSettings = {
   minimumOnlineNoticeHours: OnlineBookingNoticeHours;
   onlineRequestAlertEmail: string | null;
+  googleReviewUrl: string | null;
   updatedAt: string;
   updatedByEmail: string | null;
 };
@@ -28,10 +30,11 @@ export async function getBookingIntegrationSettings(): Promise<BookingIntegratio
   const result = await query<{
     minimum_online_notice_hours: number;
     online_request_alert_email: string | null;
+    google_review_url: string | null;
     updated_at: string;
     updated_by_email: string | null;
   }>(
-    `SELECT minimum_online_notice_hours, online_request_alert_email, updated_at, updated_by_email
+    `SELECT minimum_online_notice_hours, online_request_alert_email, google_review_url, updated_at, updated_by_email
        FROM booking_integration_settings WHERE id = 1`
   );
   const row = result.rows[0];
@@ -42,9 +45,22 @@ export async function getBookingIntegrationSettings(): Promise<BookingIntegratio
   return {
     minimumOnlineNoticeHours: row.minimum_online_notice_hours as OnlineBookingNoticeHours,
     onlineRequestAlertEmail: row.online_request_alert_email,
+    googleReviewUrl: row.google_review_url,
     updatedAt: row.updated_at,
     updatedByEmail: row.updated_by_email
   };
+}
+
+export async function saveGoogleReviewUrl(input: { url: string; actorId: string; actorEmail: string }): Promise<string | null> {
+  const url = normaliseGoogleReviewUrl(input.url);
+  await query(
+    `UPDATE booking_integration_settings
+        SET google_review_url = $1, updated_by_account_id = $2,
+            updated_by_email = $3, updated_at = CURRENT_TIMESTAMP
+      WHERE id = 1`,
+    [url, input.actorId, input.actorEmail]
+  );
+  return url;
 }
 
 export async function saveOnlineRequestAlertEmail(input: {
@@ -74,6 +90,7 @@ export async function saveMinimumOnlineNotice(input: {
   const result = await query<{
     minimum_online_notice_hours: number;
     online_request_alert_email: string | null;
+    google_review_url: string | null;
     updated_at: string;
     updated_by_email: string | null;
   }>(
@@ -81,7 +98,7 @@ export async function saveMinimumOnlineNotice(input: {
         SET minimum_online_notice_hours = $1, updated_by_account_id = $2,
             updated_by_email = $3, updated_at = CURRENT_TIMESTAMP
       WHERE id = 1
-      RETURNING minimum_online_notice_hours, online_request_alert_email, updated_at, updated_by_email`,
+      RETURNING minimum_online_notice_hours, online_request_alert_email, google_review_url, updated_at, updated_by_email`,
     [input.hours, input.actorId, input.actorEmail]
   );
   const row = result.rows[0];
@@ -89,6 +106,7 @@ export async function saveMinimumOnlineNotice(input: {
   return {
     minimumOnlineNoticeHours: row.minimum_online_notice_hours as OnlineBookingNoticeHours,
     onlineRequestAlertEmail: row.online_request_alert_email,
+    googleReviewUrl: row.google_review_url,
     updatedAt: row.updated_at,
     updatedByEmail: row.updated_by_email
   };

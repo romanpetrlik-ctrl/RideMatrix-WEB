@@ -561,3 +561,38 @@ Ověření: 671 testů prošlo, 7 přeskočeno kvůli chybějícímu Chromiu; ty
 - Test: `allowedDriverStatuses` pokrývá přechody včetně koncového stavu.
 
 **Ověření:** typecheck, build a unit testy (678 OK). Vzhled na mobilu nebyl ověřen v prohlížeči.
+
+## 2026-12-04 — Passenger status SMS via Firetext
+
+**Zadání (schváleno):** Stavové SMS pasažérovi přes Firetext. Přepínač pro každý status, šablony max. 160 znaků, jen pasažér, základní stavy doručení (Firetext řeší monitoring).
+
+**Změny (branch `feat/firetext-sms`):**
+- Migrace `0069_firetext_sms_status_messages`: kanál `sms` v `booking_delivery_outbox`, tabulky `sms_settings` (zapnuto, odesílatel, šifrovaný klíč) a `sms_live_status_settings` (přepínač a šablona pro každý status; výchozí zapnuté: En route, Arrived at pickup, Journey started, Arrived at destination).
+- `src/services/firetext-sms.ts`: validace šablon (známé placeholdery, ≤160 znaků po dosazení), UK mobil ve formátu E.164 bez „+“, odeslání přes `https://www.firetext.co.uk/api/sendsms` (ID zprávy z hlavičky `X-Message`), zařazení do fronty v transakci řidiče, odeslání z workeru. Klíč šifrovaný přes `integration-config-crypto` (`STRIPE_CONFIG_ENCRYPTION_KEY`), chyby neobsahují klíč.
+- `src/services/booking-delivery.ts`: worker zpracovává kanál `sms`. Vypnutá SMS nebo status se označí jako `skipped`. Příliš dlouhá zpráva selže a zobrazí se alert, nikdy se nezkrátí.
+- `src/services/driver-bookings.ts`: každá změna statusu řidičem zařadí SMS pasažérovi.
+- Nastavení v Booking integrations: zapnutí, odesílatel, API klíč, přepínač a šablona pro každý status, test SMS.
+- Testy: `src/services/firetext-sms.test.ts` (šablony, čísla, formát požadavku, nezveřejnění klíče).
+
+**Otevřené body:**
+- Podle zadání se posílá jen pasažér. Souhlas (opt-in) se nekontroluje; čeká se na potvrzení právní strany.
+- Doručenky: zatím se ukládá jen stav odeslání (`sent`/`failed`). Callback z Firetextu není implementován, záměrně podle zadání.
+- Nezkoušeno proti živému Firetextu ani na databázi: migrace 0069 a odeslání SMS jsou jen jednotkově ověřené.
+- Chybí test zařazení SMS při změně statusu řidičem.
+
+## 2026-12-04 — Google review request 24 h after drop-off
+
+**Zadání:** Přepínač v New booking (výchozí vypnuto) pro e-mail s žádostí o Google review 24 h po drop-off.
+
+**Změny (branch `feat/google-review-request`, závisí na PR #284 — SMS):**
+- Migrace `0070_google_review_request`: `customer_bookings.google_review_requested`, `booking_integration_settings.google_review_url` (jen `https://`), nový typ `google_review_request` v CHECK outboxu.
+- New booking: checkbox „Email the passenger a Google review request 24 hours after drop-off (off by default)“ v interním formuláři. Uloží se na outbound nohu; zpáteční noha ho nemá.
+- Drop-off = řidič nastaví „Arrived at destination“. Ve stejné transakci se zařadí e-mail s `available_at = drop-off + 24 h`. Odkaz se uloží do payloadu v okamžiku zařazení.
+- Worker: před odesláním přeskočí, pokud je booking zrušený nebo archivovaný. Text e-mailu je v `src/services/google-review-request.ts`.
+- Booking integrations: pole „Google review link“. Prázdné = žádost nejde odeslat (zařazení se přeskočí).
+
+**Otevřené body:**
+- Pokud řidič nikdy nenastaví „Arrived at destination“, žádost se nepošle.
+- Bez URL v nastavení se žádost nezařadí tiše; dispečer to nevidí. Možné doplnit upozornění.
+- Test zařazení v transakci řidiče zatím není (jen validace URL a text e-mailu).
+- Nebylo ověřeno na databázi ani proti SMTP.
