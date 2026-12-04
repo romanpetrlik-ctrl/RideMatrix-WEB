@@ -7,26 +7,44 @@
   var target = script.dataset.target ? document.getElementById(script.dataset.target) : script.parentElement;
   if (!target) return;
 
-  var frame = document.createElement("iframe");
-  frame.src = new URL("/booking-widget", origin).toString();
-  frame.title = "Book a journey";
-  frame.loading = "lazy";
-  frame.referrerPolicy = "no-referrer";
-  frame.style.display = "block";
-  frame.style.width = "100%";
-  frame.style.maxWidth = script.dataset.maxWidth || "100%";
-  frame.style.height = "440px";
-  frame.style.border = "0";
-  frame.style.marginInline = "auto";
-  target.appendChild(frame);
+  function loadScript(src) {
+    return new Promise(function (resolve, reject) {
+      var element = document.createElement("script");
+      element.src = src;
+      element.async = false;
+      element.onload = resolve;
+      element.onerror = function () { reject(new Error("Could not load " + src)); };
+      document.head.appendChild(element);
+    });
+  }
 
-  window.addEventListener("message", function (event) {
-    if (event.origin !== origin || event.source !== frame.contentWindow) return;
-    var data = event.data;
-    if (!data || data.type !== "ridematrix-booking-widget:resize") return;
-    var height = Number(data.height);
-    if (Number.isFinite(height) && height >= 200 && height <= 2000) {
-      frame.style.height = Math.ceil(height) + "px";
-    }
-  });
+  var stylesheet = document.createElement("link");
+  stylesheet.rel = "stylesheet";
+  stylesheet.href = origin + "/css/booking-widget.css";
+  document.head.appendChild(stylesheet);
+
+  var host = document.createElement("div");
+  host.className = "rm-booking-widget-host";
+  target.appendChild(host);
+
+  fetch(origin + "/booking-widget?fragment=1", { credentials: "omit", mode: "cors" })
+    .then(function (response) {
+      if (!response.ok) throw new Error("Fare checker markup could not be loaded.");
+      return response.text();
+    })
+    .then(function (markup) {
+      host.innerHTML = markup;
+      if (window.RideMatrixMaps) return null;
+      return loadScript(origin + "/js/google-map-preview.js");
+    })
+    .then(function () {
+      if (window.RideMatrixBookingWidget) return null;
+      return loadScript(origin + "/js/booking-widget.js");
+    })
+    .then(function () {
+      window.RideMatrixBookingWidget.mount(host.querySelector("[data-booking-widget]"), origin);
+    })
+    .catch(function () {
+      host.textContent = "The fare checker is temporarily unavailable. Please try again later.";
+    });
 })();

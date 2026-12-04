@@ -611,3 +611,25 @@ Ověření: 671 testů prošlo, 7 přeskočeno kvůli chybějícímu Chromiu; ty
 **Omezení:** poloha je jen v okamžiku kliknutí. Bez přístupu k poloze nebo bez routingu se ETA nepošle. Čas je odhad podle plánované trasy, ne živého provozu.
 **Neověřeno:** v prohlížeči (GPS), proti Google Routes API a na databázi.
 
+
+## 2026-12-04 — Booking widget: native embed instead of iframe
+
+**Problém:** widget v iframe nedědí styly webu (vlastní font, barvy a pozadí z RideMatrix `app.css`, vlastní box).
+
+**Změny (branch `feat/native-booking-widget`):**
+- `src/views/partials/booking-widget-markup.ejs`: markup widgetu vyčleněn do partialu. Stránka `/booking-widget` ho dál používá.
+- `GET /booking-widget?fragment=1` vrací jen markup (pro embed).
+- `public/js/booking-widget.js`: logika jako `RideMatrixBookingWidget.mount(root, origin)`. Odeslání na `origin + /public-booking/widget/quote`. Bez `postMessage` resize.
+- `public/js/booking-widget-embed.js`: místo iframe vloží markup do stránky, načte `css/booking-widget.css`, `google-map-preview.js` a `booking-widget.js`. Stejné jméno skriptu a `data-target`, takže stávající embed kód funguje.
+- `public/css/booking-widget.css`: samostatný styl, všechna pravidla pod `.booking-widget`, font a barva textu se dědí z webu, akcent přes `--booking-widget-accent`.
+- `src/middleware/widget-cors.ts`: CORS jen pro domény v `BOOKING_WIDGET_ALLOWED_ORIGINS` (https, bez cest), jen pro `/booking-widget` a `/public-booking/widget/quote`, bez credentials.
+- Dokumentace a text v admin nastavení upraveny (už není iframe).
+
+**Ověření:** typecheck, build a unit testy (688 OK). Vizuální náhled: markup s CSS v ukázkové stránce se stylem webu (Georgia, modrý pás) vyfocen headless Chrome. Widget správně dědí font a zarovnání.
+
+**Nutné před nasazením:**
+- Na serveru nastavit `BOOKING_WIDGET_ALLOWED_ORIGINS=https://partner.example` (bez toho cross-origin volání selžou).
+- Google Maps browser klíč musí mít povolené referrery pro partnerské domény, jinak našeptávání adres na partnerském webu nebude fungovat.
+- „Book Now“ je POST z partnerského webu na `/public-booking/start` (`target=_top`). Ověřit, že session cookie projde (SameSite).
+- Neověřeno proti živému serveru a databázi; náhled jen se statickým markupem.
+- Staré iframe embedy na cizích webech se po nasazení přepnou na nativní render bez úpravy kódu.

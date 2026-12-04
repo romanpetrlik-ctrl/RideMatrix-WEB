@@ -57,6 +57,7 @@ test("booking widget selects verified UK places and renders a server price estim
       };
     })()`);
     await page.addScriptTag({ path: path.join(process.cwd(), "public/js/booking-widget.js") });
+    await page.evaluate(() => (window as unknown as { RideMatrixBookingWidget: { mount: (root: Element | null, origin: string) => void } }).RideMatrixBookingWidget.mount(document.querySelector("[data-booking-widget]"), ""));
     await page.waitForFunction(() => document.querySelectorAll("gmp-place-autocomplete").length === 2);
     assert.equal(await page.locator("#widget-date").inputValue(), "2030-01-01");
     assert.equal(await page.locator("#widget-hour").inputValue(), "15");

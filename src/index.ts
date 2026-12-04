@@ -30,6 +30,7 @@ import { createBookingPaymentsRouter } from "./routes/booking-payments";
 import { createSetupRouter } from "./routes/setup";
 import { errorHandler } from "./middleware/error-handler";
 import { createCsrfProtection } from "./middleware/csrf";
+import { createWidgetCors } from "./middleware/widget-cors";
 import { createSystemStatusBarViewModelMiddleware } from "./middleware/system-status-bar";
 import { createLayoutContextMiddleware } from "./middleware/layout-context";
 import { createSetupGateMiddleware } from "./middleware/setup-gate";
@@ -62,6 +63,7 @@ async function startServer() {
   app.use(express.urlencoded({ extended: true, limit: "100kb", parameterLimit: 1000 }));
   app.use(express.json({ limit: "100kb" }));
   app.use(express.static(path.join(__dirname, "../public")));
+  app.use(["/booking-widget", "/public-booking/widget/quote"], createWidgetCors());
 
   // Issues a signed, cookie-bound CSRF token for every response and validates
   // it on every state-changing request (see docs/csrf-protection.md).

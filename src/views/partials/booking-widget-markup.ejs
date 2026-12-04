@@ -1,0 +1,45 @@
+    <div class="booking-widget" data-booking-widget data-maps-key="<%= mapsBrowserApiKey %>">
+      <h2>Fare checker</h2>
+      <form data-widget-form novalidate>
+        <div class="booking-widget__field">
+          <label for="widget-pickup">From</label>
+          <div id="widget-pickup" class="booking-widget__place" data-place-host="pickup"></div>
+          <p class="booking-widget__place-label" data-place-label="pickup">Select a pickup address from the suggestions.</p>
+        </div>
+        <div class="booking-widget__field">
+          <label for="widget-dropoff">To</label>
+          <div id="widget-dropoff" class="booking-widget__place" data-place-host="dropoff"></div>
+          <p class="booking-widget__place-label" data-place-label="dropoff">Select a drop-off address from the suggestions.</p>
+        </div>
+        <div class="booking-widget__row">
+          <div class="booking-widget__field">
+            <label for="widget-date">Date</label>
+            <input id="widget-date" name="serviceDate" type="date" value="<%= defaultServiceDate %>" required>
+          </div>
+          <div class="booking-widget__field">
+            <label class="form-field__label" for="widget-hour">Time (24-hour)</label>
+            <div class="new-booking-time">
+              <label class="visually-hidden" for="widget-hour">Hours</label>
+              <select id="widget-hour" required>
+                <% timeHourOptions.forEach((hour) => { %><option value="<%= hour %>" <%= defaultServiceTime.slice(0, 2) === hour ? "selected" : "" %>><%= hour %></option><% }) %>
+              </select>
+              <span aria-hidden="true">:</span>
+              <label class="visually-hidden" for="widget-minute">Minutes</label>
+              <select id="widget-minute" required>
+                <% timeMinuteOptions.forEach((minute) => { %><option value="<%= minute %>" <%= defaultServiceTime.slice(3, 5) === minute ? "selected" : "" %>><%= minute %></option><% }) %>
+              </select>
+            </div>
+          </div>
+        </div>
+        <button class="button button--primary" type="submit" data-estimate-button>Get indicative price</button>
+        <p class="booking-widget__status" data-widget-status role="status" aria-live="polite"></p>
+      </form>
+      <section class="booking-widget__estimate" data-widget-estimate hidden aria-live="polite">
+        <p class="booking-widget__estimate-label">Indicative price range</p>
+        <p class="booking-widget__estimate-value" data-estimate-value></p>
+        <form method="post" action="/public-booking/start" target="_top" data-widget-start>
+          <input type="hidden" name="widgetToken" data-widget-token>
+          <button class="button button--primary" type="submit">Book Now</button>
+        </form>
+      </section>
+    </div>

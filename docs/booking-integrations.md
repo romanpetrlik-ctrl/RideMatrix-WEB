@@ -131,9 +131,9 @@ and booking submissions; dispatcher-created bookings are not restricted.
 The full public booking form starts at `https://app.ridematrix.uk/booking`.
 The optional responsive widget remains available at
 `https://app.ridematrix.uk/booking-widget`. The embed code is available in
-**System Settings → Web → Booking widget**. You can also embed it with the loader script;
-the parent container controls its width, and the loader adjusts the iframe
-height automatically:
+**System Settings → Web → Booking widget**. The loader script renders the widget
+directly in your page (no iframe), so it follows your site's fonts and layout.
+The parent container controls its width:
 
 ```html
 <div id="ridematrix-booking-widget" style="width: 100%; max-width: 34rem"></div>
@@ -143,7 +143,10 @@ height automatically:
 ></script>
 ```
 
-The widget asks for pickup, drop-off, date, and time, then displays an
+Partner sites must be listed in `BOOKING_WIDGET_ALLOWED_ORIGINS` (comma-separated
+`https://` origins) so the browser may call `/public-booking/widget/quote` and
+`/booking-widget?fragment=1`. Requests from other origins are not allowed. The
+widget asks for pickup, drop-off, date, and time, then displays an
 indicative price range across active vehicle categories. Selecting **Book Now**
 opens the first-party email verification step. A customer is matched to an
 active record only after confirming ownership of the email address; guest

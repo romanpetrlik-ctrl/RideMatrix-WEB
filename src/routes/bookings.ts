@@ -460,7 +460,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
     }
   });
 
-  router.get("/booking-widget", async (_req, res, next) => {
+  router.get("/booking-widget", async (req, res, next) => {
     try {
       const maps = mapConfiguration();
       const defaultJourneyDateTime = defaultOnlineBookingDateTime(
@@ -469,6 +469,17 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       );
       res.set("Content-Security-Policy", "frame-ancestors *");
       res.set("Referrer-Policy", "no-referrer");
+      const locals = {
+        mapsBrowserApiKey: maps.browserApiKey ?? "",
+        timeHourOptions: serviceTimeHourOptions(),
+        timeMinuteOptions: serviceTimeMinuteOptions(),
+        defaultServiceDate: defaultJourneyDateTime.date,
+        defaultServiceTime: defaultJourneyDateTime.time
+      };
+      if (req.query.fragment === "1") {
+        // Markup only, for the native embed on partner sites; the host page supplies no app styles.
+        return res.status(200).render("partials/booking-widget-markup", locals);
+      }
       return res.status(200).render("pages/public-booking/widget", {
         title: "Fare checker",
         appTitle: "",
