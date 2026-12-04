@@ -654,3 +654,19 @@ Ověření: 671 testů prošlo, 7 přeskočeno kvůli chybějícímu Chromiu; ty
 
 **Ověření:** typecheck, build a unit testy (690 OK). Nevyzkoušeno v prohlížeči ani proti Stripe a databázi.
 **Otevřené:** změna na `payment-link` u bookingu bez e-mailu platebníka nic neodešle; odkaz se vytvoří až v plánovaném čase.
+
+## 2026-12-04 — Return journey with its own addresses
+
+**Problém:** Zpáteční jízda se jen automaticky obracela z odchozí trasy. Nebylo možné zadat jiné adresy a u letištního pickupu na zpátečce se nevyplňoval povinný flight number.
+
+**Změny (branch `feat/return-journey-own-stops`):**
+- Zpáteční jízda má vlastní pickup a dropoff (`returnStops`), včetně typu místa, letiště/POI/adresy a house name/number.
+- Tlačítko „Reverse address“ zkopíruje odchozí trasu do zpáteční (pickup ↔ dropoff, včetně letových čísel). Pak lze adresy libovolně změnit.
+- `returnFlightNumber` je povinné, pokud je zpáteční pickup letiště. `returnDropoffFlightNumber` je volitelné.
+- Zpáteční validace jde přes stejnou `validateJourney` jako odchozí; chyby se mapují na pole `return*`.
+- Zpáteční booking ukládá vlastní letová čísla místo `null`; e-mail „flight line“ je používá pro obě jízdy.
+- Sdílený partial `src/views/partials/booking-stop-fieldset.ejs` pro odchozí i zpáteční zastávky.
+- Via zastávky na zpátečce se stále převzetí z odchozí trasy v obráceném pořadí (netvoří se samostatně).
+
+**Ověření:** typecheck a unit testy (691 OK), včetně browser testu formuláře. Nevyzkoušeno na produkci ani v plném e-mailovém toku.
+**Otevřené:** po „Reverse address“ se u Google Places pole nemusí přepsat vizuálně (zdrojem je skrytý vstup `*Label`).

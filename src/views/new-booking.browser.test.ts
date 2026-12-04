@@ -33,6 +33,8 @@ async function renderNewBooking(isPublicBooking = false): Promise<string> {
       vehicleClassKey: "standard_sedan_hatchback", paymentMethod: "invoice",
       newCustomerGivenName: "", newCustomerSurname: "", newCustomerPhone: "", newCustomerEmail: "",
       stops: { pickup: { ...emptyStop }, via1: { ...emptyStop }, via2: { ...emptyStop }, dropoff: { ...emptyStop } },
+      returnStops: { pickup: { ...emptyStop }, dropoff: { ...emptyStop } },
+      returnFlightNumber: "", returnDropoffFlightNumber: "",
       viaActive: { via1: false, via2: false },
       counts: Object.fromEntries(BOOKING_COUNT_FIELDS.map(([field]) => [field, "0"])),
       childSeatRequired: "no", boosterRequired: "no",
@@ -335,11 +337,14 @@ test("New Booking page keeps passengers in sync, orders vias and renders server 
     await page.check("#returnJourney");
     assert.equal(await page.locator("[data-return-fields]").isVisible(), true);
     await page.selectOption("#returnServiceTimeHour", "16");
+    await page.click("[data-reverse-address]");
     await page.waitForFunction(() => (document.querySelector("[data-quoted-status]") as HTMLInputElement).value === "complete");
     const roundTripRequest = quoteRequests.at(-1)!;
     assert.equal(roundTripRequest.get("returnJourney"), "yes");
     assert.equal(roundTripRequest.get("returnServiceDate"), "2027-03-10");
     assert.equal(roundTripRequest.get("returnServiceTime"), "16:10");
+    assert.equal(roundTripRequest.get("returnPickupKind"), "poi");
+    assert.equal(roundTripRequest.get("returnDropoffKind"), "airport");
     assert.equal(await page.locator("[data-price-container]").getByText("Return journey").count(), 1);
     assert.match(await page.locator("[data-price-total]").textContent() ?? "", /Combined total:\s*£83\.6/);
 

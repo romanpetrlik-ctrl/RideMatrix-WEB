@@ -281,63 +281,13 @@
                 </div>
               </div>
               <% stopKeys.forEach((key) => { const stop = draft.stops[key]; const active = !isVia(key) || draft.viaActive[key]; %>
-                <fieldset class="new-booking-stop" data-stop="<%= key %>" data-stop-kind-value="<%= stop.kind %>" <%= active ? "" : "hidden" %>>
-                  <legend><%= stopTitles[key] %><%= isVia(key) ? " (optional)" : "" %></legend>
-                  <% if (isVia(key)) { %>
-                    <input type="hidden" name="<%= key %>Active" value="<%= active ? "yes" : "" %>" data-via-active>
-                  <% } %>
-                  <div class="form-field">
-                    <label for="<%= key %>Kind">Location type</label>
-                    <select id="<%= key %>Kind" name="<%= key %>Kind" data-stop-kind data-quote-input <%- invalid(`${key}Kind`) %>>
-                      <option value="">Select location type</option>
-                      <option value="airport" <%= stop.kind === "airport" ? "selected" : "" %>>Managed airport</option>
-                      <option value="poi" <%= stop.kind === "poi" ? "selected" : "" %>>Managed POI</option>
-                      <option value="address" <%= stop.kind === "address" ? "selected" : "" %>>Address</option>
-                    </select>
-                    <% if (fieldError(`${key}Kind`)) { %><p class="field-error" id="<%= key %>Kind-error"><%= fieldError(`${key}Kind`) %></p><% } %>
-                  </div>
-                  <div class="form-field" data-stop-panel="airport" <%= stop.kind === "airport" ? "" : "hidden" %>>
-                    <label for="<%= key %>AirportId">Airport</label>
-                    <select id="<%= key %>AirportId" name="<%= key %>AirportId" data-quote-input>
-                      <option value="">Select a managed airport</option>
-                      <% airports.forEach((airport) => { %>
-                        <option value="<%= airport.id %>" <%= stop.kind === "airport" && stop.managedId === airport.id ? "selected" : "" %>><%= airport.displayName %></option>
-                      <% }) %>
-                    </select>
-                    <% if (!airports.length) { %><p class="form-hint">No active Airport Fees records are configured.</p><% } %>
-                  </div>
-                  <% if (key === "pickup" || key === "dropoff") { const flightField = key === "pickup" ? "flightNumber" : "dropoffFlightNumber"; const flightValue = key === "pickup" ? draft.flightNumber : draft.dropoffFlightNumber; %>
-                    <div class="form-field" data-stop-panel="airport" <%= stop.kind === "airport" ? "" : "hidden" %>>
-                      <label for="<%= flightField %>"><%= key === "pickup" ? "Flight number" : "Flight number (optional)" %></label>
-                      <input id="<%= flightField %>" name="<%= flightField %>" type="text" autocomplete="off" maxlength="20" value="<%= flightValue %>" placeholder="e.g. BA249" data-quote-input <%- invalid(flightField) %>>
-                      <% if (fieldError(flightField)) { %><p class="field-error" id="<%= flightField %>-error"><%= fieldError(flightField) %></p><% } %>
-                    </div>
-                  <% } %>
-                  <div class="form-field" data-stop-panel="poi" <%= stop.kind === "poi" ? "" : "hidden" %>>
-                    <label for="<%= key %>PoiId">POI</label>
-                    <select id="<%= key %>PoiId" name="<%= key %>PoiId" data-quote-input data-poi-select>
-                      <option value="">Select a managed POI</option>
-                      <% pois.forEach((poi) => { %>
-                        <option value="<%= poi.id %>" <%= stop.kind === "poi" && stop.managedId === poi.id ? "selected" : "" %>><%= poi.displayName %> (<%= poi.category %>)</option>
-                      <% }) %>
-                    </select>
-                    <% if (!pois.length) { %><p class="form-hint">No managed POIs are configured.</p><% } %>
-                  </div>
-                  <div class="form-field" data-stop-panel="address" <%= stop.kind === "address" ? "" : "hidden" %>>
-                    <label for="<%= key %>Label">Address</label>
-                    <div data-address-autocomplete-host></div>
-                    <input id="<%= key %>Label" name="<%= key %>Label" type="text" autocomplete="off" value="<%= stop.label %>" data-address-label data-quote-input>
-                    <input type="hidden" name="<%= key %>PlaceId" value="<%= stop.placeId %>" data-address-place-id>
-                    <p class="form-hint" data-address-status><%= mapsBrowserApiKey ? "Select a Google Places suggestion so coordinates and postcode can be verified." : "Address search is unavailable (Google Maps not configured). Typed addresses are saved unverified and the route stays unresolved." %></p>
-                    <label for="<%= key %>HouseNameNumber">House name / number</label>
-                    <input id="<%= key %>HouseNameNumber" name="<%= key %>HouseNameNumber" type="text" maxlength="120" autocomplete="address-line2" placeholder="For example, 12 or The Old Rectory" value="<%= stop.houseNameNumber %>" data-address-house-name-number data-quote-input <%- invalid(`${key}HouseNameNumber`) %>>
-                    <% if (fieldError(`${key}HouseNameNumber`)) { %><p class="field-error" id="<%= key %>HouseNameNumber-error"><%= fieldError(`${key}HouseNameNumber`) %></p><% } %>
-                    <p class="form-hint">Required for address stops; Google may fill it when available.</p>
-                  </div>
-                  <% if (isVia(key)) { %>
-                    <button type="button" class="button button--secondary" data-remove-via="<%= key %>">Remove <%= stopTitles[key] %></button>
-                  <% } %>
-                </fieldset>
+                <%- include("../../partials/booking-stop-fieldset", {
+                  key, legend: `${stopTitles[key]}${isVia(key) ? " (optional)" : ""}`, stop, active, via: isVia(key),
+                  flight: key === "pickup" ? { field: "flightNumber", label: "Flight number", value: draft.flightNumber }
+                    : key === "dropoff" ? { field: "dropoffFlightNumber", label: "Flight number (optional)", value: draft.dropoffFlightNumber }
+                    : null,
+                  airports, pois, mapsBrowserApiKey, fieldError, invalid
+                }) %>
                 <% if (key === "pickup") { %>
                   <div class="new-booking-via-actions" data-via-actions>
                     <button type="button" class="button button--secondary" data-add-via <%= draft.viaActive.via1 && draft.viaActive.via2 ? "hidden" : "" %>>Add Via stop</button>
@@ -385,7 +335,7 @@
 
         <section class="panel rm-card new-booking-block new-booking-return-block" aria-labelledby="booking-return-title">
           <h2 id="booking-return-title"><%= isPublicBooking ? "Return journey" : "3A. Return ride" %></h2>
-          <p class="form-hint">Creates a second booking that reverses the full route, including via stops, with its own date and time.</p>
+          <p class="form-hint">Creates a second booking with its own date, time and addresses. Use Reverse address to start from the outbound route.</p>
               <div class="form-field form-field--checkbox new-booking-return-toggle">
                 <label for="returnJourney">
                   <input id="returnJourney" name="returnJourney" type="checkbox" value="yes" <%= draft.returnJourney ? "checked" : "" %> data-return-toggle data-quote-input>
@@ -417,6 +367,20 @@
                     <input id="returnServiceTime" name="returnServiceTime" type="hidden" value="<%= draft.returnServiceTime %>" data-return-service-time>
                   </div>
                   <% if (fieldError("returnServiceTime")) { %><p class="field-error" id="returnServiceTime-error"><%= fieldError("returnServiceTime") %></p><% } %>
+                </div>
+                <%- include("../../partials/booking-stop-fieldset", {
+                  key: "returnPickup", legend: "Return pickup", stop: draft.returnStops.pickup, active: true, via: false,
+                  flight: { field: "returnFlightNumber", label: "Flight number", value: draft.returnFlightNumber },
+                  airports, pois, mapsBrowserApiKey, fieldError, invalid
+                }) %>
+                <%- include("../../partials/booking-stop-fieldset", {
+                  key: "returnDropoff", legend: "Return drop-off", stop: draft.returnStops.dropoff, active: true, via: false,
+                  flight: { field: "returnDropoffFlightNumber", label: "Flight number (optional)", value: draft.returnDropoffFlightNumber },
+                  airports, pois, mapsBrowserApiKey, fieldError, invalid
+                }) %>
+                <div class="new-booking-via-actions">
+                  <button type="button" class="button button--secondary" data-reverse-address>Reverse address</button>
+                  <span class="form-hint">Copies the outbound pickup and drop-off into the return journey. You can change any return address afterwards.</span>
                 </div>
               </div>
 
