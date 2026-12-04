@@ -476,3 +476,14 @@ Ověření: 671 testů prošlo, 7 přeskočeno kvůli chybějícímu Chromiu; ty
 - UX bude dále posuzováno podle používání.
 
 **Ověření:** typecheck, build a unit testy prošly (po opravě testů). Integrační testy nebyly spuštěny. Vizuální kontrola v prohlížeči nebyla provedena.
+
+## 2026-12-04 — Logout dead-end ("Unable to continue" on /exit)
+
+**Problem:** After logout, the browser showed "Unable to continue" at `/exit` with no way forward. `POST /exit` failed CSRF validation (missing or stale token) and the 403 page had no links.
+
+**Changes (branch `fix/exit-destination`):**
+- `src/index.ts`: `/exit` and `/setup/exit` are exempt from CSRF validation, so logout always reaches `/access`. Trade-off: a third-party page can log the user out; it cannot change data.
+- `src/views/pages/unavailable.ejs`: error page now links to "Go to RideMatrix home" and "Sign in again".
+- `src/middleware/csrf-exit.test.ts`: logout is not blocked, other POSTs still are.
+
+**Open:** Not yet verified in a live browser session.
