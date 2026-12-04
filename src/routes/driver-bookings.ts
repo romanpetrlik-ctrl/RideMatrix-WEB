@@ -13,6 +13,7 @@ import {
   updateDriverBookingStatus
 } from "../services/driver-bookings";
 import { BOOKING_LIVE_STATUSES, type BookingLiveStatus } from "../services/booking-dashboard";
+import { allowedDriverStatuses } from "../services/driver-bookings";
 import { format24HourTime, formatEuropeanDate, formatEuropeanDateTime } from "../services/date-time-format";
 import {
   beginDriverCalendarOAuth,
@@ -67,7 +68,8 @@ export function createDriverBookingsRouter(options: DriverBookingsRouterOptions)
           req.query.notice === "calendar-error" || req.query.notice === "invalid" || req.query.notice === "not-changeable"
           ? req.query.notice : "",
         email: session.user.email,
-        liveStatuses: BOOKING_LIVE_STATUSES
+        liveStatuses: BOOKING_LIVE_STATUSES,
+        allowedStatuses: allowedDriverStatuses
       });
     } catch (error) {
       return next(error);

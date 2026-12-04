@@ -41,6 +41,11 @@ export function isAllowedDriverStatusTransition(previousStatus: string | null, n
   return Boolean(LIVE_TRANSITIONS[previousStatus ?? ""]?.includes(nextStatus));
 }
 
+/** Statuses the driver may move to from the current one, in journey order. */
+export function allowedDriverStatuses(previousStatus: string | null): BookingLiveStatus[] {
+  return [...(LIVE_TRANSITIONS[previousStatus ?? ""] ?? [])];
+}
+
 export async function listDriverBookings(driverId: string): Promise<DriverBooking[]> {
   const result = await query<{
     id: string;
