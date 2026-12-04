@@ -531,3 +531,21 @@ Ověření: 671 testů prošlo, 7 přeskočeno kvůli chybějícímu Chromiu; ty
 **Change (branch `feat/new-booking-return-block`):** `src/views/pages/bookings/new.ejs` moves the checkbox (`#returnJourney`, label "Return ride requested") and the return date/time fields into a new section "3A. Return ride" between blocks 3 and 4. Public booking shows "Return journey". Field names, ids and JS hooks are unchanged; the JS queries the whole form. Test in `src/routes/bookings.test.ts` checks the order.
 
 **Verification:** unit tests (674 pass) and build pass. The browser test `new-booking.browser.test.ts` was not run because Chromium is not installed.
+
+## 2026-12-04 — Online booking request alert e-mail
+
+**Zadání:** Po novém online booking requestu z webu poslat e-mail na nastavenou adresu.
+
+**Změny (branch `feat/online-booking-request-alert`):**
+- Migrace `0068_online_request_alert_email`: `booking_integration_settings.online_request_alert_email` (nullable, max 254 znaků).
+- `src/services/booking-integration-settings.ts`: `normaliseAlertEmail`, `saveOnlineRequestAlertEmail`, pole `onlineRequestAlertEmail` v nastavení.
+- `src/services/online-booking-alert.ts`: `sendOnlineBookingRequestAlert` a `buildOnlineRequestAlertMessage`. Odesílá přímo přes stávající SMTP konfiguraci (`createSmtpTransport` z `booking-delivery.ts`, nyní exportovaný).
+- `src/routes/bookings.ts`: `POST /public-booking` volá alert po úspěšném uložení. Chyba se zaloguje a zákazníkovi se nezobrazí.
+- `src/routes/booking-integration-settings.ts` + `booking-integrations-settings.ejs`: pole „Alert email address“ a `POST /settings/booking-integrations/online-alert`. Prázdná hodnota alerty vypne.
+
+**Rozhodnutí / omezení:**
+- Alert jde přímo, ne přes frontu `booking_delivery_outbox`. Fronta má CHECK na typy událostí a příjemce, takže by vyžadovala další migrace. Důsledek: bez retry při výpadku SMTP.
+- Alert se odešle jen pro online bookingy, ne pro bookingy zadané dispečerem.
+- Vyžaduje nakonfigurovaný a otestovaný e-mail (Messaging settings), jinak se zaloguje chyba.
+
+**Ověření:** typecheck, build a unit testy (677 OK). Skutečné odeslání přes SMTP nebylo ověřeno.

@@ -38,6 +38,7 @@ function createServer(session: SessionAccount, overrides: Record<string, unknown
     loadSession: async () => session,
     getBookingSettings: async () => ({
       minimumOnlineNoticeHours: 12,
+      onlineRequestAlertEmail: null,
       updatedAt: "2030-01-01T00:00:00Z",
       updatedByEmail: null
     }),

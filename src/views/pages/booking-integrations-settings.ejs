@@ -15,6 +15,8 @@
         <p>Configure online booking lead time and operational integrations.</p>
         <a href="/settings">Back to System Settings</a>
       </header>
+      <% if (notice === "alert-saved") { %><section class="notice" role="status">Online booking alert address saved.</section><% } %>
+      <% if (notice === "alert-invalid") { %><section class="notice notice--critical" role="alert">Enter a valid email address for online booking alerts, or leave it empty to turn alerts off.</section><% } %>
       <% if (notice === "invalid") { %><section class="notice notice--critical" role="alert">Select a valid notice period.</section><% } %>
       <% if (notice === "calendar-invalid") { %><section class="notice notice--critical" role="alert">Enter all required Microsoft calendar settings. Leave the secret blank only to keep the previously saved secret.</section><% } %>
       <% if (notice === "calendar-test-failed") { %><section class="notice notice--critical" role="alert">Microsoft rejected the connection or calendar access test. Check the tenant, app credentials, calendar identifiers, API permissions, and admin consent.</section><% } %>
@@ -37,6 +39,19 @@
           <button class="button" type="submit">Save settings</button>
         </form>
         <p class="form-hint">Current value: <%= settings.minimumOnlineNoticeHours %> hours. The online-widget API must enforce the same policy server-side.</p>
+      </section>
+      <section class="panel rm-card">
+        <h2>Online booking request alert</h2>
+        <p>When a customer submits a new booking from the website, RideMatrix e-mails this address. Leave it empty to turn alerts off. E-mail delivery must be configured and tested in Messaging settings.</p>
+        <form method="post" action="/settings/booking-integrations/online-alert">
+          <%- locals.csrfField || "" %>
+          <div class="form-field">
+            <label for="onlineRequestAlertEmail">Alert email address</label>
+            <input id="onlineRequestAlertEmail" name="onlineRequestAlertEmail" type="email" maxlength="254" autocomplete="off" value="<%= settings.onlineRequestAlertEmail || "" %>">
+          </div>
+          <button class="button" type="submit">Save alert address</button>
+        </form>
+        <p class="form-hint">Current value: <%= settings.onlineRequestAlertEmail || "off" %>.</p>
       </section>
       <section class="panel rm-card">
         <h2>Microsoft 365 dispatch calendar</h2>

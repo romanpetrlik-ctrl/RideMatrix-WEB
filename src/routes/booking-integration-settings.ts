@@ -3,6 +3,7 @@ import { requireCsrfToken } from "../middleware/csrf";
 import { noStoreProtectedResponse } from "../middleware/no-store";
 import { getSessionAccount } from "../services/api";
 import {
+  saveOnlineRequestAlertEmail,
   getBookingIntegrationSettings,
   ONLINE_BOOKING_NOTICE_HOURS,
   saveMinimumOnlineNotice
@@ -137,6 +138,21 @@ export function createBookingIntegrationSettingsRouter(options: Options): Router
       await saveMinimumNotice({ hours, actorId: actor.id, actorEmail: actor.email });
       return res.redirect(303, "/settings/booking-integrations?notice=saved");
     } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post("/settings/booking-integrations/online-alert", requireSuperuser, csrf, async (req, res, next) => {
+    try {
+      const actor = res.locals.integrationSettingsActor as { id: string; email: string };
+      await saveOnlineRequestAlertEmail({
+        email: typeof req.body?.onlineRequestAlertEmail === "string" ? req.body.onlineRequestAlertEmail : "",
+        actorId: actor.id,
+        actorEmail: actor.email
+      });
+      return res.redirect(303, "/settings/booking-integrations?notice=alert-saved");
+    } catch (error) {
+      if (error instanceof TypeError) return res.redirect(303, "/settings/booking-integrations?notice=alert-invalid");
       return next(error);
     }
   });
