@@ -274,40 +274,6 @@
                   <% if (fieldError("serviceTime")) { %><p class="field-error" id="serviceTime-error"><%= fieldError("serviceTime") %></p><% } %>
                 </div>
               </div>
-              <div class="form-field form-field--checkbox new-booking-return-toggle">
-                <label for="returnJourney">
-                  <input id="returnJourney" name="returnJourney" type="checkbox" value="yes" <%= draft.returnJourney ? "checked" : "" %> data-return-toggle data-quote-input>
-                  Add a return journey (reverse the full route, including via stops)
-                </label>
-              </div>
-              <div class="new-booking-return-fields" data-return-fields <%= draft.returnJourney ? "" : "hidden" %>>
-                <div class="form-field">
-                  <label for="returnServiceDate">Return date</label>
-                  <input id="returnServiceDate" name="returnServiceDate" type="date" value="<%= draft.returnServiceDate %>" <%= draft.returnJourney ? "required" : "" %> data-quote-input <%- invalid("returnServiceDate") %>>
-                  <% if (fieldError("returnServiceDate")) { %><p class="field-error" id="returnServiceDate-error"><%= fieldError("returnServiceDate") %></p><% } %>
-                </div>
-                <div class="form-field">
-                  <span class="form-field__label">Return time (24-hour)</span>
-                  <div class="new-booking-time">
-                    <label class="visually-hidden" for="returnServiceTimeHour">Return hours</label>
-                    <select id="returnServiceTimeHour" name="returnServiceTimeHour" <%= draft.returnJourney ? "required" : "" %> data-return-time-hour data-quote-input <%- invalid("returnServiceTime") %>>
-                      <% timeHourOptions.forEach((option) => { %>
-                        <option value="<%= option %>" <%= draft.returnServiceTime.slice(0, 2) === option ? "selected" : "" %>><%= option %></option>
-                      <% }) %>
-                    </select>
-                    <span aria-hidden="true">:</span>
-                    <label class="visually-hidden" for="returnServiceTimeMinute">Return minutes</label>
-                    <select id="returnServiceTimeMinute" name="returnServiceTimeMinute" <%= draft.returnJourney ? "required" : "" %> data-return-time-minute data-quote-input <%- invalid("returnServiceTime") %>>
-                      <% timeMinuteOptions.forEach((option) => { %>
-                        <option value="<%= option %>" <%= draft.returnServiceTime.slice(3, 5) === option ? "selected" : "" %>><%= option %></option>
-                      <% }) %>
-                    </select>
-                    <input id="returnServiceTime" name="returnServiceTime" type="hidden" value="<%= draft.returnServiceTime %>" data-return-service-time>
-                  </div>
-                  <% if (fieldError("returnServiceTime")) { %><p class="field-error" id="returnServiceTime-error"><%= fieldError("returnServiceTime") %></p><% } %>
-                </div>
-              </div>
-
               <% stopKeys.forEach((key) => { const stop = draft.stops[key]; const active = !isVia(key) || draft.viaActive[key]; %>
                 <fieldset class="new-booking-stop" data-stop="<%= key %>" data-stop-kind-value="<%= stop.kind %>" <%= active ? "" : "hidden" %>>
                   <legend><%= stopTitles[key] %><%= isVia(key) ? " (optional)" : "" %></legend>
@@ -409,6 +375,45 @@
               </section>
             </div>
           </div>
+        </section>
+
+        <section class="panel rm-card new-booking-block new-booking-return-block" aria-labelledby="booking-return-title">
+          <h2 id="booking-return-title"><%= isPublicBooking ? "Return journey" : "3A. Return ride" %></h2>
+          <p class="form-hint">Creates a second booking that reverses the full route, including via stops, with its own date and time.</p>
+              <div class="form-field form-field--checkbox new-booking-return-toggle">
+                <label for="returnJourney">
+                  <input id="returnJourney" name="returnJourney" type="checkbox" value="yes" <%= draft.returnJourney ? "checked" : "" %> data-return-toggle data-quote-input>
+                  <strong>Return ride requested</strong>
+                </label>
+              </div>
+              <div class="new-booking-return-fields" data-return-fields <%= draft.returnJourney ? "" : "hidden" %>>
+                <div class="form-field">
+                  <label for="returnServiceDate">Return date</label>
+                  <input id="returnServiceDate" name="returnServiceDate" type="date" value="<%= draft.returnServiceDate %>" <%= draft.returnJourney ? "required" : "" %> data-quote-input <%- invalid("returnServiceDate") %>>
+                  <% if (fieldError("returnServiceDate")) { %><p class="field-error" id="returnServiceDate-error"><%= fieldError("returnServiceDate") %></p><% } %>
+                </div>
+                <div class="form-field">
+                  <span class="form-field__label">Return time (24-hour)</span>
+                  <div class="new-booking-time">
+                    <label class="visually-hidden" for="returnServiceTimeHour">Return hours</label>
+                    <select id="returnServiceTimeHour" name="returnServiceTimeHour" <%= draft.returnJourney ? "required" : "" %> data-return-time-hour data-quote-input <%- invalid("returnServiceTime") %>>
+                      <% timeHourOptions.forEach((option) => { %>
+                        <option value="<%= option %>" <%= draft.returnServiceTime.slice(0, 2) === option ? "selected" : "" %>><%= option %></option>
+                      <% }) %>
+                    </select>
+                    <span aria-hidden="true">:</span>
+                    <label class="visually-hidden" for="returnServiceTimeMinute">Return minutes</label>
+                    <select id="returnServiceTimeMinute" name="returnServiceTimeMinute" <%= draft.returnJourney ? "required" : "" %> data-return-time-minute data-quote-input <%- invalid("returnServiceTime") %>>
+                      <% timeMinuteOptions.forEach((option) => { %>
+                        <option value="<%= option %>" <%= draft.returnServiceTime.slice(3, 5) === option ? "selected" : "" %>><%= option %></option>
+                      <% }) %>
+                    </select>
+                    <input id="returnServiceTime" name="returnServiceTime" type="hidden" value="<%= draft.returnServiceTime %>" data-return-service-time>
+                  </div>
+                  <% if (fieldError("returnServiceTime")) { %><p class="field-error" id="returnServiceTime-error"><%= fieldError("returnServiceTime") %></p><% } %>
+                </div>
+              </div>
+
         </section>
 
         <section class="panel rm-card new-booking-block" aria-labelledby="booking-cargo-title">

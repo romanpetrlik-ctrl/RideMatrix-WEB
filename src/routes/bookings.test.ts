@@ -537,6 +537,10 @@ test("new booking page shows the assigned-on-save reference, five blocks and exi
     for (const heading of ["1. Booking reference", "2. Booking manager and passenger", "3. Journey details and map", "4. Passengers and luggage", "5. Fare and itemized breakdown"]) {
       assert.ok(html.includes(heading), heading);
     }
+    const journeyIndex = html.indexOf("3. Journey details and map");
+    const returnIndex = html.indexOf('id="returnJourney"');
+    const cargoIndex = html.indexOf("4. Passengers and luggage");
+    assert.ok(journeyIndex < returnIndex && returnIndex < cargoIndex, "return ride choice sits in block 3A, between blocks 3 and 4");
     assert.match(html, /<option value="cust-b"[^>]*data-manager-name="Blair Booker"[^>]*selected>/);
     assert.match(html, /<option value="cust-a"[^>]*data-manager-email="alex@example\.test"/);
     assert.match(html, new RegExp(`<option value="${NEW_CUSTOMER_SELECTION_VALUE}" data-create-new-customer[^>]*>Create new customer</option>`));
