@@ -579,3 +579,20 @@ Ověření: 671 testů prošlo, 7 přeskočeno kvůli chybějícímu Chromiu; ty
 - Doručenky: zatím se ukládá jen stav odeslání (`sent`/`failed`). Callback z Firetextu není implementován, záměrně podle zadání.
 - Nezkoušeno proti živému Firetextu ani na databázi: migrace 0069 a odeslání SMS jsou jen jednotkově ověřené.
 - Chybí test zařazení SMS při změně statusu řidičem.
+
+## 2026-12-04 — Google review request 24 h after drop-off
+
+**Zadání:** Přepínač v New booking (výchozí vypnuto) pro e-mail s žádostí o Google review 24 h po drop-off.
+
+**Změny (branch `feat/google-review-request`, závisí na PR #284 — SMS):**
+- Migrace `0070_google_review_request`: `customer_bookings.google_review_requested`, `booking_integration_settings.google_review_url` (jen `https://`), nový typ `google_review_request` v CHECK outboxu.
+- New booking: checkbox „Email the passenger a Google review request 24 hours after drop-off (off by default)“ v interním formuláři. Uloží se na outbound nohu; zpáteční noha ho nemá.
+- Drop-off = řidič nastaví „Arrived at destination“. Ve stejné transakci se zařadí e-mail s `available_at = drop-off + 24 h`. Odkaz se uloží do payloadu v okamžiku zařazení.
+- Worker: před odesláním přeskočí, pokud je booking zrušený nebo archivovaný. Text e-mailu je v `src/services/google-review-request.ts`.
+- Booking integrations: pole „Google review link“. Prázdné = žádost nejde odeslat (zařazení se přeskočí).
+
+**Otevřené body:**
+- Pokud řidič nikdy nenastaví „Arrived at destination“, žádost se nepošle.
+- Bez URL v nastavení se žádost nezařadí tiše; dispečer to nevidí. Možné doplnit upozornění.
+- Test zařazení v transakci řidiče zatím není (jen validace URL a text e-mailu).
+- Nebylo ověřeno na databázi ani proti SMTP.

@@ -42,6 +42,7 @@ function createServer(session: SessionAccount, overrides: Record<string, unknown
     getBookingSettings: async () => ({
       minimumOnlineNoticeHours: 12,
       onlineRequestAlertEmail: null,
+      googleReviewUrl: null,
       updatedAt: "2030-01-01T00:00:00Z",
       updatedByEmail: null
     }),

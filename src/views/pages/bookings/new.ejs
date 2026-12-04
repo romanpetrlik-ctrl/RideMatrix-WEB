@@ -219,6 +219,12 @@
             <p class="form-hint">The payment recipient is stored separately from passenger and booking-manager details.</p>
           </fieldset>
           <div class="form-field form-field--checkbox" data-internal-only>
+            <label for="googleReviewRequest">
+              <input id="googleReviewRequest" name="googleReviewRequest" type="checkbox" value="yes" <%= draft.googleReviewRequest ? "checked" : "" %>>
+              Email the passenger a Google review request 24 hours after drop-off (off by default)
+            </label>
+          </div>
+          <div class="form-field form-field--checkbox" data-internal-only>
             <label for="notifyBookingManager">
               <input id="notifyBookingManager" name="notifyBookingManager" type="checkbox" value="yes" <%= draft.notifyBookingManager ? "checked" : "" %>>
               Include the booking manager in live journey updates and 24-hour reminders

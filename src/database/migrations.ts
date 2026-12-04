@@ -2851,6 +2851,26 @@ export const MIGRATIONS: Migration[] = [
         ('Ride finished', FALSE, 'RideMatrix: booking {{reference}} update: {{status}}.')
       ON CONFLICT (status) DO NOTHING;
     `
+  },
+  {
+    id: "0070_google_review_request",
+    sql: `
+      ALTER TABLE customer_bookings
+        ADD COLUMN IF NOT EXISTS google_review_requested BOOLEAN NOT NULL DEFAULT FALSE;
+
+      ALTER TABLE booking_integration_settings
+        ADD COLUMN IF NOT EXISTS google_review_url TEXT
+          CHECK (google_review_url IS NULL OR (google_review_url LIKE 'https://%' AND length(google_review_url) <= 500));
+
+      ALTER TABLE booking_delivery_outbox
+        DROP CONSTRAINT IF EXISTS booking_delivery_outbox_event_type_check,
+        ADD CONSTRAINT booking_delivery_outbox_event_type_check CHECK (event_type IN (
+          'payment_link', 'payment_paid', 'payment_cancelled', 'customer_reminder_24h',
+          'driver_reminder_24h', 'live_status', 'booking_received',
+          'availability_review', 'booking_accepted', 'driver_assignment',
+          'customer_welcome', 'booking_changed', 'google_review_request'
+        ));
+    `
   }
 ];
 
