@@ -21,6 +21,7 @@ import {
   type WhatsAppBookingEventType
 } from "./whatsapp-booking-notifications";
 import { getOperatorBrandingSettings } from "./operator-branding";
+import { sendBookingSmsForStatus } from "./firetext-sms";
 import {
   createPaidBookingReceiptAttachment,
   type PaymentReceiptAttachment
@@ -29,7 +30,7 @@ import {
 type DeliveryEvent = "payment_link" | "payment_paid" | "payment_cancelled" | "customer_reminder_24h" | "driver_reminder_24h" | "live_status"
   | "customer_welcome" | "booking_changed"
   | WhatsAppBookingEventType;
-type DeliveryChannel = "email" | "whatsapp";
+type DeliveryChannel = "email" | "whatsapp" | "sms";
 
 type DeliveryRow = {
   id: string;
@@ -353,6 +354,7 @@ async function claimPendingMessages(limit: number): Promise<DeliveryRow[]> {
           AND available_at <= CURRENT_TIMESTAMP
           AND (
             channel = 'whatsapp'
+            OR (channel = 'sms' AND EXISTS (SELECT 1 FROM sms_settings WHERE id = 1 AND enabled = TRUE))
             OR (channel = 'email' AND EXISTS (
               SELECT 1 FROM email_messaging_settings WHERE id = 1 AND enabled = TRUE
             ))
@@ -391,6 +393,21 @@ export async function deliverPendingBookingMessages(limit = 50): Promise<number>
     try {
       if (row.channel === "email") {
         await sendBookingEmail(row);
+      } else if (row.channel === "sms") {
+        const outcome = await sendBookingSmsForStatus({
+          bookingId: row.booking_id,
+          status: String(row.payload.status ?? ""),
+          recipient: row.recipient_contact
+        });
+        if (outcome.state === "skipped") {
+          await query(
+            `UPDATE booking_delivery_outbox
+                SET delivery_status = 'skipped', last_error = $2
+              WHERE id = $1 AND delivery_status = 'sending'`,
+            [row.id, outcome.reason]
+          );
+          continue;
+        }
       } else {
         const skipReason = resolveWhatsAppSkipReason(row, whatsappSettings);
         if (skipReason) {

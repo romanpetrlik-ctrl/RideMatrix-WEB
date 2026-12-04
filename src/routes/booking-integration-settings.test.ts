@@ -36,6 +36,9 @@ function createServer(session: SessionAccount, overrides: Record<string, unknown
   app.use(createBookingIntegrationSettingsRouter({
     appTitle: "Integration Settings Test",
     loadSession: async () => session,
+    getSmsSettings: async () => ({
+      enabled: false, sender: "RideMatrix", hasApiKey: false, statuses: [], updatedAt: null, updatedByEmail: null
+    }),
     getBookingSettings: async () => ({
       minimumOnlineNoticeHours: 12,
       onlineRequestAlertEmail: null,

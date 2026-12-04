@@ -3,6 +3,7 @@ import { parsePhoneNumberFromString } from "libphonenumber-js";
 import { query, withTransaction } from "../database/connection";
 import { BOOKING_LIVE_STATUSES, type BookingLiveStatus } from "./booking-dashboard";
 import { loadSendableWhatsAppSettings } from "./whatsapp-booking-notifications";
+import { enqueueSmsLiveStatus } from "./firetext-sms";
 
 export type DriverBooking = {
   id: string;
@@ -267,6 +268,14 @@ export async function updateDriverBookingStatus(input: {
         WHERE id = $1`,
       [input.bookingId, input.status, description || null, amount, occurredAt, notes]
     );
+
+    await enqueueSmsLiveStatus(client, {
+      bookingId: input.bookingId,
+      status: input.status,
+      eventKey: `${eventId}:${input.status}`,
+      availableAt: occurredAt,
+      phone: current.passenger_phone
+    });
 
     const earlyStatus = ["En route", "Waiting near pickup", "Arrived at pickup"].includes(input.status);
     const recipients: Array<{ type: "lead_passenger" | "booking_manager"; name: string; email: string | null; phone: string | null }> = [];

@@ -15,6 +15,11 @@
         <p>Configure online booking lead time and operational integrations.</p>
         <a href="/settings">Back to System Settings</a>
       </header>
+      <% if (notice === "sms-saved") { %><section class="notice" role="status">SMS settings saved.</section><% } %>
+      <% if (notice === "sms-test-sent") { %><section class="notice" role="status">Test SMS sent. Check the handset.</section><% } %>
+      <% if (notice === "sms-test-failed") { %><section class="notice notice--critical" role="alert">Firetext did not accept the test SMS. Check the API key and sender.</section><% } %>
+      <% if (notice === "sms-invalid") { %><section class="notice notice--critical" role="alert">Check the SMS settings: each message must use valid placeholders and fit in 160 characters, and the sender is 1–11 letters, digits or spaces.</section><% } %>
+      <% if (notice === "sms-encryption-key-required") { %><section class="notice notice--critical" role="alert">Set STRIPE_CONFIG_ENCRYPTION_KEY on the server before saving the SMS API key.</section><% } %>
       <% if (notice === "alert-saved") { %><section class="notice" role="status">Online booking alert address saved.</section><% } %>
       <% if (notice === "alert-invalid") { %><section class="notice notice--critical" role="alert">Enter a valid email address for online booking alerts, or leave it empty to turn alerts off.</section><% } %>
       <% if (notice === "invalid") { %><section class="notice notice--critical" role="alert">Select a valid notice period.</section><% } %>
@@ -39,6 +44,42 @@
           <button class="button" type="submit">Save settings</button>
         </form>
         <p class="form-hint">Current value: <%= settings.minimumOnlineNoticeHours %> hours. The online-widget API must enforce the same policy server-side.</p>
+      </section>
+      <section class="panel rm-card" aria-labelledby="sms-settings-title">
+        <h2 id="sms-settings-title">Passenger SMS (Firetext)</h2>
+        <p>Sends a short SMS to the lead passenger's UK mobile when the journey status changes. Each status can be switched on or off. Messages are limited to 160 characters.</p>
+        <form method="post" action="/settings/booking-integrations/sms">
+          <%- locals.csrfField || "" %>
+          <div class="form-field form-field--checkbox">
+            <label for="smsEnabled"><input id="smsEnabled" name="smsEnabled" type="checkbox" value="yes" <%= sms.enabled ? "checked" : "" %>> Send passenger SMS</label>
+          </div>
+          <div class="form-field">
+            <label for="smsSender">Sender name (1–11 characters)</label>
+            <input id="smsSender" name="smsSender" type="text" maxlength="11" value="<%= sms.sender %>" required>
+          </div>
+          <div class="form-field">
+            <label for="smsApiKey">Firetext API key</label>
+            <input id="smsApiKey" name="smsApiKey" type="password" autocomplete="off" placeholder="<%= sms.hasApiKey ? "Saved — leave blank to keep" : "Enter API key" %>">
+          </div>
+          <% smsStatuses.forEach((status, index) => { const item = sms.statuses.find((entry) => entry.status === status) || { enabled: false, template: "" }; %>
+            <fieldset class="sms-status">
+              <legend><label><input type="checkbox" name="smsEnabled_<%= index %>" value="yes" <%= item.enabled ? "checked" : "" %>> <%= status %></label></legend>
+              <label for="smsTemplate_<%= index %>" class="visually-hidden">Message for <%= status %></label>
+              <textarea id="smsTemplate_<%= index %>" name="smsTemplate_<%= index %>" maxlength="160" rows="2"><%= item.template %></textarea>
+            </fieldset>
+          <% }) %>
+          <p class="form-hint">Placeholders: {{reference}}, {{status}}, {{pickup}}, {{dropoff}}, {{serviceDateTime}}.</p>
+          <button class="button" type="submit">Save SMS settings</button>
+        </form>
+        <form method="post" action="/settings/booking-integrations/sms/test">
+          <%- locals.csrfField || "" %>
+          <div class="form-field">
+            <label for="testNumber">Send a test to a UK mobile</label>
+            <input id="testNumber" name="testNumber" type="tel" autocomplete="off">
+          </div>
+          <button class="button button--secondary" type="submit">Send test SMS</button>
+        </form>
+        <p class="form-hint"><%= sms.updatedByEmail ? `Last saved by ${sms.updatedByEmail}.` : "" %></p>
       </section>
       <section class="panel rm-card">
         <h2>Online booking request alert</h2>
