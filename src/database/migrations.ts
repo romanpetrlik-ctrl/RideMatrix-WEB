@@ -2838,7 +2838,7 @@ export const MIGRATIONS: Migration[] = [
         message_template TEXT NOT NULL CHECK (length(message_template) BETWEEN 1 AND 500)
       );
       INSERT INTO sms_live_status_settings (status, enabled, message_template) VALUES
-        ('En route', TRUE, 'RideMatrix: your driver is on the way for booking {{reference}}. Pickup: {{pickup}}.'),
+        ('En route', TRUE, 'RideMatrix: driver en route to pickup for {{reference}}. ETA {{eta}}.'),
         ('Waiting near pickup', FALSE, 'RideMatrix: your driver is waiting near pickup for booking {{reference}}.'),
         ('Arrived at pickup', TRUE, 'RideMatrix: your driver has arrived at pickup for booking {{reference}}.'),
         ('Passenger on board', FALSE, 'RideMatrix: booking {{reference}} update: {{status}}.'),

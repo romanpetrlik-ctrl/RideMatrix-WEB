@@ -596,3 +596,18 @@ Ověření: 671 testů prošlo, 7 přeskočeno kvůli chybějícímu Chromiu; ty
 - Bez URL v nastavení se žádost nezařadí tiše; dispečer to nevidí. Možné doplnit upozornění.
 - Test zařazení v transakci řidiče zatím není (jen validace URL a text e-mailu).
 - Nebylo ověřeno na databázi ani proti SMTP.
+
+## 2026-12-04 — ETA in the En route SMS
+
+**Zadání:** U statusu „En route“ poslat ETA k vyzvednutí, SMS zkrátit kvůli ETA.
+
+**Změny (branch `feat/firetext-sms`):**
+- `src/services/pickup-eta.ts`: ETA = čas „En route“ + doba jízdy z pozice řidiče na pickup (routing `createGoogleRoutesProvider`). Bez pozice se použije operační adresa provozovatele.
+- `src/views/pages/driver-bookings.ejs`: při „En route“ se před odesláním načte GPS (`navigator.geolocation`, timeout 8 s). Při odmítnutí se pokračuje bez polohy.
+- `src/routes/driver-bookings.ts`: čte `driverLatitude`/`driverLongitude`, neplatné hodnoty ignoruje.
+- `src/services/driver-bookings.ts`: ETA a poloha se ukládají do audit záznamu statusu. ETA se předává do SMS.
+- `src/services/firetext-sms.ts`: nový placeholder `{{eta}}` (výchozí „shortly“, když ETA chybí). Výchozí text „En route“ zkrácen na `RideMatrix: driver en route to pickup for {{reference}}. ETA {{eta}}.` (migrace 0069).
+
+**Omezení:** poloha je jen v okamžiku kliknutí. Bez přístupu k poloze nebo bez routingu se ETA nepošle. Čas je odhad podle plánované trasy, ne živého provozu.
+**Neověřeno:** v prohlížeči (GPS), proti Google Routes API a na databázi.
+

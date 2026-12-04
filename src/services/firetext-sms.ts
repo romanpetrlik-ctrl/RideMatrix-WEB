@@ -11,13 +11,14 @@ import {
 } from "./integration-config-crypto";
 
 export const SMS_MAX_LENGTH = 160;
-export const SMS_TEMPLATE_PLACEHOLDERS = ["reference", "status", "pickup", "dropoff", "serviceDateTime"] as const;
+export const SMS_TEMPLATE_PLACEHOLDERS = ["reference", "status", "pickup", "dropoff", "serviceDateTime", "eta"] as const;
 const SMS_SAMPLE_VALUES: Record<(typeof SMS_TEMPLATE_PLACEHOLDERS)[number], string> = {
   reference: "RMB-000001",
   status: "Arrived at pickup",
   pickup: "Heathrow Airport T5",
   dropoff: "BH25 0TD",
-  serviceDateTime: "20-09-2099 22:45"
+  serviceDateTime: "20-09-2099 22:45",
+  eta: "14:52"
 };
 const FIRETEXT_SEND_URL = "https://www.firetext.co.uk/api/sendsms";
 
@@ -176,6 +177,7 @@ export async function enqueueSmsLiveStatus(client: PoolClient, input: {
   eventKey: string;
   availableAt: string;
   phone: string | null;
+  eta?: string;
 }): Promise<boolean> {
   const recipient = smsRecipientNumber(input.phone);
   if (!recipient) return false;
@@ -194,7 +196,7 @@ export async function enqueueSmsLiveStatus(client: PoolClient, input: {
        recipient_name, recipient_contact, payload, available_at
      ) VALUES ($1,$2,'live_status',$3,'lead_passenger','sms','Lead passenger',$4,$5::jsonb,$6)
      ON CONFLICT (booking_id, event_type, event_key, recipient_type, channel, recipient_contact) DO NOTHING`,
-    [randomUUID(), input.bookingId, input.eventKey, recipient, JSON.stringify({ status: input.status }), input.availableAt]
+    [randomUUID(), input.bookingId, input.eventKey, recipient, JSON.stringify({ status: input.status, eta: input.eta ?? "" }), input.availableAt]
   );
   return (inserted.rowCount ?? 0) > 0;
 }
@@ -207,6 +209,7 @@ export async function sendBookingSmsForStatus(input: {
   bookingId: string;
   status: string;
   recipient: string;
+  eta?: string;
 }): Promise<{ state: "sent" } | { state: "skipped"; reason: string }> {
   const settings = await query<{ enabled: boolean; sender: string }>(`SELECT enabled, sender FROM sms_settings WHERE id = 1`);
   if (!settings.rows[0]?.enabled) return { state: "skipped", reason: "SMS is disabled." };
@@ -226,7 +229,8 @@ export async function sendBookingSmsForStatus(input: {
     status: input.status,
     pickup: row.pickup,
     dropoff: row.dropoff,
-    serviceDateTime: `${row.service_date}${row.service_time ? ` ${row.service_time.slice(0, 5)}` : ""}`
+    serviceDateTime: `${row.service_date}${row.service_time ? ` ${row.service_time.slice(0, 5)}` : ""}`,
+    eta: input.eta || "shortly"
   });
   if (message.length > SMS_MAX_LENGTH) throw new TypeError(`SMS for booking ${row.reference} is ${message.length} characters; the limit is ${SMS_MAX_LENGTH}.`);
   const apiKey = await getFiretextApiKey();
