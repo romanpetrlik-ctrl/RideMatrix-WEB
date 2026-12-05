@@ -28,11 +28,11 @@ export type LondonUlezBoundary = {
 export const londonUlezBoundaryMetadata = {
   title: "London Ultra Low Emission Zone boundary",
   featureCount: 22,
-  sourceUrl: "Not provided",
-  sourceArchive: "Not provided",
-  licence: "Not provided",
-  effectiveDate: "Not provided",
-  verificationDate: "Unverified"
+  sourceUrl: "https://www.data.gov.uk/dataset/7bc24b56-e460-43c7-bc01-3b73cfed8c1d/london-wide-ultra-low-emission-zone-20231",
+  sourceArchive: "https://data.london.gov.uk/download/vd455/0cab9a8b-ca8a-47b0-aaf8-0e77a9041a19/LondonWideUltraLowEmissionZone.geojson",
+  licence: "No licence set on the dataset page (data.gov.uk); publisher Greater London Authority",
+  effectiveDate: "2023-08-29",
+  verificationDate: "2026-12-05"
 } as const;
 
 const boundaryPath = path.join(__dirname, "../reference-data/toll-fees/london-ulez/boundary.geojson");

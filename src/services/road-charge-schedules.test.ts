@@ -15,7 +15,7 @@ const actor = { accountId: "u-1", email: "admin@example.com" };
 const now = new Date("2026-11-20T12:00:00Z");
 const seed = (scheme: keyof typeof roadChargeScheduleSeeds): RoadChargeSchedule => structuredClone(roadChargeScheduleSeeds[scheme]);
 
-test("seeded schedules are inactive; ULEZ is the only schedule with calculation blockers", () => {
+test("seeded schedules are inactive and have no calculation blockers", () => {
   for (const schedule of Object.values(roadChargeScheduleSeeds)) {
     assert.equal(schedule.status, "inactive");
     assert.equal(schedule.active, false);
@@ -23,7 +23,8 @@ test("seeded schedules are inactive; ULEZ is the only schedule with calculation 
     assert.equal(schedule.verification, null);
   }
   assert.deepEqual(activationBlockers(seed("london-lez")), []);
-  assert.match(activationBlockers(seed("london-ulez")).join(" "), /ULEZ route exposure uses a boundary dataset/);
+  assert.deepEqual(activationBlockers(seed("london-ulez")), []);
+  assert.deepEqual(codeCalculationBlockers("london-ulez"), []);
   assert.deepEqual(codeCalculationBlockers("london-congestion-charge"), []);
   assert.deepEqual(activationBlockers(seed("london-congestion-charge")), []);
   assert.deepEqual(activationBlockers(seed("blackwall-silvertown-tunnels")), []);

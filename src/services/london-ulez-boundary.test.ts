@@ -35,11 +35,11 @@ test("London ULEZ reference data preserves the supplied 22 source features", () 
     { Polygon: 21, MultiPolygon: 1 }
   );
   assert.equal(londonUlezBoundaryMetadata.featureCount, 22);
-  assert.equal(londonUlezBoundaryMetadata.sourceUrl, "Not provided");
-  assert.equal(londonUlezBoundaryMetadata.sourceArchive, "Not provided");
-  assert.equal(londonUlezBoundaryMetadata.licence, "Not provided");
-  assert.equal(londonUlezBoundaryMetadata.effectiveDate, "Not provided");
-  assert.equal(londonUlezBoundaryMetadata.verificationDate, "Unverified");
+  assert.match(londonUlezBoundaryMetadata.sourceUrl, /^https:\/\/www\.data\.gov\.uk\//);
+  assert.match(londonUlezBoundaryMetadata.sourceArchive, /^https:\/\/data\.london\.gov\.uk\//);
+  assert.match(londonUlezBoundaryMetadata.licence, /No licence set/);
+  assert.equal(londonUlezBoundaryMetadata.effectiveDate, "2023-08-29");
+  assert.equal(londonUlezBoundaryMetadata.verificationDate, "2026-12-05");
 });
 
 test("London ULEZ and LEZ source features have matching geometry without changing LEZ records", () => {
