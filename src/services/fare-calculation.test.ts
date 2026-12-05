@@ -239,7 +239,8 @@ test("the radius discount applies to the Distance Slabs base fare only and is re
   assert.deepEqual(result.snapshot.discount?.radius, {
     radiusMiles: "10",
     endpointDistanceMiles: "3",
-    operationalBase: { operatorId: "operator-1", latitude: 50.8, longitude: -1.9, providerPlaceId: "place-base", updatedAt: "2026-01-01T00:00:00.000Z" }
+    operationalBase: { operatorId: "operator-1", latitude: 50.8, longitude: -1.9, providerPlaceId: "place-base", updatedAt: "2026-01-01T00:00:00.000Z" },
+    centreLocation: null
   });
   assert.deepEqual(result.snapshot.precedence, { governingRadiusRuleIds: ["radius"], supersededPostcodeRuleIds: ["heathrow-postcode"] });
   assert.deepEqual(result.snapshot.separateCharges, charges);
@@ -260,7 +261,33 @@ test("Dorchester–Heathrow is priced without any discount; unrelated postcode d
   assert.equal(dorchesterGatwick.status === "calculated" && dorchesterGatwick.total, "117.10");
 });
 
+test("a location-centred radius measures from the airport pickup point, needs no operational base and supersedes its postcode rules", () => {
+  const centred = radiusRule("centred", { radiusCentre: "location", radiusMiles: "2", discountPercentage: "20" });
+  const centres = [{ location: heathrow, latitude: 51.47, longitude: -0.4543 }];
+  const resolveAt = (point: GeoPoint, locationCentres = centres) => resolveJourneyLocationDiscount({
+    postcodeRules: [postcodeRule("heathrow-postcode")],
+    radiusRules: [centred],
+    origin: { coordinates: point, postcode: "TW6 9ZZ" },
+    destination: heathrowEndpoint,
+    serviceDate,
+    operationalBase: null,
+    locationCentres
+  });
+
+  const inside = resolveAt({ latitude: 51.49, longitude: -0.4543 }); // about 1.4 miles from the centre
+  assert.equal(inside.status === "matched" && inside.source, "location-radius");
+  assert.equal(inside.status === "matched" && inside.source === "location-radius" && inside.centreLocation?.id, heathrow.id);
+
+  const outside = resolveAt({ latitude: 51.52, longitude: -0.4543 }); // about 3.4 miles from the centre
+  assert.equal(outside.status, "no-match");
+  assert.deepEqual(outside.status === "no-match" && outside.precedence.supersededPostcodeRuleIds, ["heathrow-postcode"]);
+
+  const missingCentre = resolveAt({ latitude: 51.49, longitude: -0.4543 }, []);
+  assert.equal(missingCentre.status === "unresolved" && missingCentre.reason, "missing-centre-coordinates");
+});
+
 test("discounts round to the nearest penny and unresolved discounts produce no price", () => {
+
   const rounded = fare(baseArea, heathrowEndpoint, {
     distanceMiles: "1.235",
     configuration: { ...configuration, radiusLocationDiscounts: [radiusRule("radius", { discountPercentage: "12.5" })] },

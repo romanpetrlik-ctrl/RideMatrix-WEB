@@ -310,7 +310,11 @@ function discountLine(inputs: BookingPricingInputs, context: BookingPricingConte
     origin: endpoint(inputs.stops.pickup),
     destination: endpoint(inputs.stops.dropoff),
     serviceDate: inputs.serviceDate,
-    operationalBase: context.operationalBase
+    operationalBase: context.operationalBase,
+    locationCentres: [
+      ...context.airports.map((airport) => ({ location: { type: "airport" as const, id: airport.id }, latitude: airport.pickupLatitude, longitude: airport.pickupLongitude })),
+      ...context.pois.map((poi) => ({ location: { type: "poi" as const, id: poi.id }, latitude: poi.latitude, longitude: poi.longitude }))
+    ]
   });
   const label = "Location discount";
   if (resolution.status === "unresolved") {
@@ -329,18 +333,20 @@ function discountLine(inputs: BookingPricingInputs, context: BookingPricingConte
       source: { precedence: resolution.precedence }
     };
   }
-  const describe = resolution.source === "operational-base-radius"
-    ? `Operational-base radius discount "${resolution.rule.name}" (${resolution.discountPercentage}%, within ${resolution.rule.radiusMiles} mi; endpoint ${resolution.endpointDistanceMiles} mi from base)`
-    : `Location-based discount "${resolution.rule.name}" (${resolution.discountPercentage}%, postcode ${resolution.endpointPostcode} matched ${resolution.matchedEntry})`;
+  const describe = resolution.source === "postcode"
+    ? `Location-based discount "${resolution.rule.name}" (${resolution.discountPercentage}%, postcode ${resolution.endpointPostcode} matched ${resolution.matchedEntry})`
+    : resolution.source === "location-radius"
+      ? `Location radius discount "${resolution.rule.name}" (${resolution.discountPercentage}%, within ${resolution.rule.radiusMiles} mi of the airport or POI; endpoint ${resolution.endpointDistanceMiles} mi away)`
+      : `Operational-base radius discount "${resolution.rule.name}" (${resolution.discountPercentage}%, within ${resolution.rule.radiusMiles} mi; endpoint ${resolution.endpointDistanceMiles} mi from base)`;
   const source = {
     source: resolution.source,
     ruleId: resolution.rule.id,
     direction: resolution.direction,
     discountPercentage: resolution.discountPercentage,
     precedence: resolution.precedence,
-    ...(resolution.source === "operational-base-radius"
-      ? { radiusMiles: resolution.rule.radiusMiles, endpointDistanceMiles: resolution.endpointDistanceMiles, operationalBase: resolution.operationalBase }
-      : { endpointPostcode: resolution.endpointPostcode, matchedEntry: resolution.matchedEntry })
+    ...(resolution.source === "postcode"
+      ? { endpointPostcode: resolution.endpointPostcode, matchedEntry: resolution.matchedEntry }
+      : { radiusMiles: resolution.rule.radiusMiles, endpointDistanceMiles: resolution.endpointDistanceMiles, operationalBase: resolution.operationalBase, centreLocation: resolution.centreLocation })
   };
   if (ride.status === "unresolved" || ride.amount === null) {
     return { type: "location-discount", label: `${label}: ${resolution.rule.name}`, status: "unresolved", amount: null, basis: `${describe} matches, but the ride fare it applies to is unresolved.`, source };

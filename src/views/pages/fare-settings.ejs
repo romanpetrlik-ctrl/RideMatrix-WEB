@@ -430,7 +430,7 @@
             <section class="fare-settings__rule-card fare-settings__discount-remove" aria-labelledby="radius-discount-remove-title">
               <h2 id="radius-discount-remove-title">Remove “${rule.name}”?</h2>
               <p><strong>Location:</strong> ${rule.locationLabel}</p>
-              <p><strong>Radius:</strong> ${rule.radiusMiles} miles from the operational base</p>
+              <p><strong>Radius:</strong> ${rule.radiusMiles} miles ${rule.centreLabel}</p>
               <p>This removes the rule from the current configuration.</p>
               <form class="fare-settings__actions" method="post" action="/settings/fare-settings/operational-base-radius-discounts">
                 ${locals.csrfField || ""}
@@ -454,6 +454,15 @@
                   ${fieldError("name")}
                 </div>
                 <div class="fare-settings__field">
+                  <label for="radius-discount-centre">Radius measured</label>
+                  <select id="radius-discount-centre" name="radiusCentre" required aria-describedby="radius-discount-centre-help">
+                    <option value="operational-base" ${editor.radiusCentre === "operational-base" ? "selected" : ""}>From the operational base (existing)</option>
+                    <option value="location" ${editor.radiusCentre === "location" ? "selected" : ""}>From this airport or POI (pickup point)</option>
+                  </select>
+                  <p id="radius-discount-centre-help" class="fare-settings__help">A location-centred radius takes precedence over postcode rules for that airport or POI, as the operational-base radius does.</p>
+                  ${fieldError("radiusCentre")}
+                </div>
+                <div class="fare-settings__field">
                   <label for="radius-discount-location">Managed airport or POI</label>
                   <select id="radius-discount-location" name="locationKey" required aria-invalid="${errors.locationKey || editor.unavailableLocationLabel ? "true" : "false"}" aria-describedby="radius-discount-location-help radius-discount-locationKey-error">
                     <option value="">Select a managed airport or POI</option>
@@ -466,7 +475,7 @@
                   ${!managedTargets.airports.length && !managedTargets.pois.length ? `<p class="fare-settings__help">No managed airports or POIs are available. Add one under Toll &amp; Fees → Airport Fees or POI management first.</p>` : ""}
                 </div>
                 <div class="fare-settings__field">
-                  <label for="radius-discount-radius">Radius from operational base (miles)</label>
+                  <label for="radius-discount-radius">Radius (miles)</label>
                   <input id="radius-discount-radius" name="radiusMiles" type="text" inputmode="decimal" required pattern="[0-9]{1,5}([.][0-9]{1,3})?" value="${editor.radiusMiles}" aria-invalid="${errors.radiusMiles ? "true" : "false"}" aria-describedby="radius-discount-radius-help radius-discount-radiusMiles-error" />
                   <p id="radius-discount-radius-help" class="fare-settings__help">Straight-line distance from the verified operational-base coordinates; the boundary is included. Greater than 0, up to 3 decimal places.</p>
                   ${fieldError("radiusMiles")}
@@ -509,7 +518,7 @@
                   <h3>${rule.name} <span class="fare-settings__status fare-settings__status--${rule.enabled ? "enabled" : "disabled"}">${rule.enabled ? "Enabled" : "Disabled"}</span></h3>
                   <dl class="fare-settings__discount-summary">
                     <dt>Location</dt><dd>${rule.locationAvailable ? rule.locationLabel : `<span class="fare-settings__field-error fare-settings__field-error--invalid">${rule.locationLabel}</span>`} <span class="fare-settings__help">internal ID ${rule.locationId}</span></dd>
-                    <dt>Radius</dt><dd>${rule.radiusMiles} miles from the operational base (boundary included)</dd>
+                    <dt>Radius</dt><dd>${rule.radiusMiles} miles ${rule.centreLabel} (boundary included)</dd>
                     <dt>Discount</dt><dd>${rule.discountPercentage}% of the standard Distance Slabs base fare</dd>
                     <dt>Validity</dt><dd>${rule.validity}</dd>
                   </dl>
