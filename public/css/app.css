@@ -253,6 +253,29 @@ a {
   letter-spacing: 0.02em;
 }
 
+.system-status-bar__refresh {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: nowrap;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.system-status-bar__refresh label {
+  margin: 0;
+  font-weight: 700;
+}
+
+.system-status-bar__refresh select {
+  width: auto;
+  min-height: 0;
+  padding: 0.2rem 1.6rem 0.2rem 0.5rem;
+  font-size: 0.8rem;
+  line-height: 1.2;
+}
+
 .system-status-bar__right {
   justify-content: flex-end;
 }
