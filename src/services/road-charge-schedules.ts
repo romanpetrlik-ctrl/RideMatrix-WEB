@@ -322,7 +322,7 @@ export function codeCalculationBlockers(scheme: RoadChargeScheme): string[] {
     case "london-lez":
       return londonLezBoundaryMetadata.verificationDate ? [] : ["The LEZ boundary dataset has no verification record."];
     case "london-ulez":
-      return londonUlezBoundaryMetadata.verificationDate === "Unverified"
+      return !isCalendarDate(londonUlezBoundaryMetadata.verificationDate)
         ? [`ULEZ route exposure uses a boundary dataset whose source, licence and effective date are “${londonUlezBoundaryMetadata.sourceUrl}” and whose verification is “${londonUlezBoundaryMetadata.verificationDate}” (src/services/london-ulez-boundary.ts). Replace it with a verified TfL dataset before enabling.`]
         : [];
     case "london-congestion-charge":

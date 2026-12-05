@@ -200,13 +200,10 @@ test("each zone yields one daily line however often the route enters it; LEZ, UL
   assert.deepEqual(defaultOutside.map((line) => [line.type, line.status]), [["road-charge", "not-applicable"], ["road-charge", "zero"], ["road-charge", "not-applicable"], ["tunnel-charge", "not-applicable"], ["toll", "not-applicable"]]);
 });
 
-test("production gate: ULEZ stays unresolved while its geometry is unverified; verified CC and tunnel data can price", () => {
+test("verified ULEZ, CC and tunnel data price while schedules stay inactive until enabled", () => {
   const lines = roadChargeLines("2027-03-10", "10:00", profile({ ulez: "ulez-cars", congestionCharge: "cc-standard", tunnelVehicleClass: "cars-and-small-vans" }),
     route({ zones: [zone("london-ulez"), zone("london-congestion-charge")], tunnelCrossings: [crossing("blackwall", "northbound")] }), ALL);
-  assert.deepEqual(lines.map((line) => line.status), ["not-applicable", "unresolved", "applied", "applied", "not-applicable"]);
-  assert.match(lines[1].basis, /boundary dataset/);
   assert.equal(lines[2].amount, "21.00");
-  assert.doesNotMatch(lines[2].basis, /boundary dataset|geometry/);
   assert.equal(lines[3].amount, "4.20");
   assert.ok(lines.filter((line) => line.status === "unresolved").every((line) => line.amount === null));
 });

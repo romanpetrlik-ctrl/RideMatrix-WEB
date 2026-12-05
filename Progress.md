@@ -672,3 +672,9 @@ Ověření: 671 testů prošlo, 7 přeskočeno kvůli chybějícímu Chromiu; ty
 **Otevřené:** po „Reverse address“ se u Google Places pole nemusí přepsat vizuálně (zdrojem je skrytý vstup `*Label`).
 
 **Doplněno:** značka „R“ v přehledu bookingů (All Bookings i dashboard) u obou nohou zpáteční jízdy. Popisek ukazuje odkaz na druhou nohu (`journey_group_id`). Bez nové migrace.
+
+## 2026-12-05 — ULEZ boundary metadata (TfL/GLA dataset)
+
+**Změna:** `london-ulez-boundary.ts` doplněn zdrojem (data.gov.uk, GLA „London Wide Ultra Low Emission Zone 2023“), archivem (GeoJSON z data.london.gov.uk), licencí („No licence set“ na stránce datasetu), datem účinnosti 2023-08-29 a datem ověření 2026-12-05 (ověřil provozovatel). Geometrie je shodná s datasetem v repozitáři (22 prvků, stejné hranice).
+**Testy:** upraveny asserce čekající na stav „Not provided / Unverified“ a blokaci ULEZ.
+**Otevřené:** aktivace schedule ve formuláři vyžaduje potvrzení provozovatele. LEZ má vlastní metadata, která zůstávají beze změny.

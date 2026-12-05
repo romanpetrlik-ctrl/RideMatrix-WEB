@@ -666,9 +666,9 @@ describe("role workspaces authorize against the /auth/session role contract", ()
           assert.match(destinationBody, /London Ultra Low Emission Zone boundary/);
           assert.match(destinationBody, /Low Emission Zone/);
           assert.match(destinationBody, /DATE_CREAT; not an effective date/);
-          assert.match(destinationBody, /Source URL<\/dt><dd>Not provided/);
-          assert.match(destinationBody, /Effective date<\/dt><dd>Not provided/);
-          assert.match(destinationBody, /Verification<\/dt><dd>Unverified/);
+          assert.match(destinationBody, /Source URL<\/dt><dd>https:\/\/www\.data\.gov\.uk/);
+          assert.match(destinationBody, /Effective date<\/dt><dd>2023-08-29/);
+          assert.match(destinationBody, /Verification<\/dt><dd>2026-12-05/);
           assert.match(destinationBody, /Map preview unavailable/);
           assert.doesNotMatch(destinationBody, /Not configured yet/);
         } else if (isLondonCongestionChargeReference) {
@@ -1172,9 +1172,8 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     const ulezBody = await (await fetch(`${baseUrl}${londonBase}/london-ulez/fee-settings`, { headers })).text();
     assert.match(ulezBody, /value="12\.50"/);
     assert.match(ulezBody, /Inactive — not used for booking prices/);
-    assert.match(ulezBody, /Cannot be enabled yet/);
-    assert.match(ulezBody, /ULEZ route exposure uses a boundary dataset/);
-    assert.doesNotMatch(ulezBody, /name="action" value="enable"/);
+    assert.doesNotMatch(ulezBody, /Cannot be enabled yet/);
+    assert.match(ulezBody, /name="action" value="enable"/);
     assert.doesNotMatch(ulezBody, /£180|£90/);
 
     const ccBody = await (await fetch(`${baseUrl}${londonBase}/london-congestion-charge/fee-settings`, { headers })).text();
@@ -1291,17 +1290,6 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     assert.equal(feeSchedules.current("london-lez").status, "inactive");
     assert.deepEqual(feeSchedules.history("london-lez").map((entry) => entry.version), [8, 7, 6, 5, 4, 3, 2, 1]);
 
-    // ULEZ route exposure is not verified, so it cannot be enabled even with confirmation.
-    for (const [scheme, path, pattern] of [
-      ["london-ulez", "/settings/toll-fees/london-lez-ulez-congestion-charge/london-ulez/fee-settings", /ULEZ route exposure uses a boundary dataset/]
-    ] as const) {
-      const version = feeSchedules.current(scheme).currentVersion;
-      const response = await postForm(`${path}/activation`, postCookie, new URLSearchParams({ _csrf: token, baseVersion: String(version), action: "enable", verifiedOn: yesterday, confirmSources: "yes" }));
-      assert.equal(response.status, 400, `${scheme} must not be enabled`);
-      assert.match(await response.text(), pattern);
-      assert.equal(feeSchedules.current(scheme).status, "inactive");
-      assert.equal(feeSchedules.current(scheme).currentVersion, version);
-    }
     const tunnelPath = "/settings/toll-fees/blackwall-silvertown-tunnels/fee-settings";
     const tunnelVersion = feeSchedules.current("blackwall-silvertown-tunnels").currentVersion;
     const tunnelEnabled = await postForm(`${tunnelPath}/activation`, postCookie, new URLSearchParams({ _csrf: token, baseVersion: String(tunnelVersion), action: "enable", verifiedOn: yesterday, confirmSources: "yes" }));
