@@ -206,9 +206,7 @@ export async function listBookingDashboard(
             : view === "no-show"
               ? "b.archived_at IS NULL AND b.status = 'No Show'"
               : "b.archived_at IS NOT NULL";
-  const order = view === "today" || view === "upcoming"
-    ? "b.service_date ASC, b.service_time ASC NULLS LAST"
-    : "b.service_date DESC, b.service_time DESC NULLS LAST";
+  const order = "b.service_date ASC, b.service_time ASC NULLS LAST, b.reference ASC";
   const result = await query<{
     id: string;
     customer_id: string;
