@@ -249,7 +249,8 @@ export async function sendBookingEmail(row: DeliveryRow): Promise<void> {
         dropoff: String(row.payload.dropoff ?? ""),
         passengerName: String(row.payload.passengerName ?? ""),
         flightNumber: typeof row.payload.flightNumber === "string" ? row.payload.flightNumber : null,
-        dropoffFlightNumber: typeof row.payload.dropoffFlightNumber === "string" ? row.payload.dropoffFlightNumber : null
+        dropoffFlightNumber: typeof row.payload.dropoffFlightNumber === "string" ? row.payload.dropoffFlightNumber : null,
+        sequence: typeof row.payload.sequence === "number" ? row.payload.sequence : 0
       }),
       contentType: "text/calendar; charset=utf-8; method=PUBLISH"
     }]

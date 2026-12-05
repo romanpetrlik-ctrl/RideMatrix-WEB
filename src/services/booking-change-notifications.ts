@@ -3,7 +3,7 @@ import type { Pool, PoolClient } from "pg";
 
 type Queryable = Pool | PoolClient;
 export type BookingCustomerChange = {
-  field: "Booking status" | "Driver" | "Vehicle";
+  field: "Booking status" | "Driver" | "Vehicle" | "Pickup date and time" | "Total fare";
   from: string | null;
   to: string | null;
 };

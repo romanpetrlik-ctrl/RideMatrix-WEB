@@ -49,3 +49,18 @@ Admins can use **Amend booking** on the detail page to replace the payable total
 - The price snapshot is never modified (it is immutable). The difference is recorded in `booking_fare_adjustments` and shown as a **Fare adjustment** line; the booking total becomes the amended value.
 - Paid, refunded, completed, cancelled and no-show bookings cannot be amended.
 - An open Stripe Checkout session is expired before the change is committed. If the payment window has opened, a new session for the amended total is created and its link is emailed. Each revision uses a new idempotency key and email event key, so the scheduler does not resend the old link.
+
+## Changing a pickup date and time (`src/services/booking-service-time.ts`)
+
+Admins can use **Change pickup time** in the detail page's Journey section (`POST /bookings/:id/service-time`, `admin` only). Rules:
+
+- The date must exist and the time must be in 5-minute steps in the service timezone, the new time must be in the future, and a reason is required.
+- Completed, cancelled, no-show and archived bookings cannot be moved. Nor can a booking whose driver has started the journey (any live status, from **En route**).
+- The route is recalculated for the new departure time and the price is quoted through the same path as New Booking. The difference against the original price snapshot is applied to the current payable total:
+  - Unpaid bookings: the total changes as a **Fare adjustment** and an open Stripe session is expired first, as for **Amend booking**. A payment link that is due is sent again.
+  - Paid or refunded bookings: the total is kept. The difference is recorded in `booking_service_time_changes` as `manual-settlement` and must be settled outside the app.
+  - If either price is incomplete, or the amended total would not be positive, the total is kept and the change is recorded as `review-required`.
+- For a payment-link booking that already has a payment window, the link is due 24 hours before the new pickup (or now, if that has passed) and the deadline is 3 hours before it.
+- `service_schedule_revision` increases. Pending 24-hour reminders and driver calendar files for the old schedule are marked `skipped`. The scheduler queues new reminders with a `schedule-<revision>` event key, so the old rows do not block them.
+- The customer receives a `booking_changed` e-mail with the old and new pickup time, and the new total when it changed. An assigned driver receives a new calendar file with the same UID and a higher `SEQUENCE`, so the calendar entry is replaced. Connected calendars are updated by the calendar sync.
+- Driver and vehicle availability for the new time is not checked. Reassign if needed. Each leg of a return journey is changed separately.

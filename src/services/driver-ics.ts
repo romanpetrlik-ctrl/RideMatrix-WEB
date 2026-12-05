@@ -9,6 +9,8 @@ export type DriverIcsInput = {
   passengerName: string;
   flightNumber?: string | null;
   dropoffFlightNumber?: string | null;
+  /** Incremented on every service time change so calendar clients replace the existing event. */
+  sequence?: number;
   now?: Date;
 };
 
@@ -37,6 +39,7 @@ export function buildDriverIcs(input: DriverIcsInput): string {
     "BEGIN:VEVENT",
     `UID:${escapeIcsText(input.reference)}@ridematrix.local`,
     `DTSTAMP:${utcStamp(input.now ?? new Date())}`,
+    `SEQUENCE:${input.sequence ?? 0}`,
     `DTSTART:${utcStamp(start)}`,
     `DTEND:${utcStamp(end)}`,
     `SUMMARY:${escapeIcsText(`Journey ${input.reference}: ${input.pickup} → ${input.dropoff}`)}`,

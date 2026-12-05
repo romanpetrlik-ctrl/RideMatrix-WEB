@@ -2,6 +2,7 @@ import { query, withTransaction } from "../database/connection";
 import { formatEuropeanServiceDateTime } from "./date-time-format";
 import { changeBookingStatus } from "./booking-dashboard";
 import { formatFareTotal } from "./booking-pricing";
+import { scheduleEventKey } from "./booking-schedule";
 import {
   enqueueDelivery,
   recordBookingIntegrationAlert
@@ -256,6 +257,7 @@ type ReminderBooking = {
   reference: string;
   service_date: string;
   service_time: string | null;
+  service_schedule_revision: number;
   pickup: string;
   dropoff: string;
   passenger_name: string | null;
@@ -285,7 +287,7 @@ function reminderPayload(row: ReminderBooking): Record<string, unknown> {
 
 export async function scheduleBookingReminders(limit = 500): Promise<number> {
   const result = await query<ReminderBooking>(
-    `SELECT b.id, b.reference, b.service_date, b.service_time, b.pickup, b.dropoff,
+    `SELECT b.id, b.reference, b.service_date, b.service_time, b.service_schedule_revision, b.pickup, b.dropoff,
             b.passenger_name, b.passenger_email, b.passenger_phone,
             b.passenger_is_booking_manager, b.passenger_whatsapp_opt_in,
             b.notify_booking_manager, b.booking_manager_name, b.booking_manager_email,
@@ -317,7 +319,8 @@ export async function scheduleBookingReminders(limit = 500): Promise<number> {
         channel: "email",
         recipientName: row.passenger_name || "Passenger",
         recipientContact: row.passenger_email,
-        payload
+        payload,
+        eventKey: scheduleEventKey(row.service_schedule_revision)
       });
       enqueued += 1;
     } else {
@@ -335,7 +338,8 @@ export async function scheduleBookingReminders(limit = 500): Promise<number> {
         channel: "whatsapp",
         recipientName: row.passenger_name || "Passenger",
         recipientContact: row.passenger_phone,
-        payload
+        payload,
+        eventKey: scheduleEventKey(row.service_schedule_revision)
       });
       enqueued += 1;
     } else if (customerWhatsAppEnabled) {
@@ -356,7 +360,8 @@ export async function scheduleBookingReminders(limit = 500): Promise<number> {
           channel: "email",
           recipientName: row.booking_manager_name || "Booking manager",
           recipientContact: row.booking_manager_email,
-          payload
+          payload,
+          eventKey: scheduleEventKey(row.service_schedule_revision)
         });
         enqueued += 1;
       } else {
@@ -374,7 +379,8 @@ export async function scheduleBookingReminders(limit = 500): Promise<number> {
           channel: "whatsapp",
           recipientName: row.booking_manager_name || "Booking manager",
           recipientContact: row.booking_manager_phone,
-          payload
+          payload,
+          eventKey: scheduleEventKey(row.service_schedule_revision)
         });
         enqueued += 1;
       } else if (customerWhatsAppEnabled) {
@@ -404,7 +410,8 @@ export async function scheduleBookingReminders(limit = 500): Promise<number> {
         channel: "whatsapp",
         recipientName: row.driver_name || "Driver",
         recipientContact: row.driver_whatsapp_phone,
-        payload
+        payload,
+        eventKey: scheduleEventKey(row.service_schedule_revision)
       });
       enqueued += 1;
     } else if (driverWhatsAppEnabled && row.driver_id && (!row.driver_whatsapp_opt_in || !row.driver_whatsapp_phone)) {
