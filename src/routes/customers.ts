@@ -1406,7 +1406,9 @@ export function createCustomersRouter(options: CustomersRouterOptions): Router {
       formatEuropeanDate,
       selection,
       notice,
-      errorMessage
+      errorMessage,
+      portalAccess: await loadPortalAccessStatus(customerId),
+      portalAccessReturnTo: `/customers/${encodeURIComponent(customerId)}/bookings/${encodeURIComponent(bookingId)}/assignment`
     });
   };
   const assignmentCsrfGuard = requireCsrfToken({ appTitle: options.appTitle });
