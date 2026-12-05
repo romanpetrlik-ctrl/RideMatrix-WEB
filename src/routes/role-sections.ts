@@ -53,6 +53,7 @@ import {
   validateRadiusLocationDiscountForm,
   validateMinimumFareRuleForm,
   resolveAdditionalDistanceSlabSets,
+  submittedTargetKeys,
   validateAdditionalDistanceSlabSetForm,
   validateDistanceSlabsForm,
   withAdditionalDistanceSlabSets,
@@ -736,7 +737,7 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
         endMiles: escapeHtml(slab.endMiles),
         ratePerMile: escapeHtml(slab.ratePerMile)
       }));
-      const describeTarget = (target: AdditionalDistanceSlabSet["target"]) => {
+      const describeTarget = (target: AdditionalDistanceSlabSet["targets"][number]) => {
         const managed = slabTargets.find((item) => item.type === target.type && item.id === target.id);
         const kind = target.type === "airport" ? "Airport" : "POI";
         return managed
@@ -748,9 +749,14 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
               : "Not linked — edit this set to link an airport or POI."
           };
       };
+      const describeTargets = (targets: AdditionalDistanceSlabSet["targets"]) => {
+        if (!targets.length) return { available: false, label: "Not linked — edit this set to link at least one airport or POI." };
+        const described = targets.map(describeTarget);
+        return { available: described.every((item) => item.available), label: described.map((item) => item.label).join(", ") };
+      };
       const additionalSetRecords = isAdditionalSlabsPage ? resolveAdditionalDistanceSlabSets(configuration) : [];
       const additionalSets = additionalSetRecords.map((set) => {
-        const target = describeTarget(set.target);
+        const target = describeTargets(set.targets);
         const finalSlab = set.distanceSlabs[set.distanceSlabs.length - 1];
         return {
           id: escapeHtml(set.id),
@@ -767,21 +773,25 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
         ? additionalSets.find((set) => set.id === escapeHtml(renderOptions.additionalRemoveSetId ?? ""))
         : undefined;
       const editorForm = isAdditionalSlabsPage ? renderOptions.additionalSetForm : undefined;
-      const editorUnavailableTarget = editorForm && editorForm.targetKey &&
-        !slabTargets.some((target) => additionalSlabTargetKey(target) === editorForm.targetKey)
-        ? (() => {
-          const [type, ...rest] = editorForm.targetKey.split(":");
-          const id = rest.join(":");
-          const kind = type === "airport" ? "airport" : type === "poi" ? "POI" : "location";
-          return escapeHtml(id ? `Unavailable ${kind} — internal ID ${id}` : `Unavailable location — ${editorForm.targetKey}`);
-        })()
-        : "";
+      const editorUnavailableTargets = editorForm
+        ? editorForm.targetKeys
+          .filter((key) => !slabTargets.some((target) => additionalSlabTargetKey(target) === key))
+          .map((key) => {
+            const [type, ...rest] = key.split(":");
+            const id = rest.join(":");
+            const kind = type === "airport" ? "airport" : type === "poi" ? "POI" : "location";
+            return {
+              key: escapeHtml(key),
+              label: escapeHtml(id ? `Unavailable ${kind} — internal ID ${id}` : `Unavailable location — ${key}`)
+            };
+          })
+        : [];
       const additionalEditor = editorForm
         ? {
           id: escapeHtml(renderOptions.additionalSetFormId ?? ""),
           name: escapeHtml(editorForm.name),
-          targetKey: escapeHtml(editorForm.targetKey),
-          unavailableTargetLabel: editorUnavailableTarget,
+          targetKeys: editorForm.targetKeys.map((key) => escapeHtml(key)),
+          unavailableTargets: editorUnavailableTargets,
           distanceSlabs: escapeSlabs(editorForm.distanceSlabs)
         }
         : null;
@@ -992,12 +1002,12 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
     const removeTitle = "Remove additional distance slabs set";
     const blankForm = (): AdditionalDistanceSlabSetFormValues => ({
       name: "",
-      targetKey: "",
+      targetKeys: [],
       distanceSlabs: [{ startMiles: "", endMiles: "", ratePerMile: "" }]
     });
     const formFromSet = (set: AdditionalDistanceSlabSet): AdditionalDistanceSlabSetFormValues => ({
       name: set.name,
-      targetKey: set.target.id ? additionalSlabTargetKey(set.target) : "",
+      targetKeys: set.targets.map((target) => additionalSlabTargetKey(target)),
       distanceSlabs: set.distanceSlabs.map((slab) => ({ ...slab }))
     });
     // An independent snapshot of the saved base slabs: later base edits never change it.
@@ -1055,7 +1065,7 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
         const editorPage = { category, subpageTitle: existing ? editTitle : createTitle };
         const submittedForm = (): AdditionalDistanceSlabSetFormValues => ({
           name: typeof req.body?.name === "string" ? req.body.name : "",
-          targetKey: typeof req.body?.targetKey === "string" ? req.body.targetKey : "",
+          targetKeys: submittedTargetKeys(req.body?.targetKeys),
           distanceSlabs: validateDistanceSlabsForm({ distanceSlabs: req.body?.distanceSlabs }).distanceSlabs
         });
 
@@ -1099,7 +1109,7 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
           nextSets = sets.filter((set) => set.id !== existing.id);
         } else {
           const validation = validateAdditionalDistanceSlabSetForm(req.body, await loadManagedSlabTargets(), sets, existing?.id ?? "");
-          if (Object.keys(validation.errors).length || !validation.target) {
+          if (Object.keys(validation.errors).length || !validation.targets) {
             return renderFareSettingsPage(req, res, next, editorPage, {
               snapshot,
               additionalSetForm: validation.values,
@@ -1111,7 +1121,7 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
           const updated: AdditionalDistanceSlabSet = {
             id: existing?.id ?? randomUUID(),
             name: validation.values.name,
-            target: validation.target,
+            targets: validation.targets,
             distanceSlabs: validation.values.distanceSlabs
           };
           nextSets = existing ? sets.map((set) => set.id === existing.id ? updated : set) : [...sets, updated];

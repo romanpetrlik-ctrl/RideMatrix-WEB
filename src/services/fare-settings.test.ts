@@ -591,14 +591,14 @@ test("fixed fares reject UK postcode letters that are invalid at their positions
   assert.ok(outward.errors.originPostcode, "Q1");
 });
 
-test("additional slab sets link exactly one managed airport or POI by internal ID and apply base slab rules", () => {
+test("additional slab sets link one or more managed airports or POIs by internal ID and apply base slab rules", () => {
   const targets: ManagedSlabTarget[] = [
     { type: "airport", id: "rm-boh-internal-id", displayName: "Bournemouth Airport (BOH)" },
     { type: "poi", id: "poi-uuid-1", displayName: "Bournemouth Pier" }
   ];
   const body = (overrides: Record<string, unknown> = {}) => ({
     name: "Bournemouth Airport rates",
-    targetKey: "airport:rm-boh-internal-id",
+    targetKeys: ["airport:rm-boh-internal-id"],
     distanceSlabs: [
       { startMiles: "0", endMiles: "5", ratePerMile: "3" },
       { startMiles: "5", endMiles: "", ratePerMile: "2" }
@@ -607,15 +607,18 @@ test("additional slab sets link exactly one managed airport or POI by internal I
   });
   const ok = validateAdditionalDistanceSlabSetForm(body(), targets, []);
   assert.deepEqual(ok.errors, {});
-  assert.deepEqual(ok.target, { type: "airport", id: "rm-boh-internal-id" });
-  assert.deepEqual(validateAdditionalDistanceSlabSetForm(body({ targetKey: "poi:poi-uuid-1" }), targets, []).target, { type: "poi", id: "poi-uuid-1" });
+  assert.deepEqual(ok.targets, [{ type: "airport", id: "rm-boh-internal-id" }]);
+  assert.deepEqual(validateAdditionalDistanceSlabSetForm(body({ targetKeys: ["poi:poi-uuid-1"] }), targets, []).targets, [{ type: "poi", id: "poi-uuid-1" }]);
+  const several = validateAdditionalDistanceSlabSetForm(body({ targetKeys: ["poi:poi-uuid-1", "airport:rm-boh-internal-id", "poi:poi-uuid-1"] }), targets, []);
+  assert.deepEqual(several.errors, {});
+  assert.deepEqual(several.targets, [{ type: "poi", id: "poi-uuid-1" }, { type: "airport", id: "rm-boh-internal-id" }], "keeps the ticked order and drops duplicates");
 
-  for (const targetKey of ["", "Bournemouth Airport (BOH)", "BH23 6SE", "50.78,-1.84", "airport:missing-id", "poi:rm-boh-internal-id", ["airport:rm-boh-internal-id", "poi:poi-uuid-1"]]) {
-    const result = validateAdditionalDistanceSlabSetForm(body({ targetKey }), targets, []);
-    assert.ok(result.errors.targetKey, `rejects ${JSON.stringify(targetKey)}`);
-    assert.equal(result.target, null);
+  for (const targetKeys of [undefined, [], [""], ["Bournemouth Airport (BOH)"], ["BH23 6SE"], ["50.78,-1.84"], ["airport:missing-id"], ["poi:rm-boh-internal-id"], ["airport:rm-boh-internal-id", "airport:missing-id"]]) {
+    const result = validateAdditionalDistanceSlabSetForm(body({ targetKeys }), targets, []);
+    assert.ok(result.errors.targetKeys, `rejects ${JSON.stringify(targetKeys)}`);
+    assert.equal(result.targets, null);
   }
-  assert.match(validateAdditionalDistanceSlabSetForm(body({ targetKey: "airport:missing-id" }), targets, []).errors.targetKey, /missing or no longer available.*no other location is substituted/);
+  assert.match(validateAdditionalDistanceSlabSetForm(body({ targetKeys: ["airport:missing-id"] }), targets, []).errors.targetKeys, /missing or no longer available.*no other location is substituted/);
   assert.ok(validateAdditionalDistanceSlabSetForm(body({ name: " " }), targets, []).errors.name);
 
   const invalidSlabs: Array<[string, DistanceSlab[], string]> = [
@@ -628,20 +631,23 @@ test("additional slab sets link exactly one managed airport or POI by internal I
   for (const [label, distanceSlabs, key] of invalidSlabs) {
     const result = validateAdditionalDistanceSlabSetForm(body({ distanceSlabs }), targets, []);
     assert.ok(result.errors[key], label);
-    assert.equal(result.target, null, label);
+    assert.equal(result.targets, null, label);
   }
 });
 
-test("additional slab sets reject a target already linked to another set", () => {
-  const targets: ManagedSlabTarget[] = [{ type: "poi", id: "poi-uuid-1", displayName: "Bournemouth Pier" }];
+test("additional slab sets reject any target already linked to another set, even when other targets are free", () => {
+  const targets: ManagedSlabTarget[] = [
+    { type: "poi", id: "poi-uuid-1", displayName: "Bournemouth Pier" },
+    { type: "airport", id: "rm-boh", displayName: "Bournemouth Airport" }
+  ];
   const existing: AdditionalDistanceSlabSet[] = [{
     id: "set-1",
     name: "Pier rates",
-    target: { type: "poi", id: "poi-uuid-1" },
+    targets: [{ type: "poi", id: "poi-uuid-1" }],
     distanceSlabs: [{ startMiles: "0", endMiles: "", ratePerMile: "2" }]
   }];
-  const body = { name: "Another", targetKey: "poi:poi-uuid-1", distanceSlabs: existing[0].distanceSlabs };
-  assert.match(validateAdditionalDistanceSlabSetForm(body, targets, existing).errors.targetKey, /Bournemouth Pier is already linked to the additional distance slab set "Pier rates"/);
+  const body = { name: "Another", targetKeys: ["poi:poi-uuid-1", "airport:rm-boh"], distanceSlabs: existing[0].distanceSlabs };
+  assert.match(validateAdditionalDistanceSlabSetForm(body, targets, existing).errors.targetKeys, /Bournemouth Pier is already linked to the additional distance slab set "Pier rates"/);
   assert.deepEqual(validateAdditionalDistanceSlabSetForm(body, targets, existing, "set-1").errors, {});
 });
 
@@ -657,10 +663,10 @@ test("legacy airport-specific slab sets are preserved as one additional set per 
     ]
   };
   const resolved = resolveAdditionalDistanceSlabSets(legacy);
-  assert.deepEqual(resolved.map((set) => [set.id, set.name, set.target]), [
-    ["legacy-1", "South coast", { type: "airport", id: "rm-boh" }],
-    ["legacy-1--rm-sou", "South coast", { type: "airport", id: "rm-sou" }],
-    ["legacy-2", "Unlinked", { type: "airport", id: "" }]
+  assert.deepEqual(resolved.map((set) => [set.id, set.name, set.targets]), [
+    ["legacy-1", "South coast", [{ type: "airport", id: "rm-boh" }]],
+    ["legacy-1--rm-sou", "South coast", [{ type: "airport", id: "rm-sou" }]],
+    ["legacy-2", "Unlinked", []]
   ]);
   for (const set of resolved) assert.deepEqual(set.distanceSlabs, slabs);
   resolved[0].distanceSlabs[0].ratePerMile = "99";
@@ -672,6 +678,14 @@ test("legacy airport-specific slab sets are preserved as one additional set per 
   assert.deepEqual(saved.distanceSlabs, legacy.distanceSlabs, "base slabs are untouched");
   assert.equal(legacy.airportDistanceSlabSets?.length, 2, "the source configuration is not mutated");
   assert.deepEqual(resolveAdditionalDistanceSlabSets({ ...legacy, additionalDistanceSlabSets: [] }), [], "saved current sets take precedence over legacy data");
+});
+
+test("additional slab sets saved with a single target are read as a one-item target list", () => {
+  const configuration: FareSettingsConfiguration = {
+    ...EMPTY_FARE_SETTINGS,
+    additionalDistanceSlabSets: [{ id: "set-1", name: "Pier", target: { type: "poi", id: "poi-uuid-1" }, distanceSlabs: [{ startMiles: "0", endMiles: "", ratePerMile: "2" }] }]
+  };
+  assert.deepEqual(resolveAdditionalDistanceSlabSets(configuration).map((set) => set.targets), [[{ type: "poi", id: "poi-uuid-1" }]]);
 });
 
 const discountTargets: ManagedSlabTarget[] = [

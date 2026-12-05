@@ -58,13 +58,17 @@ export type ManagedSlabTarget = AdditionalSlabTarget & { displayName: string; ce
 export type AdditionalDistanceSlabSet = {
   id: string;
   name: string;
-  target: AdditionalSlabTarget;
+  /** Every managed airport or POI this set is linked to. Each target may belong to only one set. */
+  targets: AdditionalSlabTarget[];
   distanceSlabs: DistanceSlab[];
 };
 
+/** Set shape saved before one set could link several targets; read only and converted on load. */
+export type LegacyAdditionalDistanceSlabSet = Omit<AdditionalDistanceSlabSet, "targets"> & { target: AdditionalSlabTarget };
+
 export type AdditionalDistanceSlabSetFormValues = {
   name: string;
-  targetKey: string;
+  targetKeys: string[];
   distanceSlabs: DistanceSlab[];
 };
 
@@ -186,7 +190,7 @@ export type FareSettingsConfiguration = {
   distanceSlabs: DistanceSlab[];
   /** Legacy key; superseded by additionalDistanceSlabSets. */
   airportDistanceSlabSets?: AirportDistanceSlabSet[];
-  additionalDistanceSlabSets?: AdditionalDistanceSlabSet[];
+  additionalDistanceSlabSets?: Array<AdditionalDistanceSlabSet | LegacyAdditionalDistanceSlabSet>;
   deadMileage: DeadMileageSettings;
   minimumFareRules: MinimumFareRule[];
   fixedFares: FixedFareRule[];
@@ -609,14 +613,16 @@ export function parseAdditionalSlabTargetKey(value: string): AdditionalSlabTarge
  */
 export function resolveAdditionalDistanceSlabSets(configuration: FareSettingsConfiguration): AdditionalDistanceSlabSet[] {
   if (Array.isArray(configuration.additionalDistanceSlabSets)) {
-    return configuration.additionalDistanceSlabSets;
+    return configuration.additionalDistanceSlabSets.map((set) => "targets" in set
+      ? set
+      : { id: set.id, name: set.name, targets: set.target.id ? [set.target] : [], distanceSlabs: set.distanceSlabs });
   }
   return (configuration.airportDistanceSlabSets ?? []).flatMap((set) => {
     const airportIds = set.airportIds.length ? set.airportIds : [""];
     return airportIds.map((airportId, index) => ({
       id: index === 0 ? set.id : `${set.id}--${airportId}`,
       name: set.name,
-      target: { type: "airport" as const, id: airportId },
+      targets: airportId ? [{ type: "airport" as const, id: airportId }] : [],
       distanceSlabs: set.distanceSlabs.map((slab) => ({ ...slab }))
     }));
   });
@@ -631,14 +637,20 @@ export function withAdditionalDistanceSlabSets(
   return { ...rest, additionalDistanceSlabSets: sets };
 }
 
+/** Ticked airport/POI keys from a form post: one tick arrives as a string, several as an array. */
+export function submittedTargetKeys(value: unknown): string[] {
+  const items: unknown[] = Array.isArray(value) ? value : [value];
+  return [...new Set(items.flatMap((item) => typeof item === "string" && item.trim() ? [item.trim()] : []))];
+}
+
 export type AdditionalDistanceSlabSetValidation = {
   values: AdditionalDistanceSlabSetFormValues;
-  target: AdditionalSlabTarget | null;
+  targets: AdditionalSlabTarget[] | null;
   errors: Record<string, string>;
 };
 
 /**
- * Each set links exactly one managed airport or POI by internal RideMatrix ID, and each target may be
+ * Each set links one or more managed airports or POIs by internal RideMatrix ID, and each target may be
  * linked to at most one set. Slab rules are identical to the base Distance Slabs validation.
  */
 export function validateAdditionalDistanceSlabSetForm(
@@ -649,34 +661,33 @@ export function validateAdditionalDistanceSlabSetForm(
 ): AdditionalDistanceSlabSetValidation {
   const body = submitted && typeof submitted === "object" ? submitted as Record<string, unknown> : {};
   const name = typeof body.name === "string" ? body.name.trim() : "";
-  const targetKey = typeof body.targetKey === "string" ? body.targetKey.trim() : "";
+  const targetKeys = submittedTargetKeys(body.targetKeys);
   const slabValidation = validateDistanceSlabsForm({ distanceSlabs: body.distanceSlabs });
   const errors: Record<string, string> = { ...slabValidation.errors };
 
   if (!name || name.length > 160) errors.name = "Enter a set name no longer than 160 characters.";
 
-  let target: AdditionalSlabTarget | null = null;
-  if (!targetKey) {
-    errors.targetKey = "Select the POI or place to link this set to.";
-  } else {
-    const parsed = parseAdditionalSlabTargetKey(targetKey);
+  const linked: AdditionalSlabTarget[] = [];
+  if (!targetKeys.length) errors.targetKeys = "Select at least one airport or POI to link this set to.";
+  for (const key of targetKeys) {
+    const parsed = parseAdditionalSlabTargetKey(key);
     const managed = parsed && targets.find((item) => item.type === parsed.type && item.id === parsed.id);
-    if (!parsed || !managed) {
-      errors.targetKey = "The selected airport or POI is missing or no longer available. Select an active managed airport or POI; no other location is substituted.";
-    } else {
-      const conflict = existingSets.find((set) =>
-        set.id !== editingId && set.target.type === managed.type && set.target.id === managed.id);
-      if (conflict) {
-        errors.targetKey = `${managed.displayName} is already linked to the additional distance slab set "${conflict.name}". Each airport or POI can be linked to only one set.`;
-      } else {
-        target = { type: managed.type, id: managed.id };
-      }
+    if (!managed) {
+      errors.targetKeys = "A selected airport or POI is missing or no longer available. Select only active managed airports or POIs; no other location is substituted.";
+      break;
     }
+    const conflict = existingSets.find((set) => set.id !== editingId &&
+      set.targets.some((item) => item.type === managed.type && item.id === managed.id));
+    if (conflict) {
+      errors.targetKeys = `${managed.displayName} is already linked to the additional distance slab set "${conflict.name}". Each airport or POI can be linked to only one set.`;
+      break;
+    }
+    linked.push({ type: managed.type, id: managed.id });
   }
 
   return {
-    values: { name, targetKey, distanceSlabs: slabValidation.distanceSlabs },
-    target: Object.keys(errors).length ? null : target,
+    values: { name, targetKeys, distanceSlabs: slabValidation.distanceSlabs },
+    targets: Object.keys(errors).length ? null : linked,
     errors
   };
 }

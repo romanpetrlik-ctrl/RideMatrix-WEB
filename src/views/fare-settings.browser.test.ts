@@ -369,8 +369,8 @@ async function renderAdditionalSlabEditor(baseSlabs: Array<{ startMiles: string;
     additionalEditor: {
       id: "",
       name: "",
-      targetKey: "",
-      unavailableTargetLabel: "",
+      targetKeys: [],
+      unavailableTargets: [],
       distanceSlabs: [{ startMiles: "", endMiles: "", ratePerMile: "" }]
     },
     additionalRemoveSet: null,
@@ -419,7 +419,7 @@ test("additional slab editor copies base slabs into the shared editor with the s
     await page.addScriptTag({ path: path.join(process.cwd(), "public/js/distance-slab-calculator.js") });
     await page.addScriptTag({ path: path.join(process.cwd(), "public/js/fare-settings.js") });
 
-    assert.equal(await page.getByLabel("Select POI or Place to link it").isVisible(), true);
+    assert.equal(await page.getByRole("group", { name: "Airports and POIs to link" }).isVisible(), true);
     assert.equal(await page.getByLabel("Test distance (miles)").isVisible(), true);
     assert.equal(await page.locator("[data-distance-slab]").count(), 1);
 
