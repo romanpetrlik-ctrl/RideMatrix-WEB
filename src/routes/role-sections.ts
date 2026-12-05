@@ -53,6 +53,9 @@ import {
   validateRadiusLocationDiscountForm,
   validateMinimumFareRuleForm,
   resolveAdditionalDistanceSlabSets,
+  submittedTargetKeys,
+  resolveLocationDiscountRules,
+  resolveRadiusLocationDiscountRules,
   validateAdditionalDistanceSlabSetForm,
   validateDistanceSlabsForm,
   withAdditionalDistanceSlabSets,
@@ -736,7 +739,7 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
         endMiles: escapeHtml(slab.endMiles),
         ratePerMile: escapeHtml(slab.ratePerMile)
       }));
-      const describeTarget = (target: AdditionalDistanceSlabSet["target"]) => {
+      const describeTarget = (target: AdditionalDistanceSlabSet["targets"][number]) => {
         const managed = slabTargets.find((item) => item.type === target.type && item.id === target.id);
         const kind = target.type === "airport" ? "Airport" : "POI";
         return managed
@@ -748,9 +751,14 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
               : "Not linked — edit this set to link an airport or POI."
           };
       };
+      const describeTargets = (targets: AdditionalDistanceSlabSet["targets"]) => {
+        if (!targets.length) return { available: false, label: "Not linked — edit this set to link at least one airport or POI." };
+        const described = targets.map(describeTarget);
+        return { available: described.every((item) => item.available), label: described.map((item) => item.label).join(", ") };
+      };
       const additionalSetRecords = isAdditionalSlabsPage ? resolveAdditionalDistanceSlabSets(configuration) : [];
       const additionalSets = additionalSetRecords.map((set) => {
-        const target = describeTarget(set.target);
+        const target = describeTargets(set.targets);
         const finalSlab = set.distanceSlabs[set.distanceSlabs.length - 1];
         return {
           id: escapeHtml(set.id),
@@ -767,34 +775,38 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
         ? additionalSets.find((set) => set.id === escapeHtml(renderOptions.additionalRemoveSetId ?? ""))
         : undefined;
       const editorForm = isAdditionalSlabsPage ? renderOptions.additionalSetForm : undefined;
-      const editorUnavailableTarget = editorForm && editorForm.targetKey &&
-        !slabTargets.some((target) => additionalSlabTargetKey(target) === editorForm.targetKey)
-        ? (() => {
-          const [type, ...rest] = editorForm.targetKey.split(":");
-          const id = rest.join(":");
-          const kind = type === "airport" ? "airport" : type === "poi" ? "POI" : "location";
-          return escapeHtml(id ? `Unavailable ${kind} — internal ID ${id}` : `Unavailable location — ${editorForm.targetKey}`);
-        })()
-        : "";
+      const editorUnavailableTargets = editorForm
+        ? editorForm.targetKeys
+          .filter((key) => !slabTargets.some((target) => additionalSlabTargetKey(target) === key))
+          .map((key) => {
+            const [type, ...rest] = key.split(":");
+            const id = rest.join(":");
+            const kind = type === "airport" ? "airport" : type === "poi" ? "POI" : "location";
+            return {
+              key: escapeHtml(key),
+              label: escapeHtml(id ? `Unavailable ${kind} — internal ID ${id}` : `Unavailable location — ${key}`)
+            };
+          })
+        : [];
       const additionalEditor = editorForm
         ? {
           id: escapeHtml(renderOptions.additionalSetFormId ?? ""),
           name: escapeHtml(editorForm.name),
-          targetKey: escapeHtml(editorForm.targetKey),
-          unavailableTargetLabel: editorUnavailableTarget,
+          targetKeys: editorForm.targetKeys.map((key) => escapeHtml(key)),
+          unavailableTargets: editorUnavailableTargets,
           distanceSlabs: escapeSlabs(editorForm.distanceSlabs)
         }
         : null;
       const locationDiscounts = isDiscountPage
-        ? (configuration.locationDiscounts ?? []).map((rule) => {
-          const target = describeTarget(rule.location);
+        ? resolveLocationDiscountRules(configuration).map((rule) => {
+          const target = describeTargets(rule.locations);
           return {
             id: escapeHtml(rule.id),
             urlId: escapeHtml(encodeURIComponent(rule.id)),
             name: escapeHtml(rule.name),
             locationLabel: target.label,
             locationAvailable: target.available,
-            locationId: escapeHtml(rule.location.id),
+            locationId: escapeHtml(rule.locations.map((item) => item.id).join(", ")),
             precisionLabel: rule.postcodePrecision === "full" ? "Full postcode" : "Outward code",
             postcodes: rule.postcodes.map(escapeHtml),
             discountPercentage: escapeHtml(rule.discountPercentage),
@@ -814,15 +826,15 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
         : rule.startDate ? `From ${rule.startDate} (no end date)`
           : rule.endDate ? `Until ${rule.endDate} (inclusive)` : "No date limits");
       const radiusDiscounts = isRadiusDiscountPage
-        ? (configuration.radiusLocationDiscounts ?? []).map((rule) => {
-          const target = describeTarget(rule.location);
+        ? resolveRadiusLocationDiscountRules(configuration).map((rule) => {
+          const target = describeTargets(rule.locations);
           return {
             id: escapeHtml(rule.id),
             urlId: escapeHtml(encodeURIComponent(rule.id)),
             name: escapeHtml(rule.name),
             locationLabel: target.label,
             locationAvailable: target.available,
-            locationId: escapeHtml(rule.location.id),
+            locationId: escapeHtml(rule.locations.map((item) => item.id).join(", ")),
             radiusMiles: escapeHtml(rule.radiusMiles),
             centreLabel: rule.radiusCentre === "location" ? "from this airport or POI" : "from the operational base",
             discountPercentage: escapeHtml(rule.discountPercentage),
@@ -834,38 +846,35 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
       const radiusDiscountRemove = isRadiusDiscountPage && renderOptions.radiusDiscountRemoveId
         ? radiusDiscounts.find((rule) => rule.id === escapeHtml(renderOptions.radiusDiscountRemoveId ?? "")) ?? null
         : null;
-      const unavailableLocationLabel = (locationKey: string) => locationKey &&
-        !slabTargets.some((target) => additionalSlabTargetKey(target) === locationKey)
-        ? (() => {
-          const [type, ...rest] = locationKey.split(":");
+      const unavailableLocationsFor = (keys: string[]) => keys
+        .filter((key) => !slabTargets.some((target) => additionalSlabTargetKey(target) === key))
+        .map((key) => {
+          const [type, ...rest] = key.split(":");
           const id = rest.join(":");
           const kind = type === "airport" ? "airport" : type === "poi" ? "POI" : "location";
-          return escapeHtml(id ? `Unavailable ${kind} — internal ID ${id}` : `Unavailable location — ${locationKey}`);
-        })()
-        : "";
+          return {
+            key: escapeHtml(key),
+            label: escapeHtml(id ? `Unavailable ${kind} — internal ID ${id}` : `Unavailable location — ${key}`)
+          };
+        });
+      const escapeFormFields = (form: object) => Object.fromEntries(Object.entries(form).map(([key, value]) => [
+        key,
+        Array.isArray(value) ? value.map((item) => escapeHtml(String(item))) : escapeHtml(String(value))
+      ]));
       const radiusForm = isRadiusDiscountPage ? renderOptions.radiusDiscountForm : undefined;
       const radiusDiscountEditor = radiusForm
         ? {
           id: escapeHtml(renderOptions.radiusDiscountFormId ?? ""),
-          ...Object.fromEntries(Object.entries(radiusForm).map(([key, value]) => [key, escapeHtml(value)])) as RadiusLocationDiscountFormValues,
-          unavailableLocationLabel: unavailableLocationLabel(radiusForm.locationKey)
+          ...escapeFormFields(radiusForm),
+          unavailableLocations: unavailableLocationsFor(radiusForm.locationKeys)
         }
         : null;
       const discountForm = isDiscountPage ? renderOptions.discountForm : undefined;
-      const discountUnavailableLocation = discountForm && discountForm.locationKey &&
-        !slabTargets.some((target) => additionalSlabTargetKey(target) === discountForm.locationKey)
-        ? (() => {
-          const [type, ...rest] = discountForm.locationKey.split(":");
-          const id = rest.join(":");
-          const kind = type === "airport" ? "airport" : type === "poi" ? "POI" : "location";
-          return escapeHtml(id ? `Unavailable ${kind} — internal ID ${id}` : `Unavailable location — ${discountForm.locationKey}`);
-        })()
-        : "";
       const discountEditor = discountForm
         ? {
           id: escapeHtml(renderOptions.discountFormId ?? ""),
-          ...Object.fromEntries(Object.entries(discountForm).map(([key, value]) => [key, escapeHtml(value)])) as LocationDiscountFormValues,
-          unavailableLocationLabel: discountUnavailableLocation
+          ...escapeFormFields(discountForm),
+          unavailableLocations: unavailableLocationsFor(discountForm.locationKeys)
         }
         : null;
       const managedTargets = {
@@ -992,12 +1001,12 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
     const removeTitle = "Remove additional distance slabs set";
     const blankForm = (): AdditionalDistanceSlabSetFormValues => ({
       name: "",
-      targetKey: "",
+      targetKeys: [],
       distanceSlabs: [{ startMiles: "", endMiles: "", ratePerMile: "" }]
     });
     const formFromSet = (set: AdditionalDistanceSlabSet): AdditionalDistanceSlabSetFormValues => ({
       name: set.name,
-      targetKey: set.target.id ? additionalSlabTargetKey(set.target) : "",
+      targetKeys: set.targets.map((target) => additionalSlabTargetKey(target)),
       distanceSlabs: set.distanceSlabs.map((slab) => ({ ...slab }))
     });
     // An independent snapshot of the saved base slabs: later base edits never change it.
@@ -1055,7 +1064,7 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
         const editorPage = { category, subpageTitle: existing ? editTitle : createTitle };
         const submittedForm = (): AdditionalDistanceSlabSetFormValues => ({
           name: typeof req.body?.name === "string" ? req.body.name : "",
-          targetKey: typeof req.body?.targetKey === "string" ? req.body.targetKey : "",
+          targetKeys: submittedTargetKeys(req.body?.targetKeys),
           distanceSlabs: validateDistanceSlabsForm({ distanceSlabs: req.body?.distanceSlabs }).distanceSlabs
         });
 
@@ -1099,7 +1108,7 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
           nextSets = sets.filter((set) => set.id !== existing.id);
         } else {
           const validation = validateAdditionalDistanceSlabSetForm(req.body, await loadManagedSlabTargets(), sets, existing?.id ?? "");
-          if (Object.keys(validation.errors).length || !validation.target) {
+          if (Object.keys(validation.errors).length || !validation.targets) {
             return renderFareSettingsPage(req, res, next, editorPage, {
               snapshot,
               additionalSetForm: validation.values,
@@ -1111,7 +1120,7 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
           const updated: AdditionalDistanceSlabSet = {
             id: existing?.id ?? randomUUID(),
             name: validation.values.name,
-            target: validation.target,
+            targets: validation.targets,
             distanceSlabs: validation.values.distanceSlabs
           };
           nextSets = existing ? sets.map((set) => set.id === existing.id ? updated : set) : [...sets, updated];
@@ -1152,9 +1161,9 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
     const notFound = "The location-based discount could not be found. Reload the page and try again.";
     // New rules are never enabled by default.
     const blankForm = (): LocationDiscountFormValues => ({
-      name: "", locationKey: "", postcodePrecision: "", postcodes: "", discountPercentage: "", startDate: "", endDate: "", enabled: "no"
+      name: "", locationKeys: [], postcodePrecision: "", postcodes: "", discountPercentage: "", startDate: "", endDate: "", enabled: "no"
     });
-    const rulesOf = (configuration: FareSettingsConfiguration): LocationDiscountRule[] => configuration.locationDiscounts ?? [];
+    const rulesOf = (configuration: FareSettingsConfiguration): LocationDiscountRule[] => resolveLocationDiscountRules(configuration);
 
     router.get(discountsPath, (req, res, next) => {
       void renderFareSettingsPage(req, res, next, { category });
@@ -1288,9 +1297,9 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
     const notFound = "The operational-base radius discount could not be found. Reload the page and try again.";
     // New rules are never enabled by default.
     const blankForm = (): RadiusLocationDiscountFormValues => ({
-      name: "", radiusCentre: "operational-base", locationKey: "", radiusMiles: "", discountPercentage: "", startDate: "", endDate: "", enabled: "no"
+      name: "", radiusCentre: "operational-base", locationKeys: [], radiusMiles: "", discountPercentage: "", startDate: "", endDate: "", enabled: "no"
     });
-    const rulesOf = (configuration: FareSettingsConfiguration): RadiusLocationDiscountRule[] => configuration.radiusLocationDiscounts ?? [];
+    const rulesOf = (configuration: FareSettingsConfiguration): RadiusLocationDiscountRule[] => resolveRadiusLocationDiscountRules(configuration);
 
     router.get(radiusDiscountsPath, (req, res, next) => {
       void renderFareSettingsPage(req, res, next, { category });

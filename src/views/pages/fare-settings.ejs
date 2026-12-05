@@ -234,15 +234,17 @@
                   <p id="additional-slab-name-error" class="fare-settings__field-error${errors.name ? " fare-settings__field-error--invalid" : ""}" ${errors.name ? 'role="alert"' : ""}>${errors.name || ""}</p>
                 </div>
                 <div class="fare-settings__field">
-                  <label for="additional-slab-target">Select POI or Place to link it</label>
-                  <select id="additional-slab-target" name="targetKey" required aria-invalid="${errors.targetKey || editor.unavailableTargetLabel ? "true" : "false"}" aria-describedby="additional-slab-target-help additional-slab-target-error">
-                    <option value="">Select a managed airport or POI</option>
-                    ${editor.unavailableTargetLabel ? `<option value="${editor.targetKey}" selected disabled>${editor.unavailableTargetLabel}</option>` : ""}
-                    ${managedTargets.airports.length ? `<optgroup label="Airports">${managedTargets.airports.map((target) => `<option value="${target.key}" ${editor.targetKey === target.key ? "selected" : ""}>${target.displayName}</option>`).join("")}</optgroup>` : ""}
-                    ${managedTargets.pois.length ? `<optgroup label="Points of interest">${managedTargets.pois.map((target) => `<option value="${target.key}" ${editor.targetKey === target.key ? "selected" : ""}>${target.displayName}</option>`).join("")}</optgroup>` : ""}
-                  </select>
-                  <p id="additional-slab-target-help" class="fare-settings__help">Required. Choose one managed airport (Airport Fees) or POI. The set is saved against that record's internal RideMatrix ID, not a Google label, postcode, free text or coordinates. Each airport or POI can be linked to only one set.</p>
-                  <p id="additional-slab-target-error" class="fare-settings__field-error${errors.targetKey || editor.unavailableTargetLabel ? " fare-settings__field-error--invalid" : ""}" ${errors.targetKey || editor.unavailableTargetLabel ? 'role="alert"' : ""}>${errors.targetKey || (editor.unavailableTargetLabel ? "The linked airport or POI is missing or unavailable. Select an active managed airport or POI before saving; no other location is substituted." : "")}</p>
+                  <fieldset class="fare-settings__field-group" aria-describedby="additional-slab-target-help additional-slab-target-error">
+                    <legend>Airports and POIs to link</legend>
+                    <p id="additional-slab-target-help" class="fare-settings__help">Required. Tick every managed airport (Airport Fees) or POI that should use these slabs, for example all four Heathrow terminals. Each is saved by its internal RideMatrix ID, not a Google label, postcode, free text or coordinates. An airport or POI can be linked to only one set.</p>
+                    <div class="fare-settings__target-list">
+                      ${managedTargets.airports.length ? `<p class="fare-settings__help"><strong>Airports</strong></p>${managedTargets.airports.map((target) => `<div class="form-field form-field--checkbox"><label><input type="checkbox" name="targetKeys" value="${target.key}" ${editor.targetKeys.includes(target.key) ? "checked" : ""}> ${target.displayName}</label></div>`).join("")}` : ""}
+                      ${managedTargets.pois.length ? `<p class="fare-settings__help"><strong>Points of interest</strong></p>${managedTargets.pois.map((target) => `<div class="form-field form-field--checkbox"><label><input type="checkbox" name="targetKeys" value="${target.key}" ${editor.targetKeys.includes(target.key) ? "checked" : ""}> ${target.displayName}</label></div>`).join("")}` : ""}
+                      ${editor.unavailableTargets.map((target) => `<div class="form-field form-field--checkbox"><label><input type="checkbox" name="targetKeys" value="${target.key}" checked> ${target.label} (untick to remove)</label></div>`).join("")}
+                    </div>
+                    </div>
+                    <p id="additional-slab-target-error" class="fare-settings__field-error${errors.targetKeys || editor.unavailableTargets.length ? " fare-settings__field-error--invalid" : ""}" ${errors.targetKeys || editor.unavailableTargets.length ? 'role="alert"' : ""}>${errors.targetKeys || (editor.unavailableTargets.length ? "The linked airport or POI is missing or unavailable. Untick it, or select an active managed airport or POI before saving; no other location is substituted." : "")}</p>
+                  </fieldset>
                   ${!managedTargets.airports.length && !managedTargets.pois.length ? `<p class="fare-settings__help">No managed airports or POIs are available. Add one under Toll &amp; Fees → Airport Fees or POI management first.</p>` : ""}
                 </div>
               </div>
@@ -261,7 +263,8 @@
             </form>
           `; })() : `
             <ul class="fare-settings__help-list">
-              <li>Each set is linked to exactly one managed airport or POI by its internal RideMatrix ID.</li>
+              <li>Each set is linked to one or more managed airports or POIs by their internal RideMatrix IDs.</li>
+              <li>A journey uses a set's slabs when its pick-up or drop-off airport or POI is linked to it. If the two ends are linked to different sets, the ride fare is unresolved rather than guessed.</li>
               <li>An airport or POI can be linked to only one set, so future pricing cannot meet ambiguous overrides.</li>
               <li>Sets use the same progressive slab rules and test-distance preview as the base Distance slabs. <strong>Copy base slabs data</strong> creates an independent snapshot that later base edits never overwrite.</li>
             </ul>
@@ -330,15 +333,16 @@
                   ${fieldError("name")}
                 </div>
                 <div class="fare-settings__field">
-                  <label for="discount-location">Managed airport or POI</label>
-                  <select id="discount-location" name="locationKey" required aria-invalid="${errors.locationKey || editor.unavailableLocationLabel ? "true" : "false"}" aria-describedby="discount-location-help discount-locationKey-error">
-                    <option value="">Select a managed airport or POI</option>
-                    ${editor.unavailableLocationLabel ? `<option value="${editor.locationKey}" selected disabled>${editor.unavailableLocationLabel}</option>` : ""}
-                    ${managedTargets.airports.length ? `<optgroup label="Airports">${managedTargets.airports.map((target) => `<option value="${target.key}" ${editor.locationKey === target.key ? "selected" : ""}>${target.displayName}</option>`).join("")}</optgroup>` : ""}
-                    ${managedTargets.pois.length ? `<optgroup label="Points of interest">${managedTargets.pois.map((target) => `<option value="${target.key}" ${editor.locationKey === target.key ? "selected" : ""}>${target.displayName}</option>`).join("")}</optgroup>` : ""}
-                  </select>
-                  <p id="discount-location-help" class="fare-settings__help">Saved against the record's internal RideMatrix ID, not a Google label, free text, postcode or coordinates.</p>
-                  ${errors.locationKey || !editor.unavailableLocationLabel ? fieldError("locationKey") : `<p id="discount-locationKey-error" class="fare-settings__field-error fare-settings__field-error--invalid" role="alert" data-discount-error="locationKey">The linked airport or POI is missing or unavailable. Select an active managed airport or POI before saving; no other location is substituted.</p>`}
+                  <fieldset class="fare-settings__field-group" aria-describedby="discount-location-help discount-locationKeys-error">
+                    <legend>Managed airports and POIs</legend>
+                    <p id="discount-location-help" class="fare-settings__help">Tick every airport or POI this rule covers. Each is saved by its internal RideMatrix ID, not a Google label, free text, postcode or coordinates.</p>
+                    <div class="fare-settings__target-list">
+                      ${managedTargets.airports.length ? `<p class="fare-settings__help"><strong>Airports</strong></p>${managedTargets.airports.map((target) => `<div class="form-field form-field--checkbox"><label><input type="checkbox" name="locationKeys" value="${target.key}" ${editor.locationKeys.includes(target.key) ? "checked" : ""}> ${target.displayName}</label></div>`).join("")}` : ""}
+                      ${managedTargets.pois.length ? `<p class="fare-settings__help"><strong>Points of interest</strong></p>${managedTargets.pois.map((target) => `<div class="form-field form-field--checkbox"><label><input type="checkbox" name="locationKeys" value="${target.key}" ${editor.locationKeys.includes(target.key) ? "checked" : ""}> ${target.displayName}</label></div>`).join("")}` : ""}
+                      ${editor.unavailableLocations.map((item) => `<div class="form-field form-field--checkbox"><label><input type="checkbox" name="locationKeys" value="${item.key}" checked> ${item.label} (untick to remove)</label></div>`).join("")}
+                    </div>
+                    ${errors.locationKeys || !editor.unavailableLocations.length ? fieldError("locationKeys") : `<p id="discount-locationKeys-error" class="fare-settings__field-error fare-settings__field-error--invalid" role="alert" data-discount-error="locationKeys">The linked airport or POI is missing or unavailable. Untick it, or select an active managed airport or POI before saving; no other location is substituted.</p>`}
+                  </fieldset>
                   ${!managedTargets.airports.length && !managedTargets.pois.length ? `<p class="fare-settings__help">No managed airports or POIs are available. Add one under Toll &amp; Fees → Airport Fees or POI management first.</p>` : ""}
                 </div>
                 <fieldset class="fare-settings__choice" aria-describedby="discount-precision-help discount-postcodePrecision-error">
@@ -463,15 +467,16 @@
                   ${fieldError("radiusCentre")}
                 </div>
                 <div class="fare-settings__field">
-                  <label for="radius-discount-location">Managed airport or POI</label>
-                  <select id="radius-discount-location" name="locationKey" required aria-invalid="${errors.locationKey || editor.unavailableLocationLabel ? "true" : "false"}" aria-describedby="radius-discount-location-help radius-discount-locationKey-error">
-                    <option value="">Select a managed airport or POI</option>
-                    ${editor.unavailableLocationLabel ? `<option value="${editor.locationKey}" selected disabled>${editor.unavailableLocationLabel}</option>` : ""}
-                    ${managedTargets.airports.length ? `<optgroup label="Airports">${managedTargets.airports.map((target) => `<option value="${target.key}" ${editor.locationKey === target.key ? "selected" : ""}>${target.displayName}</option>`).join("")}</optgroup>` : ""}
-                    ${managedTargets.pois.length ? `<optgroup label="Points of interest">${managedTargets.pois.map((target) => `<option value="${target.key}" ${editor.locationKey === target.key ? "selected" : ""}>${target.displayName}</option>`).join("")}</optgroup>` : ""}
-                  </select>
-                  <p id="radius-discount-location-help" class="fare-settings__help">Saved against the record's internal RideMatrix ID, not a display label, postcode or coordinates.</p>
-                  ${fieldError("locationKey")}
+                  <fieldset class="fare-settings__field-group" aria-describedby="radius-discount-location-help radius-discount-locationKeys-error">
+                    <legend>Managed airports and POIs</legend>
+                    <p id="radius-discount-location-help" class="fare-settings__help">Tick every airport or POI this radius covers. Each is saved by its internal RideMatrix ID, not a display label, postcode or coordinates.</p>
+                    <div class="fare-settings__target-list">
+                      ${managedTargets.airports.length ? `<p class="fare-settings__help"><strong>Airports</strong></p>${managedTargets.airports.map((target) => `<div class="form-field form-field--checkbox"><label><input type="checkbox" name="locationKeys" value="${target.key}" ${editor.locationKeys.includes(target.key) ? "checked" : ""}> ${target.displayName}</label></div>`).join("")}` : ""}
+                      ${managedTargets.pois.length ? `<p class="fare-settings__help"><strong>Points of interest</strong></p>${managedTargets.pois.map((target) => `<div class="form-field form-field--checkbox"><label><input type="checkbox" name="locationKeys" value="${target.key}" ${editor.locationKeys.includes(target.key) ? "checked" : ""}> ${target.displayName}</label></div>`).join("")}` : ""}
+                      ${editor.unavailableLocations.map((item) => `<div class="form-field form-field--checkbox"><label><input type="checkbox" name="locationKeys" value="${item.key}" checked> ${item.label} (untick to remove)</label></div>`).join("")}
+                    </div>
+                    ${fieldError("locationKeys")}
+                  </fieldset>
                   ${!managedTargets.airports.length && !managedTargets.pois.length ? `<p class="fare-settings__help">No managed airports or POIs are available. Add one under Toll &amp; Fees → Airport Fees or POI management first.</p>` : ""}
                 </div>
                 <div class="fare-settings__field">

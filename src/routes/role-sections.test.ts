@@ -43,6 +43,7 @@ import {
   EMPTY_FARE_SETTINGS,
   FareSettingsVersionConflictError,
   matchesMinimumFareRule,
+  type AdditionalDistanceSlabSet,
   type FareSettingsActor,
   type FareSettingsConfiguration,
   type FareSettingsSnapshot,
@@ -2139,7 +2140,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
   const additionalSlabsClient = (cookie: string) => {
     const path = "/settings/fare-settings/additional-distance-slabs";
     const getPage = (suffix = "") => fetch(`${baseUrl}${path}${suffix}`, { headers: withSession(cookie, ["superuser"]), redirect: "manual" });
-    const post = async (target: string, version: string, values: Record<string, string>) => {
+    const post = async (target: string, version: string, values: Record<string, string | string[]>) => {
       const page = await getPage();
       const body = await page.text();
       const csrfCookie = page.headers.get("set-cookie")?.match(/rm_csrf=[^;]+/)?.[0];
@@ -2147,10 +2148,14 @@ describe("role workspaces authorize against the /auth/session role contract", ()
       assert.ok(csrfCookie && token);
       const postCookie = `${cookie}; ${csrfCookie}`;
       withSession(postCookie, ["superuser"]);
+      const form = new URLSearchParams({ baseVersion: version, _csrf: token });
+      for (const [key, value] of Object.entries(values)) {
+        for (const item of Array.isArray(value) ? value : [value]) form.append(key, item);
+      }
       return fetch(`${baseUrl}${target}`, {
         method: "POST",
         headers: { cookie: postCookie, "content-type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ baseVersion: version, _csrf: token, ...values }),
+        body: form,
         redirect: "manual"
       });
     };
@@ -2179,9 +2184,9 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     assert.doesNotMatch(landing, /Configuration only — not yet used to price bookings/);
 
     const createPage = await (await getPage("/new")).text();
-    assert.match(createPage, /<label for="additional-slab-target">Select POI or Place to link it<\/label>/);
-    assert.match(createPage, /<optgroup label="Airports"><option value="airport:rm-boh" >Bournemouth Airport<\/option>/);
-    assert.match(createPage, /<optgroup label="Points of interest"><option value="poi:poi-pier" >Bournemouth Pier<\/option>/);
+    assert.match(createPage, /<legend>Airports and POIs to link<\/legend>/);
+    assert.match(createPage, /name="targetKeys" value="airport:rm-boh" > Bournemouth Airport<\/label>/);
+    assert.match(createPage, /name="targetKeys" value="poi:poi-pier" > Bournemouth Pier<\/label>/);
     assert.doesNotMatch(createPage, /Google (drop-off|pickup|POI) label/);
     assert.match(createPage, /data-copy-base-slabs data-base-slabs="\[\{&quot;startMiles&quot;:&quot;0&quot;,&quot;endMiles&quot;:&quot;10&quot;,&quot;ratePerMile&quot;:&quot;3\.00&quot;\},\{&quot;startMiles&quot;:&quot;10&quot;,&quot;endMiles&quot;:&quot;&quot;,&quot;ratePerMile&quot;:&quot;2\.70&quot;\}\]"/);
     assert.match(createPage, /Copy base slabs data/);
@@ -2191,7 +2196,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     assert.match(createPage, /Open-ended final slab — leave this blank/);
 
     // No-JavaScript fallback: copying re-renders the editor with every base slab and saves nothing.
-    const copied = await post(path, "1", { setAction: "copy-base", name: "Airport rates", targetKey: "airport:rm-boh" });
+    const copied = await post(path, "1", { setAction: "copy-base", name: "Airport rates", targetKeys: ["airport:rm-boh"] });
     assert.equal(copied.status, 200);
     const copiedBody = await copied.text();
     assert.match(copiedBody, /Base slabs copied into this editor/);
@@ -2200,23 +2205,23 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     assert.match(copiedBody, /name="distanceSlabs\[1\]\[endMiles\]" type="text" inputmode="decimal" value=""/);
     assert.match(copiedBody, /name="distanceSlabs\[1\]\[ratePerMile\]" type="text" inputmode="decimal" value="2\.70"/);
     assert.match(copiedBody, /value="Airport rates"/);
-    assert.match(copiedBody, /<option value="airport:rm-boh" selected>/);
+    assert.match(copiedBody, /value="airport:rm-boh" checked>/);
     assert.equal(fareSettings.snapshot().currentVersion, 1);
 
-    const created = await post(path, "1", { setAction: "save", name: "Airport rates", targetKey: "airport:rm-boh", ...slabFields("3.50") });
+    const created = await post(path, "1", { setAction: "save", name: "Airport rates", targetKeys: ["airport:rm-boh"], ...slabFields("3.50") });
     assert.equal(created.status, 303);
     assert.equal(created.headers.get("location"), `${path}?saved=1`);
     let config = fareSettings.snapshot().configuration;
     assert.equal(config.additionalDistanceSlabSets?.length, 1);
-    const set = config.additionalDistanceSlabSets![0];
-    assert.deepEqual(set.target, { type: "airport", id: "rm-boh" });
+    const set = config.additionalDistanceSlabSets![0] as AdditionalDistanceSlabSet;
+    assert.deepEqual(set.targets, [{ type: "airport", id: "rm-boh" }]);
     assert.equal(set.distanceSlabs[0].ratePerMile, "3.50");
     assert.deepEqual(config.distanceSlabs, baseBefore, "saving a copied set does not modify base slabs");
     assert.equal(fareSettings.snapshot().history[0].actorEmail, "bookings@romanairporttransfers.co.uk");
 
-    const poiSet = await post(path, "2", { name: "Pier rates", targetKey: "poi:poi-pier", ...slabFields("4.00") });
+    const poiSet = await post(path, "2", { name: "Pier rates", targetKeys: ["poi:poi-pier"], ...slabFields("4.00") });
     assert.equal(poiSet.status, 303);
-    assert.deepEqual(fareSettings.snapshot().configuration.additionalDistanceSlabSets![1].target, { type: "poi", id: "poi-pier" });
+    assert.deepEqual((fareSettings.snapshot().configuration.additionalDistanceSlabSets![1] as AdditionalDistanceSlabSet).targets, [{ type: "poi", id: "poi-pier" }]);
 
     const listed = await (await getPage("?saved=1")).text();
     assert.doesNotMatch(listed, /Fare settings saved/);
@@ -2231,23 +2236,23 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     const editPage = await (await getPage(`/${set.id}/edit`)).text();
     assert.match(editPage, /Edit additional distance slabs set/);
     assert.match(editPage, /value="Airport rates"/);
-    assert.match(editPage, /<option value="airport:rm-boh" selected>/);
+    assert.match(editPage, /value="airport:rm-boh" checked>/);
     assert.match(editPage, /name="distanceSlabs\[0\]\[ratePerMile\]" type="text" inputmode="decimal" value="3\.50"/);
     assert.equal((await getPage("/missing-set/edit")).status, 404);
 
-    const duplicate = await post(path, "3", { name: "Duplicate", targetKey: "airport:rm-boh", ...slabFields("5.00") });
+    const duplicate = await post(path, "3", { name: "Duplicate", targetKeys: ["airport:rm-boh"], ...slabFields("5.00") });
     assert.equal(duplicate.status, 400);
     assert.match(await duplicate.text(), /Bournemouth Airport is already linked to the additional distance slab set &quot;Airport rates&quot;/);
-    const freeText = await post(path, "3", { name: "Free text", targetKey: "Southampton Airport", ...slabFields("5.00") });
+    const freeText = await post(path, "3", { name: "Free text", targetKeys: ["Southampton Airport"], ...slabFields("5.00") });
     assert.equal(freeText.status, 400);
     assert.match(await freeText.text(), /missing or no longer available/);
-    const gapped = await post(path, "3", { name: "Gapped", targetKey: "airport:rm-sou", ...slabFields("5.00"), "distanceSlabs[1][startMiles]": "11" });
+    const gapped = await post(path, "3", { name: "Gapped", targetKeys: ["airport:rm-sou"], ...slabFields("5.00"), "distanceSlabs[1][startMiles]": "11" });
     assert.equal(gapped.status, 400);
-    const closed = await post(path, "3", { name: "Closed", targetKey: "airport:rm-sou", ...slabFields("5.00"), "distanceSlabs[1][endMiles]": "20" });
+    const closed = await post(path, "3", { name: "Closed", targetKeys: ["airport:rm-sou"], ...slabFields("5.00"), "distanceSlabs[1][endMiles]": "20" });
     assert.equal(closed.status, 400);
     assert.equal(fareSettings.snapshot().currentVersion, 3);
 
-    const edited = await post(path, "3", { setId: set.id, name: "Airport rates", targetKey: "airport:rm-boh", ...slabFields("3.75") });
+    const edited = await post(path, "3", { setId: set.id, name: "Airport rates", targetKeys: ["airport:rm-boh"], ...slabFields("3.75") });
     assert.equal(edited.status, 303);
     config = fareSettings.snapshot().configuration;
     assert.equal(config.additionalDistanceSlabSets![0].id, set.id);
@@ -2264,9 +2269,9 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     // Removing an airport makes the link unavailable; it is reported, never substituted.
     airportFees.records.splice(0, airportFees.records.length, slabAirport("rm-sou", "Southampton Airport"));
     const unavailableEdit = await (await getPage(`/${set.id}/edit`)).text();
-    assert.match(unavailableEdit, /<option value="airport:rm-boh" selected disabled>Unavailable airport — internal ID rm-boh<\/option>/);
+    assert.match(unavailableEdit, /value="airport:rm-boh" checked> Unavailable airport — internal ID rm-boh \(untick to remove\)/);
     assert.match(unavailableEdit, /The linked airport or POI is missing or unavailable/);
-    const unavailableSave = await post(path, "5", { setId: set.id, name: "Airport rates", targetKey: "airport:rm-boh", ...slabFields("3.75") });
+    const unavailableSave = await post(path, "5", { setId: set.id, name: "Airport rates", targetKeys: ["airport:rm-boh"], ...slabFields("3.75") });
     assert.equal(unavailableSave.status, 400);
     assert.match(await (await getPage()).text(), /Unavailable airport \(internal ID rm-boh\)/);
 
@@ -2283,6 +2288,37 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     assert.equal(fareSettings.snapshot().history.length, 6, "each change is appended to configuration history");
     assert.deepEqual(config.minimumFareRules, []);
     assert.deepEqual(config.fixedFares, []);
+  });
+
+  test("Additional distance slabs link several airports and POIs in one set and reject a target already in another set", async () => {
+    fareSettings.reset();
+    airportFees.reset();
+    poiManagement.reset();
+    airportFees.records.push(slabAirport("rm-lhr2", "Heathrow Terminal 2"), slabAirport("rm-lhr3", "Heathrow Terminal 3"), slabAirport("rm-boh", "Bournemouth Airport"));
+    poiManagement.pois.push(slabPoi("poi-pier", "Bournemouth Pier"));
+    const { path, getPage, post } = additionalSlabsClient("sid=additional-slabs-multi");
+
+    const created = await post(path, "0", { setAction: "save", name: "Heathrow terminals", targetKeys: ["airport:rm-lhr2", "airport:rm-lhr3"], ...slabFields("3.50") });
+    assert.equal(created.status, 303);
+    const [set] = fareSettings.snapshot().configuration.additionalDistanceSlabSets as AdditionalDistanceSlabSet[];
+    assert.deepEqual(set.targets, [{ type: "airport", id: "rm-lhr2" }, { type: "airport", id: "rm-lhr3" }]);
+
+    const landing = await (await getPage()).text();
+    assert.match(landing, /Linked to:<\/strong> Heathrow Terminal 2 <span class="fare-settings__help">\(Airport\)<\/span>, Heathrow Terminal 3 <span class="fare-settings__help">\(Airport\)<\/span>/);
+
+    const editPage = await (await getPage(`/${set.id}/edit`)).text();
+    assert.match(editPage, /value="airport:rm-lhr2" checked>/);
+    assert.match(editPage, /value="airport:rm-lhr3" checked>/);
+    assert.doesNotMatch(editPage, /value="airport:rm-boh" checked>/);
+
+    const overlapping = await post(path, "1", { name: "Overlap", targetKeys: ["airport:rm-boh", "airport:rm-lhr3"], ...slabFields("5.00") });
+    assert.equal(overlapping.status, 400);
+    assert.match(await overlapping.text(), /Heathrow Terminal 3 is already linked to the additional distance slab set &quot;Heathrow terminals&quot;/);
+    assert.equal(fareSettings.snapshot().currentVersion, 1, "a rejected set saves nothing");
+
+    const coastal = await post(path, "1", { name: "Coast", targetKeys: ["airport:rm-boh", "poi:poi-pier"], ...slabFields("4.00") });
+    assert.equal(coastal.status, 303);
+    assert.equal(fareSettings.snapshot().currentVersion, 2);
   });
 
   test("Additional distance slabs preserve legacy airport-specific sets linked to managed airport IDs", async () => {
@@ -2308,14 +2344,14 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     assert.match(landing, new RegExp(`href="${path}/legacy-set/edit"`));
     assert.match(landing, new RegExp(`href="${path}/legacy-set--rm-sou/edit"`));
     const legacyEdit = await (await getPage("/legacy-set--rm-sou/edit")).text();
-    assert.match(legacyEdit, /<option value="airport:rm-sou" selected>/);
+    assert.match(legacyEdit, /value="airport:rm-sou" checked>/);
     assert.match(legacyEdit, /value="3\.10"/);
 
-    const saved = await post(path, "1", { setId: "legacy-set", name: "Bournemouth", targetKey: "airport:rm-boh", ...slabFields("3.20") });
+    const saved = await post(path, "1", { setId: "legacy-set", name: "Bournemouth", targetKeys: ["airport:rm-boh"], ...slabFields("3.20") });
     assert.equal(saved.status, 303);
     const snapshot = fareSettings.snapshot();
     assert.equal(snapshot.configuration.airportDistanceSlabSets, undefined);
-    assert.deepEqual(snapshot.configuration.additionalDistanceSlabSets!.map((set) => [set.id, set.name, set.target.id, set.distanceSlabs[0].ratePerMile]), [
+    assert.deepEqual(snapshot.configuration.additionalDistanceSlabSets!.map((set) => [set.id, set.name, (set as AdditionalDistanceSlabSet).targets.map((target) => target.id).join(), set.distanceSlabs[0].ratePerMile]), [
       ["legacy-set", "Bournemouth", "rm-boh", "3.20"],
       ["legacy-set--rm-sou", "South coast airports", "rm-sou", "3.10"]
     ]);
@@ -2344,7 +2380,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
   const discountsClient = (cookie: string) => {
     const path = "/settings/fare-settings/location-based-discounts";
     const getPage = (suffix = "") => fetch(`${baseUrl}${path}${suffix}`, { headers: withSession(cookie, ["superuser"]), redirect: "manual" });
-    const post = async (version: string, values: Record<string, string>) => {
+    const post = async (version: string, values: Record<string, string | string[]>) => {
       const page = await getPage();
       const body = await page.text();
       const csrfCookie = page.headers.get("set-cookie")?.match(/rm_csrf=[^;]+/)?.[0];
@@ -2352,18 +2388,22 @@ describe("role workspaces authorize against the /auth/session role contract", ()
       assert.ok(csrfCookie && token);
       const postCookie = `${cookie}; ${csrfCookie}`;
       withSession(postCookie, ["superuser"]);
+      const form = new URLSearchParams({ baseVersion: version, _csrf: token });
+      for (const [key, value] of Object.entries(values)) {
+        for (const item of Array.isArray(value) ? value : [value]) form.append(key, item);
+      }
       return fetch(`${baseUrl}${path}`, {
         method: "POST",
         headers: { cookie: postCookie, "content-type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ baseVersion: version, _csrf: token, ...values }),
+        body: form,
         redirect: "manual"
       });
     };
     return { path, getPage, post };
   };
-  const discountFields = (overrides: Record<string, string> = {}) => ({
+  const discountFields = (overrides: Record<string, string | string[]> = {}) => ({
     name: "BH1 airport promotion",
-    locationKey: "airport:rm-boh",
+    locationKeys: ["airport:rm-boh"],
     postcodePrecision: "full",
     postcodes: "bh14rs\nBH2 5AA",
     discountPercentage: "10",
@@ -2410,8 +2450,8 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     const poisBefore = structuredClone(poiManagement.pois);
 
     const editor = await (await getPage("/new")).text();
-    assert.match(editor, /value="airport:rm-boh"[^>]*>Bournemouth Airport/);
-    assert.match(editor, /value="poi:poi-pier"[^>]*>Bournemouth Pier/);
+    assert.match(editor, /value="airport:rm-boh"[^>]*> Bournemouth Airport/);
+    assert.match(editor, /value="poi:poi-pier"[^>]*> Bournemouth Pier/);
 
     const created = await post("1", discountFields());
     assert.equal(created.status, 303);
@@ -2422,7 +2462,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     assert.deepEqual({ ...rule, id: "" }, {
       id: "",
       name: "BH1 airport promotion",
-      location: { type: "airport", id: "rm-boh" },
+      locations: [{ type: "airport", id: "rm-boh" }],
       postcodePrecision: "full",
       postcodes: ["BH1 4RS", "BH2 5AA"],
       discountPercentage: "10",
@@ -2486,7 +2526,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     airportFees.records.push(slabAirport("rm-boh", "Bournemouth Airport"));
     const { post } = discountsClient("sid=discounts-invalid");
 
-    const invalid = await post("0", discountFields({ postcodes: "BH1 4R", discountPercentage: "101", startDate: "2027-02-01", endDate: "2027-01-01", locationKey: "Bournemouth Airport" }));
+    const invalid = await post("0", discountFields({ postcodes: "BH1 4R", discountPercentage: "101", startDate: "2027-02-01", endDate: "2027-01-01", locationKeys: ["Bournemouth Airport"] }));
     assert.equal(invalid.status, 400);
     const invalidBody = await invalid.text();
     assert.match(invalidBody, /BH1 4R is not a valid UK full postcode/);
@@ -2520,7 +2560,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     poiManagement.reset();
     poiManagement.pois.push(slabPoi("poi-pier", "Bournemouth Pier"));
     const { post } = discountsClient("sid=discounts-enable");
-    assert.equal((await post("0", discountFields({ name: "Pier", locationKey: "poi:poi-pier" }))).status, 303);
+    assert.equal((await post("0", discountFields({ name: "Pier", locationKeys: ["poi:poi-pier"] }))).status, 303);
     const [rule] = fareSettings.snapshot().configuration.locationDiscounts!;
     poiManagement.reset();
     const rejected = await post("1", { ruleAction: "enable", ruleId: rule.id });
@@ -2570,7 +2610,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
   const radiusClient = (cookie: string) => {
     const path = "/settings/fare-settings/operational-base-radius-discounts";
     const getPage = (suffix = "") => fetch(`${baseUrl}${path}${suffix}`, { headers: withSession(cookie, ["superuser"]), redirect: "manual" });
-    const post = async (version: string, values: Record<string, string>) => {
+    const post = async (version: string, values: Record<string, string | string[]>) => {
       const page = await getPage();
       const body = await page.text();
       const csrfCookie = page.headers.get("set-cookie")?.match(/rm_csrf=[^;]+/)?.[0];
@@ -2578,10 +2618,14 @@ describe("role workspaces authorize against the /auth/session role contract", ()
       assert.ok(csrfCookie && token);
       const postCookie = `${cookie}; ${csrfCookie}`;
       withSession(postCookie, ["superuser"]);
+      const form = new URLSearchParams({ baseVersion: version, _csrf: token });
+      for (const [key, value] of Object.entries(values)) {
+        for (const item of Array.isArray(value) ? value : [value]) form.append(key, item);
+      }
       return fetch(`${baseUrl}${path}`, {
         method: "POST",
         headers: { cookie: postCookie, "content-type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ baseVersion: version, _csrf: token, ...values }),
+        body: form,
         redirect: "manual"
       });
     };
@@ -2595,9 +2639,9 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     coordinatesVerified: true,
     updatedAt: "2026-11-10T12:00:00.000Z"
   });
-  const radiusFields = (overrides: Record<string, string> = {}) => ({
+  const radiusFields = (overrides: Record<string, string | string[]> = {}) => ({
     name: "Base area to Heathrow",
-    locationKey: "airport:rm-lhr",
+    locationKeys: ["airport:rm-lhr"],
     radiusMiles: "10",
     discountPercentage: "15",
     startDate: "",
@@ -2624,7 +2668,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
 
     const editor = await (await fetch(`${baseUrl}/settings/fare-settings/operational-base-radius-discounts/new`, { headers })).text();
     assert.match(editor, /data-radius-discount-form/);
-    assert.match(editor, /value="airport:rm-lhr"[^>]*>Heathrow Airport/);
+    assert.match(editor, /value="airport:rm-lhr"[^>]*> Heathrow Airport/);
     assert.match(editor, /name="enabled" value="no" checked/, "new rules default to disabled");
     for (const semantic of [/either direction/i, /internal RideMatrix ID/i, /boundary is included/i, /no discount/i, /stack/i, /Distance Slabs/]) {
       assert.match(editor, semantic);
@@ -2643,7 +2687,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     assert.equal((await slabPost("/settings/fare-settings/distance-slabs", "0", slabFields("3.00"))).status, 303);
     const discountsPost = discountsClient("sid=radius-crud").post;
     assert.equal((await discountsPost("1", {
-      name: "Heathrow postcode promotion", locationKey: "airport:rm-lhr", postcodePrecision: "outward", postcodes: "DT1",
+      name: "Heathrow postcode promotion", locationKeys: ["airport:rm-lhr"], postcodePrecision: "outward", postcodes: "DT1",
       discountPercentage: "20", startDate: "", endDate: "", enabled: "yes"
     })).status, 303);
     const before = fareSettings.snapshot().configuration;
@@ -2656,7 +2700,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     assert.deepEqual({ ...rule, id: "" }, {
       id: "",
       name: "Base area to Heathrow",
-      location: { type: "airport", id: "rm-lhr" },
+      locations: [{ type: "airport", id: "rm-lhr" }],
       radiusMiles: "10.5",
       discountPercentage: "15",
       startDate: "",
@@ -2702,7 +2746,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     airportFees.records.push(slabAirport("rm-lhr", "Heathrow Airport"));
     const { post, getPage } = radiusClient("sid=radius-invalid");
 
-    const invalid = await post("0", radiusFields({ radiusMiles: "0", discountPercentage: "101", startDate: "2027-02-01", endDate: "2027-01-01", locationKey: "Heathrow Airport" }));
+    const invalid = await post("0", radiusFields({ radiusMiles: "0", discountPercentage: "101", startDate: "2027-02-01", endDate: "2027-01-01", locationKeys: ["Heathrow Airport"] }));
     assert.equal(invalid.status, 400);
     const invalidBody = await invalid.text();
     assert.match(invalidBody, /radius greater than 0/);

@@ -4892,6 +4892,22 @@ button:visited,
   grid-column: 1 / -1;
 }
 
+.fare-settings__field-group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fare-settings__target-list {
+  max-height: 18rem;
+  overflow-y: auto;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid #c9b79c;
+  border-radius: 0.5rem;
+  background: #fffdf9;
+}
+
 .fare-settings__field-error {
   display: none;
   margin: 0;

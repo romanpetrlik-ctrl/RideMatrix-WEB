@@ -142,6 +142,44 @@ test("ride fare charges each Distance Slab progressively, boundaries belong to t
   }
 });
 
+test("a journey touching an airport or POI linked to an additional distance slabs set prices the ride fare with that set only", () => {
+  const configuration = {
+    additionalDistanceSlabSets: [{
+      id: "set-lhr",
+      name: "Heathrow terminals",
+      targets: [{ type: "airport" as const, id: "rm-lhr" }, { type: "poi" as const, id: "poi-a" }],
+      distanceSlabs: [{ startMiles: "0", endMiles: "", ratePerMile: "3.00" }]
+    }]
+  };
+  const journey = inputs({ stops: { pickup: airportStop("rm-lhr"), vias: [], dropoff: addressStop(51.2, null) } });
+  const base = priceBooking(journey, context({ route: route("10") }));
+  const linked = priceBooking(journey, context({ configuration, route: route("10") }));
+  assert.equal(one(base.lines, "ride-fare").amount, "20.00");
+  assert.equal(one(linked.lines, "ride-fare").amount, "30.00");
+  assert.match(one(linked.lines, "ride-fare").basis, /additional distance slabs set "Heathrow terminals"/);
+  const separateCharges = (lines: PriceLine[]) => lines.filter((line) => line.type !== "ride-fare").map((line) => [line.type, line.label, line.amount, line.status]);
+  assert.deepEqual(separateCharges(linked.lines), separateCharges(base.lines), "fees and other separate charges are unchanged");
+
+  const poiDropoff = priceBooking(inputs({ stops: { pickup: addressStop(51.2, null), vias: [], dropoff: poiStop("poi-a") } }), context({ configuration, route: route("10") }));
+  assert.equal(one(poiDropoff.lines, "ride-fare").amount, "30.00");
+  const bothEnds = priceBooking(inputs({ stops: { pickup: airportStop("rm-lhr"), vias: [], dropoff: poiStop("poi-a") } }), context({ configuration, route: route("10") }));
+  assert.equal(one(bothEnds.lines, "ride-fare").amount, "30.00", "both ends linked to the same set use it once");
+});
+
+test("pick-up and drop-off linked to different additional distance slabs sets leave the ride fare unresolved", () => {
+  const configuration = {
+    additionalDistanceSlabSets: [
+      { id: "set-lhr", name: "Heathrow terminals", targets: [{ type: "airport" as const, id: "rm-lhr" }], distanceSlabs: [{ startMiles: "0", endMiles: "", ratePerMile: "3.00" }] },
+      { id: "set-lgw", name: "Gatwick terminals", targets: [{ type: "airport" as const, id: "rm-lgw" }], distanceSlabs: [{ startMiles: "0", endMiles: "", ratePerMile: "2.00" }] }
+    ]
+  };
+  const price = priceBooking(inputs({ stops: { pickup: airportStop("rm-lhr"), vias: [], dropoff: airportStop("rm-lgw") } }), context({ configuration, route: route("10") }));
+  assert.equal(one(price.lines, "ride-fare").status, "unresolved");
+  assert.match(one(price.lines, "ride-fare").basis, /"Heathrow terminals" and drop-off to "Gatwick terminals"/);
+  assert.equal(price.status, "incomplete");
+  assert.equal(price.total, null);
+});
+
 test("minimum fare applies only to the exact managed airport ID on the pickup or drop-off", () => {
   const configuration = { minimumFareRules: [{ id: "min-lhr", name: "Heathrow minimum", poiId: "rm-lhr", minimumBaseFare: "45.00" }] };
   const atHeathrow = priceBooking(inputs({ stops: { pickup: airportStop("rm-lhr"), vias: [], dropoff: addressStop(51.2, null) } }), context({ configuration }));
@@ -225,11 +263,11 @@ test("POI fees match only the selected POI ID; confirmation fees require explici
 
 test("radius discount takes exclusive precedence for its location, never falls back to postcode rules and never stacks", () => {
   const radius: RadiusLocationDiscountRule = {
-    id: "radius-lhr", name: "Local radius", location: { type: "airport", id: "rm-lhr" }, radiusMiles: "10", discountPercentage: "10",
+    id: "radius-lhr", name: "Local radius", locations: [{ type: "airport", id: "rm-lhr" }], radiusMiles: "10", discountPercentage: "10",
     startDate: "", endDate: "", enabled: true, radiusCentre: "operational-base", discountBasis: "standard-distance-slabs-base-fare"
   };
   const postcode = (id: string, airportId: string): LocationDiscountRule => ({
-    id, name: `Postcode ${id}`, location: { type: "airport", id: airportId }, postcodePrecision: "outward", postcodes: ["BH21"],
+    id, name: `Postcode ${id}`, locations: [{ type: "airport", id: airportId }], postcodePrecision: "outward", postcodes: ["BH21"],
     discountPercentage: "25", startDate: "", endDate: "", enabled: true, discountBasis: "standard-distance-slabs-base-fare"
   });
   const configuration = { radiusLocationDiscounts: [radius], locationDiscounts: [postcode("pc-lhr", "rm-lhr"), postcode("pc-lgw", "rm-lgw")] };
@@ -258,7 +296,7 @@ test("radius discount takes exclusive precedence for its location, never falls b
 
 test("discount applies to the minimum-raised ride fare and never to fees", () => {
   const radius: RadiusLocationDiscountRule = {
-    id: "radius-lhr", name: "Local radius", location: { type: "airport", id: "rm-lhr" }, radiusMiles: "10", discountPercentage: "20",
+    id: "radius-lhr", name: "Local radius", locations: [{ type: "airport", id: "rm-lhr" }], radiusMiles: "10", discountPercentage: "20",
     startDate: "", endDate: "", enabled: true, radiusCentre: "operational-base", discountBasis: "standard-distance-slabs-base-fare"
   };
   const price = priceBooking(
@@ -273,7 +311,7 @@ test("discount applies to the minimum-raised ride fare and never to fees", () =>
 
 test("customer discount replaces rather than stacks with location discounts and leaves fees unchanged", () => {
   const radius: RadiusLocationDiscountRule = {
-    id: "radius-lhr", name: "Local radius", location: { type: "airport", id: "rm-lhr" }, radiusMiles: "10", discountPercentage: "10",
+    id: "radius-lhr", name: "Local radius", locations: [{ type: "airport", id: "rm-lhr" }], radiusMiles: "10", discountPercentage: "10",
     startDate: "", endDate: "", enabled: true, radiusCentre: "operational-base", discountBasis: "standard-distance-slabs-base-fare"
   };
   const price = priceBooking(
@@ -479,7 +517,7 @@ test("an active LEZ does not charge the default standard car, and fare discounts
   const schedule = applyRoadChargeActivation(roadChargeScheduleSeeds["london-lez"], { action: "enable", verifiedOn: "2026-11-19", sourcesConfirmed: true }, { accountId: "u", email: "a@example.com" }, new Date("2026-11-20T00:00:00Z"));
   const roadChargeSchedules = { "london-lez": { scheme: "london-lez" as const, version: 3, status: "active", schedule } };
   const radius: RadiusLocationDiscountRule = {
-    id: "radius-lhr", name: "Local radius", location: { type: "airport", id: "rm-lhr" }, radiusMiles: "10", discountPercentage: "50",
+    id: "radius-lhr", name: "Local radius", locations: [{ type: "airport", id: "rm-lhr" }], radiusMiles: "10", discountPercentage: "50",
     startDate: "", endDate: "", enabled: true, radiusCentre: "operational-base", discountBasis: "standard-distance-slabs-base-fare"
   };
   const journey = { stops: { pickup: addressStop(northOfBase(2), null), vias: [], dropoff: airportStop("rm-lhr") } };

@@ -14,7 +14,7 @@
 
 Each line is separate and fees are never folded into the ride fare.
 
-- **Ride fare** – standard Distance Slabs over the passenger route miles (progressive, start-inclusive slabs, open-ended final slab, prorated fractional miles, one final rounding). An enabled minimum-fare rule applies only when the pickup or drop-off is that exact managed Airport/POI ID: `ride fare = max(slabs fare, minimum)`. Via stops do not trigger minimums or fees. Additional distance slab sets are not used.
+- **Ride fare** – standard Distance Slabs over the passenger route miles, or the slabs of an additional distance slabs set linked to the pick-up or drop-off airport or POI (both ends linked to different sets is unresolved) (progressive, start-inclusive slabs, open-ended final slab, prorated fractional miles, one final rounding). An enabled minimum-fare rule applies only when the pickup or drop-off is that exact managed Airport/POI ID: `ride fare = max(slabs fare, minimum)`. Via stops do not trigger minimums or fees. Additional distance slab sets are not used.
 - **Location discount** – `resolveJourneyLocationDiscount`: an active operational-base radius rule for the endpoint's managed ID takes exclusive precedence (inside the radius only the radius discount, outside it no discount and no postcode fallback); otherwise postcode rules apply. One discount at most, applied to the ride fare only.
 - **Airport pick-up fee / Airport drop-off fee** – from the exact selected Airport Fees record when it is the pickup or drop-off. A saved `0.00` is shown as **Configured £0.00**.
 - **POI fees** – only fees configured for the exact selected POI ID. Automatic triggers apply when the POI is the pickup or drop-off; confirmation-triggered fees apply only when the dispatcher ticks them.

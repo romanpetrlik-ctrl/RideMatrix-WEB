@@ -369,8 +369,8 @@ async function renderAdditionalSlabEditor(baseSlabs: Array<{ startMiles: string;
     additionalEditor: {
       id: "",
       name: "",
-      targetKey: "",
-      unavailableTargetLabel: "",
+      targetKeys: [],
+      unavailableTargets: [],
       distanceSlabs: [{ startMiles: "", endMiles: "", ratePerMile: "" }]
     },
     additionalRemoveSet: null,
@@ -419,7 +419,7 @@ test("additional slab editor copies base slabs into the shared editor with the s
     await page.addScriptTag({ path: path.join(process.cwd(), "public/js/distance-slab-calculator.js") });
     await page.addScriptTag({ path: path.join(process.cwd(), "public/js/fare-settings.js") });
 
-    assert.equal(await page.getByLabel("Select POI or Place to link it").isVisible(), true);
+    assert.equal(await page.getByRole("group", { name: "Airports and POIs to link" }).isVisible(), true);
     assert.equal(await page.getByLabel("Test distance (miles)").isVisible(), true);
     assert.equal(await page.locator("[data-distance-slab]").count(), 1);
 
@@ -494,8 +494,8 @@ test("location-based discount form validates client-side and keeps entered value
     managedTargets: { airports: [{ key: "airport:rm-boh", displayName: "Bournemouth Airport" }], pois: [] },
     locationDiscounts: [],
     discountEditor: {
-      id: "", name: "", locationKey: "", postcodePrecision: "", postcodes: "", discountPercentage: "",
-      startDate: "", endDate: "", enabled: "no", unavailableLocationLabel: ""
+      id: "", name: "", locationKeys: [], postcodePrecision: "", postcodes: "", discountPercentage: "",
+      startDate: "", endDate: "", enabled: "no", unavailableLocations: []
     },
     discountRemove: null,
     currentVersion: 0,
@@ -525,7 +525,7 @@ test("location-based discount form validates client-side and keeps entered value
     });
 
     await page.locator("#discount-name").fill("BH22 promotion");
-    await page.locator("#discount-location").selectOption("airport:rm-boh");
+    await page.locator('input[name="locationKeys"][value="airport:rm-boh"]').check();
     await page.locator('input[name="postcodePrecision"][value="full"]').check();
     await page.locator("#discount-postcodes").fill("BH22\nbh14rs\nBH1 4RS");
     await page.locator("#discount-percentage").fill("101");

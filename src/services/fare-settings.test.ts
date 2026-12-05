@@ -15,6 +15,7 @@ import {
   validateFixedFareRuleForm,
   validateMinimumFareRuleForm,
   resolveAdditionalDistanceSlabSets,
+  resolveLocationDiscountRules,
   validateAdditionalDistanceSlabSetForm,
   validateDistanceSlabsForm,
   withAdditionalDistanceSlabSets,
@@ -591,14 +592,14 @@ test("fixed fares reject UK postcode letters that are invalid at their positions
   assert.ok(outward.errors.originPostcode, "Q1");
 });
 
-test("additional slab sets link exactly one managed airport or POI by internal ID and apply base slab rules", () => {
+test("additional slab sets link one or more managed airports or POIs by internal ID and apply base slab rules", () => {
   const targets: ManagedSlabTarget[] = [
     { type: "airport", id: "rm-boh-internal-id", displayName: "Bournemouth Airport (BOH)" },
     { type: "poi", id: "poi-uuid-1", displayName: "Bournemouth Pier" }
   ];
   const body = (overrides: Record<string, unknown> = {}) => ({
     name: "Bournemouth Airport rates",
-    targetKey: "airport:rm-boh-internal-id",
+    targetKeys: ["airport:rm-boh-internal-id"],
     distanceSlabs: [
       { startMiles: "0", endMiles: "5", ratePerMile: "3" },
       { startMiles: "5", endMiles: "", ratePerMile: "2" }
@@ -607,15 +608,18 @@ test("additional slab sets link exactly one managed airport or POI by internal I
   });
   const ok = validateAdditionalDistanceSlabSetForm(body(), targets, []);
   assert.deepEqual(ok.errors, {});
-  assert.deepEqual(ok.target, { type: "airport", id: "rm-boh-internal-id" });
-  assert.deepEqual(validateAdditionalDistanceSlabSetForm(body({ targetKey: "poi:poi-uuid-1" }), targets, []).target, { type: "poi", id: "poi-uuid-1" });
+  assert.deepEqual(ok.targets, [{ type: "airport", id: "rm-boh-internal-id" }]);
+  assert.deepEqual(validateAdditionalDistanceSlabSetForm(body({ targetKeys: ["poi:poi-uuid-1"] }), targets, []).targets, [{ type: "poi", id: "poi-uuid-1" }]);
+  const several = validateAdditionalDistanceSlabSetForm(body({ targetKeys: ["poi:poi-uuid-1", "airport:rm-boh-internal-id", "poi:poi-uuid-1"] }), targets, []);
+  assert.deepEqual(several.errors, {});
+  assert.deepEqual(several.targets, [{ type: "poi", id: "poi-uuid-1" }, { type: "airport", id: "rm-boh-internal-id" }], "keeps the ticked order and drops duplicates");
 
-  for (const targetKey of ["", "Bournemouth Airport (BOH)", "BH23 6SE", "50.78,-1.84", "airport:missing-id", "poi:rm-boh-internal-id", ["airport:rm-boh-internal-id", "poi:poi-uuid-1"]]) {
-    const result = validateAdditionalDistanceSlabSetForm(body({ targetKey }), targets, []);
-    assert.ok(result.errors.targetKey, `rejects ${JSON.stringify(targetKey)}`);
-    assert.equal(result.target, null);
+  for (const targetKeys of [undefined, [], [""], ["Bournemouth Airport (BOH)"], ["BH23 6SE"], ["50.78,-1.84"], ["airport:missing-id"], ["poi:rm-boh-internal-id"], ["airport:rm-boh-internal-id", "airport:missing-id"]]) {
+    const result = validateAdditionalDistanceSlabSetForm(body({ targetKeys }), targets, []);
+    assert.ok(result.errors.targetKeys, `rejects ${JSON.stringify(targetKeys)}`);
+    assert.equal(result.targets, null);
   }
-  assert.match(validateAdditionalDistanceSlabSetForm(body({ targetKey: "airport:missing-id" }), targets, []).errors.targetKey, /missing or no longer available.*no other location is substituted/);
+  assert.match(validateAdditionalDistanceSlabSetForm(body({ targetKeys: ["airport:missing-id"] }), targets, []).errors.targetKeys, /missing or no longer available.*no other location is substituted/);
   assert.ok(validateAdditionalDistanceSlabSetForm(body({ name: " " }), targets, []).errors.name);
 
   const invalidSlabs: Array<[string, DistanceSlab[], string]> = [
@@ -628,20 +632,23 @@ test("additional slab sets link exactly one managed airport or POI by internal I
   for (const [label, distanceSlabs, key] of invalidSlabs) {
     const result = validateAdditionalDistanceSlabSetForm(body({ distanceSlabs }), targets, []);
     assert.ok(result.errors[key], label);
-    assert.equal(result.target, null, label);
+    assert.equal(result.targets, null, label);
   }
 });
 
-test("additional slab sets reject a target already linked to another set", () => {
-  const targets: ManagedSlabTarget[] = [{ type: "poi", id: "poi-uuid-1", displayName: "Bournemouth Pier" }];
+test("additional slab sets reject any target already linked to another set, even when other targets are free", () => {
+  const targets: ManagedSlabTarget[] = [
+    { type: "poi", id: "poi-uuid-1", displayName: "Bournemouth Pier" },
+    { type: "airport", id: "rm-boh", displayName: "Bournemouth Airport" }
+  ];
   const existing: AdditionalDistanceSlabSet[] = [{
     id: "set-1",
     name: "Pier rates",
-    target: { type: "poi", id: "poi-uuid-1" },
+    targets: [{ type: "poi", id: "poi-uuid-1" }],
     distanceSlabs: [{ startMiles: "0", endMiles: "", ratePerMile: "2" }]
   }];
-  const body = { name: "Another", targetKey: "poi:poi-uuid-1", distanceSlabs: existing[0].distanceSlabs };
-  assert.match(validateAdditionalDistanceSlabSetForm(body, targets, existing).errors.targetKey, /Bournemouth Pier is already linked to the additional distance slab set "Pier rates"/);
+  const body = { name: "Another", targetKeys: ["poi:poi-uuid-1", "airport:rm-boh"], distanceSlabs: existing[0].distanceSlabs };
+  assert.match(validateAdditionalDistanceSlabSetForm(body, targets, existing).errors.targetKeys, /Bournemouth Pier is already linked to the additional distance slab set "Pier rates"/);
   assert.deepEqual(validateAdditionalDistanceSlabSetForm(body, targets, existing, "set-1").errors, {});
 });
 
@@ -657,10 +664,10 @@ test("legacy airport-specific slab sets are preserved as one additional set per 
     ]
   };
   const resolved = resolveAdditionalDistanceSlabSets(legacy);
-  assert.deepEqual(resolved.map((set) => [set.id, set.name, set.target]), [
-    ["legacy-1", "South coast", { type: "airport", id: "rm-boh" }],
-    ["legacy-1--rm-sou", "South coast", { type: "airport", id: "rm-sou" }],
-    ["legacy-2", "Unlinked", { type: "airport", id: "" }]
+  assert.deepEqual(resolved.map((set) => [set.id, set.name, set.targets]), [
+    ["legacy-1", "South coast", [{ type: "airport", id: "rm-boh" }]],
+    ["legacy-1--rm-sou", "South coast", [{ type: "airport", id: "rm-sou" }]],
+    ["legacy-2", "Unlinked", []]
   ]);
   for (const set of resolved) assert.deepEqual(set.distanceSlabs, slabs);
   resolved[0].distanceSlabs[0].ratePerMile = "99";
@@ -674,15 +681,46 @@ test("legacy airport-specific slab sets are preserved as one additional set per 
   assert.deepEqual(resolveAdditionalDistanceSlabSets({ ...legacy, additionalDistanceSlabSets: [] }), [], "saved current sets take precedence over legacy data");
 });
 
+test("additional slab sets saved with a single target are read as a one-item target list", () => {
+  const configuration: FareSettingsConfiguration = {
+    ...EMPTY_FARE_SETTINGS,
+    additionalDistanceSlabSets: [{ id: "set-1", name: "Pier", target: { type: "poi", id: "poi-uuid-1" }, distanceSlabs: [{ startMiles: "0", endMiles: "", ratePerMile: "2" }] }]
+  };
+  assert.deepEqual(resolveAdditionalDistanceSlabSets(configuration).map((set) => set.targets), [[{ type: "poi", id: "poi-uuid-1" }]]);
+});
+
+test("location-based discount rules cover several airports or POIs and read legacy single-location rules as one-item lists", () => {
+  const result = validateLocationDiscountForm(discountForm({ locationKeys: ["airport:rm-boh", "poi:poi-pier"] }), discountTargets, []);
+  assert.deepEqual(result.errors, {});
+  assert.deepEqual(result.rule?.locations, [{ type: "airport", id: "rm-boh" }, { type: "poi", id: "poi-pier" }]);
+
+  const legacy: FareSettingsConfiguration = {
+    ...EMPTY_FARE_SETTINGS,
+    locationDiscounts: [{
+      id: "legacy",
+      name: "Legacy",
+      location: { type: "airport", id: "rm-boh" },
+      postcodePrecision: "full",
+      postcodes: ["BH1 4RS"],
+      discountPercentage: "10",
+      startDate: "",
+      endDate: "",
+      enabled: true,
+      discountBasis: "standard-distance-slabs-base-fare"
+    }]
+  };
+  assert.deepEqual(resolveLocationDiscountRules(legacy).map((rule) => rule.locations), [[{ type: "airport", id: "rm-boh" }]]);
+});
+
 const discountTargets: ManagedSlabTarget[] = [
   { type: "airport", id: "rm-boh", displayName: "Bournemouth Airport" },
   { type: "poi", id: "poi-pier", displayName: "Bournemouth Pier" }
 ];
 
-function discountForm(overrides: Record<string, string> = {}) {
+function discountForm(overrides: Record<string, string | string[]> = {}) {
   return {
     name: "BH22 airport promotion",
-    locationKey: "airport:rm-boh",
+    locationKeys: ["airport:rm-boh"],
     postcodePrecision: "full",
     postcodes: "BH1 4RS",
     discountPercentage: "10",
@@ -697,7 +735,7 @@ function discountRule(id: string, overrides: Partial<LocationDiscountRule> = {})
   return {
     id,
     name: `Rule ${id}`,
-    location: { type: "airport", id: "rm-boh" },
+    locations: [{ type: "airport", id: "rm-boh" }],
     postcodePrecision: "full",
     postcodes: ["BH1 4RS"],
     discountPercentage: "10",
@@ -718,7 +756,7 @@ test("location discount validation normalizes postcodes and stores the exact man
   assert.deepEqual(result.errors, {});
   assert.deepEqual(result.rule, {
     name: "BH22 airport promotion",
-    location: { type: "airport", id: "rm-boh" },
+    locations: [{ type: "airport", id: "rm-boh" }],
     postcodePrecision: "full",
     postcodes: ["BH1 4RS", "BH2 5AA", "SO15 1AA"],
     discountPercentage: "12.5",
@@ -750,9 +788,9 @@ test("location discount validation rejects invalid postcodes, precision mismatch
   assert.match(validateLocationDiscountForm(discountForm({ postcodePrecision: "partial" }), discountTargets, []).errors.postcodePrecision,
     /full postcodes or outward codes/);
 
-  for (const locationKey of ["", "Bournemouth Airport", "airport:unknown", "poi:rm-boh", "airport:Bournemouth Airport"]) {
-    const result = validateLocationDiscountForm(discountForm({ locationKey }), discountTargets, []);
-    assert.ok(result.errors.locationKey, `location ${JSON.stringify(locationKey)} is rejected`);
+  for (const locationKeys of [[], [""], ["Bournemouth Airport"], ["airport:unknown"], ["poi:rm-boh"], ["airport:Bournemouth Airport"], ["airport:rm-boh", "airport:unknown"]]) {
+    const result = validateLocationDiscountForm(discountForm({ locationKeys }), discountTargets, []);
+    assert.ok(result.errors.locationKeys, `location ${JSON.stringify(locationKeys)} is rejected`);
     assert.equal(result.rule, null);
   }
   assert.match(validateLocationDiscountForm(discountForm({ name: " " }), discountTargets, []).errors.name, /rule name/);
@@ -781,7 +819,7 @@ test("location discount percentages and optional validity dates are validated", 
 test("overlapping location discount rules are rejected with the conflicting rule and postcode identified", () => {
   const existing = [
     discountRule("outward-rule", { name: "BH22 area", postcodePrecision: "outward", postcodes: ["BH22"] }),
-    discountRule("full-rule", { name: "Pier postcodes", location: { type: "poi", id: "poi-pier" }, postcodes: ["BH2 5AA"], enabled: false })
+    discountRule("full-rule", { name: "Pier postcodes", locations: [{ type: "poi", id: "poi-pier" }], postcodes: ["BH2 5AA"], enabled: false })
   ];
   const coveredFull = validateLocationDiscountForm(discountForm({ postcodes: "BH22 8AB" }), discountTargets, existing);
   assert.equal(coveredFull.rule, null);
@@ -792,12 +830,12 @@ test("overlapping location discount rules are rejected with the conflicting rule
   assert.match(sameOutward.errors.postcodes, /BH22 overlaps the outward code entry BH22/);
 
   const disabledConflict = validateLocationDiscountForm(
-    discountForm({ locationKey: "poi:poi-pier", postcodePrecision: "outward", postcodes: "BH2" }), discountTargets, existing);
+    discountForm({ locationKeys: ["poi:poi-pier"], postcodePrecision: "outward", postcodes: "BH2" }), discountTargets, existing);
   assert.match(disabledConflict.errors.postcodes, /BH2 overlaps the full postcode entry BH2 5AA in the rule "Pier postcodes" \(with no date limits, currently disabled\)/);
 
   assert.deepEqual(validateLocationDiscountForm(discountForm({ postcodes: "BH2 8AB" }), discountTargets, existing).errors, {},
     "BH2 is not treated as a partial-string match for BH22");
-  assert.deepEqual(validateLocationDiscountForm(discountForm({ locationKey: "poi:poi-pier", postcodes: "BH22 8AB" }), discountTargets, existing).errors, {},
+  assert.deepEqual(validateLocationDiscountForm(discountForm({ locationKeys: ["poi:poi-pier"], postcodes: "BH22 8AB" }), discountTargets, existing).errors, {},
     "the same postcode for a different managed location is allowed");
   assert.deepEqual(validateLocationDiscountForm(discountForm({ postcodePrecision: "outward", postcodes: "BH22" }), discountTargets, existing, "outward-rule").errors, {},
     "editing a rule does not conflict with itself");
@@ -814,7 +852,7 @@ test("location discount overlap checks consider only overlapping validity period
 
 test("location discount matching uses the exact managed ID, explicit precision, and either direction", () => {
   const fullRule = discountRule("full", { postcodes: ["BH1 4RS"] });
-  const outwardRule = discountRule("outward", { location: { type: "poi", id: "poi-pier" }, postcodePrecision: "outward", postcodes: ["BH22"], discountPercentage: "7.5" });
+  const outwardRule = discountRule("outward", { locations: [{ type: "poi", id: "poi-pier" }], postcodePrecision: "outward", postcodes: ["BH22"], discountPercentage: "7.5" });
   const rules = [fullRule, outwardRule];
   const airport = { managedLocation: { type: "airport" as const, id: "rm-boh" } };
   const pier = { managedLocation: { type: "poi" as const, id: "poi-pier" } };
@@ -893,10 +931,10 @@ test("location discount configuration is preserved by other category saves and i
   assert.doesNotMatch(calculator.slice(0, calculator.indexOf("\n}\n")), /locationDiscount/i);
 });
 
-function radiusForm(overrides: Record<string, string> = {}) {
+function radiusForm(overrides: Record<string, string | string[]> = {}) {
   return {
     name: "Base area to Bournemouth Airport",
-    locationKey: "airport:rm-boh",
+    locationKeys: ["airport:rm-boh"],
     radiusMiles: "5",
     discountPercentage: "10",
     startDate: "",
@@ -910,7 +948,7 @@ function radiusRule(id: string, overrides: Partial<RadiusLocationDiscountRule> =
   return {
     id,
     name: `Radius ${id}`,
-    location: { type: "airport", id: "rm-boh" },
+    locations: [{ type: "airport", id: "rm-boh" }],
     radiusMiles: "5",
     discountPercentage: "10",
     startDate: "",
@@ -929,7 +967,7 @@ test("radius discount validation stores the exact managed ID, normalized radius 
   assert.deepEqual(result.errors, {});
   assert.deepEqual(result.rule, {
     name: "Base area to Bournemouth Airport",
-    location: { type: "airport", id: "rm-boh" },
+    locations: [{ type: "airport", id: "rm-boh" }],
     radiusMiles: "7.25",
     discountPercentage: "12.5",
     startDate: "2027-01-01",
@@ -954,9 +992,9 @@ test("radius discount validation rejects invalid radii, percentages, dates, loca
   assert.match(validateRadiusLocationDiscountForm(radiusForm({ endDate: "31/01/2027" }), discountTargets, [], true).errors.endDate ?? "", /valid end date/);
   assert.match(validateRadiusLocationDiscountForm(radiusForm({ startDate: "2027-02-01", endDate: "2027-01-31" }), discountTargets, [], true).errors.endDate ?? "",
     /cannot be before the start date/);
-  assert.match(validateRadiusLocationDiscountForm(radiusForm({ locationKey: "airport:rm-unknown" }), discountTargets, [], true).errors.locationKey ?? "",
+  assert.match(validateRadiusLocationDiscountForm(radiusForm({ locationKeys: ["airport:rm-unknown"] }), discountTargets, [], true).errors.locationKeys ?? "",
     /no other location is substituted/);
-  assert.match(validateRadiusLocationDiscountForm(radiusForm({ locationKey: "Bournemouth Airport" }), discountTargets, [], true).errors.locationKey ?? "",
+  assert.match(validateRadiusLocationDiscountForm(radiusForm({ locationKeys: ["Bournemouth Airport"] }), discountTargets, [], true).errors.locationKeys ?? "",
     /missing or no longer available/, "a display name is never accepted in place of the managed ID");
   assert.match(validateRadiusLocationDiscountForm(radiusForm({ enabled: "maybe" }), discountTargets, [], true).errors.enabled ?? "", /enabled or disabled/);
   const unverified = validateRadiusLocationDiscountForm(radiusForm(), discountTargets, [], false);
@@ -968,12 +1006,12 @@ test("radius discount validation rejects overlapping rules for the same location
   const existing = [radiusRule("current", { startDate: "2027-01-01", endDate: "2027-06-30", enabled: false })];
   const overlap = validateRadiusLocationDiscountForm(radiusForm({ startDate: "2027-06-30" }), discountTargets, existing, true);
   assert.equal(overlap.rule, null);
-  assert.match(overlap.errors.locationKey ?? "", /already has the operational-base radius discount "Radius current".*currently disabled.*cannot be stacked, combined or chosen between/);
-  assert.match(validateRadiusLocationDiscountForm(radiusForm(), discountTargets, existing, true).errors.locationKey ?? "", /overlapping validity period/,
+  assert.match(overlap.errors.locationKeys ?? "", /already has the operational-base radius discount "Radius current".*currently disabled.*cannot be stacked, combined or chosen between/);
+  assert.match(validateRadiusLocationDiscountForm(radiusForm(), discountTargets, existing, true).errors.locationKeys ?? "", /overlapping validity period/,
     "an open-ended rule overlaps every dated rule");
 
   assert.deepEqual(validateRadiusLocationDiscountForm(radiusForm({ startDate: "2027-07-01" }), discountTargets, existing, true).errors, {});
-  assert.deepEqual(validateRadiusLocationDiscountForm(radiusForm({ locationKey: "poi:poi-pier" }), discountTargets, existing, true).errors, {});
+  assert.deepEqual(validateRadiusLocationDiscountForm(radiusForm({ locationKeys: ["poi:poi-pier"] }), discountTargets, existing, true).errors, {});
   assert.deepEqual(validateRadiusLocationDiscountForm(radiusForm({ startDate: "2027-02-01" }), discountTargets, existing, true, "current").errors, {},
     "editing a rule does not conflict with itself");
 });
