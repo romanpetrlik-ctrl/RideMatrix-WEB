@@ -6835,3 +6835,27 @@ main table thead th {
     grid-template-columns: 1fr;
   }
 }
+
+.sms-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.5rem 0;
+}
+
+.sms-tag {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.2rem 0.55rem;
+  border: 1px solid #c9a27a;
+  border-radius: 999px;
+  background: #fdf7f0;
+  color: #5b3a1a;
+  cursor: pointer;
+}
+
+.sms-tag:hover,
+.sms-tag:focus-visible {
+  background: #f3e3cf;
+}
