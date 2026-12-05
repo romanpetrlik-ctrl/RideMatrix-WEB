@@ -294,7 +294,7 @@ test("radius discount takes exclusive precedence for its location, never falls b
   assert.equal(one(otherLocation.lines, "location-discount").amount, "-15.00");
 });
 
-test("discount applies to the minimum-raised ride fare and never to fees", () => {
+test("a location discount cannot take the minimum-raised ride fare below the minimum and never applies to fees", () => {
   const radius: RadiusLocationDiscountRule = {
     id: "radius-lhr", name: "Local radius", locations: [{ type: "airport", id: "rm-lhr" }], radiusMiles: "10", discountPercentage: "20",
     startDate: "", endDate: "", enabled: true, radiusCentre: "operational-base", discountBasis: "standard-distance-slabs-base-fare"
@@ -304,9 +304,22 @@ test("discount applies to the minimum-raised ride fare and never to fees", () =>
     context({ configuration: { radiusLocationDiscounts: [radius], minimumFareRules: [{ id: "m", name: "Min", poiId: "rm-lhr", minimumBaseFare: "50.00" }] } })
   );
   assert.equal(one(price.lines, "ride-fare").amount, "50.00");
-  assert.equal(one(price.lines, "location-discount").amount, "-10.00");
+  assert.equal(one(price.lines, "location-discount").amount, "0.00");
+  assert.equal(one(price.lines, "location-discount").status, "zero");
   assert.equal(one(price.lines, "airport-dropoff-fee").amount, "6.00");
-  assert.equal(price.total, "46.00");
+  assert.equal(price.total, "56.00");
+});
+
+test("a discount is limited so the ride fare stays at the minimum when the slab fare is higher", () => {
+  const price = priceBooking(
+    inputs({ customerDiscountPercentage: "20", stops: { pickup: addressStop(51.2, null), vias: [], dropoff: airportStop("rm-lhr") } }),
+    context({ configuration: { minimumFareRules: [{ id: "min-lhr", name: "Heathrow minimum", poiId: "rm-lhr", minimumBaseFare: "22.00" }] } })
+  );
+  assert.equal(one(price.lines, "ride-fare").amount, "23.00");
+  assert.equal(one(price.lines, "location-discount").amount, "-1.00");
+  assert.equal(one(price.lines, "location-discount").status, "applied");
+  assert.match(one(price.lines, "location-discount").basis, /limited so the ride fare stays at the £22\.00 minimum fare/);
+  assert.equal(price.total, "28.00");
 });
 
 test("customer discount replaces rather than stacks with location discounts and leaves fees unchanged", () => {

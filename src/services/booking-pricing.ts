@@ -12,7 +12,8 @@ import {
   validateDistanceSlabsForm,
   type AdditionalDistanceSlabSet,
   type FareSettingsConfiguration,
-  type FixedFareEndpoint
+  type FixedFareEndpoint,
+  type MinimumFareRule
 } from "./fare-settings";
 import type { PoiFeeRecord, PoiRecord } from "./poi-management";
 import { roadChargeLines, type RoadChargeLineOptions, type RoadChargeScheduleSet } from "./road-charge-pricing";
@@ -212,11 +213,7 @@ function rideFareLine(inputs: BookingPricingInputs, context: BookingPricingConte
   const slabSet = pickupSet ?? dropoffSet;
   const slabs = slabSet ? slabSet.distanceSlabs : (context.configuration.distanceSlabs ?? []);
   const slabSource = slabSet ? `additional distance slabs set "${slabSet.name}"` : "standard Distance Slabs";
-  const pickupAirport = inputs.stops.pickup.kind === "airport" ? inputs.stops.pickup.managedId : null;
-  const dropoffAirport = inputs.stops.dropoff.kind === "airport" ? inputs.stops.dropoff.managedId : null;
-  const activeAirportIds = new Set(context.airports.map((airport) => airport.id));
-  const minimumRules = (context.configuration.minimumFareRules ?? []).filter((rule) =>
-    activeAirportIds.has(rule.poiId) && (rule.poiId === pickupAirport || rule.poiId === dropoffAirport));
+  const minimumRules = matchingMinimumFareRules(inputs, context);
   const source: Record<string, unknown> = {
     fareSettingsVersion: context.fareSettingsVersion,
     distanceSlabs: slabs.map((slab) => ({ ...slab })),
@@ -280,8 +277,44 @@ function rideFareLine(inputs: BookingPricingInputs, context: BookingPricingConte
   };
 }
 
+/** Minimum-fare rules for the active managed airport on the journey's pickup or drop-off. */
+function matchingMinimumFareRules(inputs: BookingPricingInputs, context: BookingPricingContext): MinimumFareRule[] {
+  const pickupAirport = inputs.stops.pickup.kind === "airport" ? inputs.stops.pickup.managedId : null;
+  const dropoffAirport = inputs.stops.dropoff.kind === "airport" ? inputs.stops.dropoff.managedId : null;
+  const activeAirportIds = new Set(context.airports.map((airport) => airport.id));
+  return (context.configuration.minimumFareRules ?? []).filter((rule) =>
+    activeAirportIds.has(rule.poiId) && (rule.poiId === pickupAirport || rule.poiId === dropoffAirport));
+}
+
+/** The highest valid minimum base fare among the matching rules, or null when none applies. */
+function minimumFareFloor(rules: MinimumFareRule[]): bigint | null {
+  let floor: bigint | null = null;
+  for (const rule of rules) {
+    const minimum = toPennies(rule.minimumBaseFare);
+    if (minimum !== null && (floor === null || minimum > floor)) floor = minimum;
+  }
+  return floor;
+}
+
+/** A ride-fare discount, limited so the discounted ride fare never falls below the minimum fare floor. */
+function limitedRideDiscount(ridePennies: bigint, percentage: string, floor: bigint | null): { pennies: bigint; limited: boolean } {
+  const discount = percentageOfPennies(ridePennies, percentage);
+  if (floor === null) return { pennies: discount, limited: false };
+  const headroom = ridePennies > floor ? ridePennies - floor : 0n;
+  return discount > headroom ? { pennies: headroom, limited: true } : { pennies: discount, limited: false };
+}
+
+function floorNote(limited: boolean, floor: bigint | null): string {
+  return limited && floor !== null ? ` The discount is limited so the ride fare stays at the £${formatPennies(floor)} minimum fare.` : "";
+}
+
+function floorSource(limited: boolean, floor: bigint | null) {
+  return { minimumFareFloor: floor === null ? null : formatPennies(floor), limitedToMinimumFare: limited };
+}
+
 function discountLine(inputs: BookingPricingInputs, context: BookingPricingContext, ride: PriceLine): PriceLine {
   const customerDiscount = inputs.customerDiscountPercentage;
+  const floor = minimumFareFloor(matchingMinimumFareRules(inputs, context));
   const returnDiscount = context.configuration.returnRideDiscount;
   if (!customerDiscount && inputs.journeyLeg === "return" && returnDiscount?.enabled) {
     const percentage = returnDiscount.percentage;
@@ -297,14 +330,14 @@ function discountLine(inputs: BookingPricingInputs, context: BookingPricingConte
         source
       };
     }
-    const pennies = percentageOfPennies(toPennies(ride.amount)!, percentage);
+    const { pennies, limited } = limitedRideDiscount(toPennies(ride.amount)!, percentage, floor);
     return {
       type: "location-discount",
       label,
       status: pennies === 0n ? "zero" : "applied",
       amount: formatPennies(-pennies),
-      basis: `Return ride discount of ${percentage}% applied to the return ride fare (£${ride.amount}) only; fees are never discounted.`,
-      source
+      basis: `Return ride discount of ${percentage}% applied to the return ride fare (£${ride.amount}) only; fees are never discounted.${floorNote(limited, floor)}`,
+      source: { ...source, ...floorSource(limited, floor) }
     };
   }
   if (customerDiscount) {
@@ -324,14 +357,14 @@ function discountLine(inputs: BookingPricingInputs, context: BookingPricingConte
         source
       };
     }
-    const pennies = percentageOfPennies(toPennies(ride.amount)!, customerDiscount);
+    const { pennies, limited } = limitedRideDiscount(toPennies(ride.amount)!, customerDiscount, floor);
     return {
       type: "location-discount",
       label: `Customer discount (${customerDiscount}%)`,
       status: pennies === 0n ? "zero" : "applied",
       amount: formatPennies(-pennies),
-      basis: `Customer-profile discount of ${customerDiscount}% applied to the ride fare (£${ride.amount}) only; it takes precedence over location discounts, and fees are never discounted.`,
-      source
+      basis: `Customer-profile discount of ${customerDiscount}% applied to the ride fare (£${ride.amount}) only; it takes precedence over location discounts, and fees are never discounted.${floorNote(limited, floor)}`,
+      source: { ...source, ...floorSource(limited, floor) }
     };
   }
   const resolution = resolveJourneyLocationDiscount({
@@ -381,14 +414,14 @@ function discountLine(inputs: BookingPricingInputs, context: BookingPricingConte
   if (ride.status === "unresolved" || ride.amount === null) {
     return { type: "location-discount", label: `${label}: ${resolution.rule.name}`, status: "unresolved", amount: null, basis: `${describe} matches, but the ride fare it applies to is unresolved.`, source };
   }
-  const pennies = percentageOfPennies(toPennies(ride.amount)!, resolution.discountPercentage);
+  const { pennies, limited } = limitedRideDiscount(toPennies(ride.amount)!, resolution.discountPercentage, floor);
   return {
     type: "location-discount",
     label: `${label}: ${resolution.rule.name}`,
     status: pennies === 0n ? "zero" : "applied",
     amount: formatPennies(-pennies),
-    basis: `${describe} applied to the ride fare (£${ride.amount}) only; fees are never discounted.`,
-    source
+    basis: `${describe} applied to the ride fare (£${ride.amount}) only; fees are never discounted.${floorNote(limited, floor)}`,
+    source: { ...source, ...floorSource(limited, floor) }
   };
 }
 
