@@ -91,23 +91,15 @@
               <% const dataStatuses = ["Extras payable", "Ride finished"]; %>
               <% const extrasBlockFinish = Boolean(booking.extrasAmount) && !booking.extrasPaidAt; %>
               <% const quickStatuses = allowed.filter((status) => !dataStatuses.includes(status)); %>
-              <% const slideStatus = quickStatuses[0] || null; %>
-              <% if (slideStatus) { %>
-                <form method="post" action="/driver/bookings/<%= bookingKey %>/status" class="driver-slide" data-slide-form>
-                  <%- locals.csrfField || "" %>
-                  <input type="hidden" name="status" value="<%= slideStatus %>">
-                  <label class="driver-slide__label" for="slide-<%= bookingKey %>">Slide to: <strong><%= slideStatus %></strong></label>
-                  <input class="driver-slide__track" id="slide-<%= bookingKey %>" type="range" min="0" max="100" value="0" step="1" data-slide-track aria-describedby="slide-hint-<%= bookingKey %>">
-                  <p class="form-hint" id="slide-hint-<%= bookingKey %>">Slide all the way to the right to confirm, or use the buttons below.</p>
-                  <noscript><button class="driver-status-button" type="submit">Confirm: <%= slideStatus %></button></noscript>
-                </form>
-              <% } %>
               <% if (quickStatuses.length) { %>
                 <div class="driver-status-grid" role="group" aria-label="Next journey statuses">
                   <% quickStatuses.forEach((status) => { %>
                     <form method="post" action="/driver/bookings/<%= bookingKey %>/status">
                       <%- locals.csrfField || "" %>
-                      <button class="driver-status-button" type="submit" name="status" value="<%= status %>"><%= status %></button>
+                      <button class="driver-status-button" type="submit" name="status" value="<%= status %>" data-hold-confirm>
+                        <span class="driver-status-button__fill" aria-hidden="true"></span>
+                        <span class="driver-status-button__label"><%= status %></span>
+                      </button>
                     </form>
                   <% }) %>
                 </div>
@@ -179,19 +171,38 @@
             );
           });
         });
-        document.querySelectorAll("[data-slide-form]").forEach((form) => {
-          const track = form.querySelector("[data-slide-track]");
-          if (!track) return;
-          const reset = () => { track.value = "0"; };
-          track.addEventListener("change", () => {
-            if (Number(track.value) >= 95) {
-              track.disabled = true;
-              form.requestSubmit();
-            } else {
-              reset();
-            }
+        document.querySelectorAll("[data-hold-confirm]").forEach((button) => {
+          const HOLD_MS = 3000;
+          const fill = button.querySelector(".driver-status-button__fill");
+          let timer = null;
+          let startedAt = 0;
+          const tick = () => {
+            if (timer === null || !fill) return;
+            fill.style.width = `${Math.min(100, ((Date.now() - startedAt) / HOLD_MS) * 100)}%`;
+            requestAnimationFrame(tick);
+          };
+          const cancel = () => {
+            if (timer !== null) window.clearTimeout(timer);
+            timer = null;
+            button.classList.remove("is-holding");
+            if (fill) fill.style.width = "0%";
+          };
+          button.addEventListener("click", (event) => {
+            if (event.detail !== 0) event.preventDefault();
           });
-          track.addEventListener("pointerup", () => { if (Number(track.value) < 95) reset(); });
+          button.addEventListener("pointerdown", (event) => {
+            if (event.button !== 0) return;
+            event.preventDefault();
+            button.classList.add("is-holding");
+            startedAt = Date.now();
+            timer = window.setTimeout(() => {
+              timer = null;
+              button.classList.remove("is-holding");
+              button.form.requestSubmit(button);
+            }, HOLD_MS);
+            requestAnimationFrame(tick);
+          });
+          ["pointerup", "pointerleave", "pointercancel"].forEach((type) => button.addEventListener(type, cancel));
         });
       })();
       (() => {
