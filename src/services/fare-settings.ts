@@ -52,7 +52,8 @@ export type AdditionalSlabTarget = {
   id: string;
 };
 
-export type ManagedSlabTarget = AdditionalSlabTarget & { displayName: string };
+/** `centre` is the point a location-centred radius measures from; null when the managed record has no coordinates. */
+export type ManagedSlabTarget = AdditionalSlabTarget & { displayName: string; centre?: { latitude: number; longitude: number } | null };
 
 export type AdditionalDistanceSlabSet = {
   id: string;
@@ -161,12 +162,14 @@ export type RadiusLocationDiscountRule = {
   startDate: string;
   endDate: string;
   enabled: boolean;
-  radiusCentre: "operational-base";
+  /** "operational-base": distance from the operational base. "location": distance from the managed airport's pickup point or POI. */
+  radiusCentre: "operational-base" | "location";
   discountBasis: "standard-distance-slabs-base-fare";
 };
 
 export type RadiusLocationDiscountFormValues = {
   name: string;
+  radiusCentre: string;
   locationKey: string;
   radiusMiles: string;
   discountPercentage: string;
@@ -901,6 +904,7 @@ function normalizeRadiusMiles(value: string): string | null {
 export function radiusLocationDiscountRuleToForm(rule: RadiusLocationDiscountRule): RadiusLocationDiscountFormValues {
   return {
     name: rule.name,
+    radiusCentre: rule.radiusCentre,
     locationKey: rule.location.id ? additionalSlabTargetKey(rule.location) : "",
     radiusMiles: rule.radiusMiles,
     discountPercentage: rule.discountPercentage,
@@ -946,6 +950,7 @@ export function validateRadiusLocationDiscountForm(
   const body = submitted && typeof submitted === "object" ? submitted as Record<string, unknown> : {};
   const values: RadiusLocationDiscountFormValues = {
     name: submittedValue(body, "name"),
+    radiusCentre: submittedValue(body, "radiusCentre") || "operational-base",
     locationKey: submittedValue(body, "locationKey"),
     radiusMiles: submittedValue(body, "radiusMiles"),
     discountPercentage: submittedValue(body, "discountPercentage"),
@@ -970,11 +975,18 @@ export function validateRadiusLocationDiscountForm(
     location = { type: managed.type, id: managed.id };
   }
 
+  const radiusCentre = values.radiusCentre.trim();
+  if (radiusCentre !== "operational-base" && radiusCentre !== "location") {
+    errors.radiusCentre = "Choose whether the radius is measured from the operational base or from the airport or POI.";
+  }
+
   const radiusMiles = normalizeRadiusMiles(values.radiusMiles.trim());
   if (radiusMiles === null) {
     errors.radiusMiles = `Enter a radius greater than 0 and no greater than ${MAX_RADIUS_LOCATION_DISCOUNT_MILES.toFixed(3)} miles, with up to 3 decimal places.`;
-  } else if (!operationalBaseVerified) {
+  } else if (radiusCentre === "operational-base" && !operationalBaseVerified) {
     errors.radiusMiles = "The operational base has no verified coordinates. Complete or correct the existing operational-base location first; no postcode centroid or other point is substituted.";
+  } else if (radiusCentre === "location" && managed && !managed.centre) {
+    errors.locationKey = `${managed.displayName} has no coordinates, so a radius cannot be measured from it. Add coordinates to the airport or POI first.`;
   }
 
   const discountPercentage = normalizeDiscountPercentage(values.discountPercentage.trim());
@@ -998,13 +1010,14 @@ export function validateRadiusLocationDiscountForm(
   }
   const conflict = findRadiusLocationDiscountConflict({ id: editingId, location, startDate, endDate }, existingRules);
   if (conflict) {
-    errors.locationKey = `${managed!.displayName} already has the operational-base radius discount "${conflict.name}" ` +
+    const conflictKind = conflict.radiusCentre === "location" ? "location radius" : "operational-base radius";
+    errors.locationKey = `${managed!.displayName} already has the ${conflictKind} discount "${conflict.name}" ` +
       `(${describeValidity(conflict)}${conflict.enabled ? "" : ", currently disabled"}) for an overlapping validity period. ` +
       "Radius discounts for the same location cannot be stacked, combined or chosen between; change the validity dates or edit the existing rule.";
     return { values, rule: null, errors };
   }
   return {
-    values: { ...values, name, locationKey, radiusMiles, discountPercentage, startDate, endDate, enabled },
+    values: { ...values, name, radiusCentre, locationKey, radiusMiles, discountPercentage, startDate, endDate, enabled },
     rule: {
       name,
       location,
@@ -1013,7 +1026,7 @@ export function validateRadiusLocationDiscountForm(
       startDate,
       endDate,
       enabled: enabled === "yes",
-      radiusCentre: "operational-base",
+      radiusCentre: radiusCentre as RadiusLocationDiscountRule["radiusCentre"],
       discountBasis: "standard-distance-slabs-base-fare"
     },
     errors

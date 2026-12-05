@@ -628,8 +628,14 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
   const fareStore = options.fareSettingsStore ?? fareSettingsStore;
   const poiStore = options.poiManagementStore ?? poiManagementStore;
   const loadManagedSlabTargets = async (): Promise<ManagedSlabTarget[]> => [
-    ...(await airportFeesStore.list()).map((airport) => ({ type: "airport" as const, id: airport.id, displayName: airport.displayName })),
-    ...(await poiStore.listPois()).map((poi) => ({ type: "poi" as const, id: poi.id, displayName: poi.displayName }))
+    ...(await airportFeesStore.list()).map((airport) => ({
+      type: "airport" as const, id: airport.id, displayName: airport.displayName,
+      centre: { latitude: airport.pickupLatitude, longitude: airport.pickupLongitude }
+    })),
+    ...(await poiStore.listPois()).map((poi) => ({
+      type: "poi" as const, id: poi.id, displayName: poi.displayName,
+      centre: { latitude: poi.latitude, longitude: poi.longitude }
+    }))
   ];
   const loadOperationalBase = options.loadOperationalBase ?? getOperationalBase;
   const csrfGuard = requireCsrfToken({ appTitle: options.appTitle });
@@ -818,6 +824,7 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
             locationAvailable: target.available,
             locationId: escapeHtml(rule.location.id),
             radiusMiles: escapeHtml(rule.radiusMiles),
+            centreLabel: rule.radiusCentre === "location" ? "from this airport or POI" : "from the operational base",
             discountPercentage: escapeHtml(rule.discountPercentage),
             validity: describeValidity(rule),
             enabled: rule.enabled
@@ -1281,7 +1288,7 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
     const notFound = "The operational-base radius discount could not be found. Reload the page and try again.";
     // New rules are never enabled by default.
     const blankForm = (): RadiusLocationDiscountFormValues => ({
-      name: "", locationKey: "", radiusMiles: "", discountPercentage: "", startDate: "", endDate: "", enabled: "no"
+      name: "", radiusCentre: "operational-base", locationKey: "", radiusMiles: "", discountPercentage: "", startDate: "", endDate: "", enabled: "no"
     });
     const rulesOf = (configuration: FareSettingsConfiguration): RadiusLocationDiscountRule[] => configuration.radiusLocationDiscounts ?? [];
 

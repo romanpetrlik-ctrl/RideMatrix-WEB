@@ -74,12 +74,15 @@ export type DiscountPrecedence = {
 
 export type RadiusDiscountMatch = {
   status: "matched";
-  source: "operational-base-radius";
+  source: "operational-base-radius" | "location-radius";
   rule: RadiusLocationDiscountRule;
   direction: "base-area-to-location" | "location-to-base-area";
   discountPercentage: string;
   endpointDistanceMiles: string;
-  operationalBase: OperationalBaseReference;
+  /** Set for operational-base radius rules. */
+  operationalBase: OperationalBaseReference | null;
+  /** Set for location radius rules: the managed airport or POI the radius is measured from. */
+  centreLocation: AdditionalSlabTarget | null;
   precedence: DiscountPrecedence;
 };
 
@@ -97,6 +100,7 @@ export type PostcodeDiscountMatch = {
 export type JourneyDiscountUnresolvedReason =
   | "invalid-service-date"
   | "operational-base-unverified"
+  | "missing-centre-coordinates"
   | "missing-endpoint-coordinates"
   | "missing-postcode"
   | "ambiguous-rules";
@@ -110,7 +114,8 @@ export type JourneyDiscountResolution =
 const unresolvedMessages: Record<JourneyDiscountUnresolvedReason, string> = {
   "invalid-service-date": "The location discount could not be resolved because the service date is missing or invalid.",
   "operational-base-unverified": "The operational-base radius discount could not be resolved because the operational base has no verified coordinates.",
-  "missing-endpoint-coordinates": "The operational-base radius discount could not be resolved because the other journey endpoint has missing or invalid coordinates.",
+  "missing-centre-coordinates": "The radius discount could not be resolved because its airport or POI has no coordinates.",
+  "missing-endpoint-coordinates": "The radius discount could not be resolved because the other journey endpoint has missing or invalid coordinates.",
   "missing-postcode": "The location-based discount could not be resolved because the other journey endpoint has no valid structured postcode.",
   "ambiguous-rules": "More than one location discount matches this journey. Discounts are never stacked or chosen automatically; correct the rules."
 };
@@ -130,6 +135,8 @@ function unresolved(reason: JourneyDiscountUnresolvedReason, ruleIds: string[]):
  * - Missing/invalid coordinates, an unverified operational base, or more than one matching rule return
  *   "unresolved"; nothing is guessed, combined or stacked.
  */
+export type LocationCentre = { location: AdditionalSlabTarget; latitude: number; longitude: number };
+
 export function resolveJourneyLocationDiscount(input: {
   postcodeRules: LocationDiscountRule[];
   radiusRules: RadiusLocationDiscountRule[];
@@ -137,6 +144,8 @@ export function resolveJourneyLocationDiscount(input: {
   destination: JourneyEndpoint;
   serviceDate: string;
   operationalBase: OperationalBase | null;
+  /** Coordinates of managed airports/POIs, used as the centre of location-centred radius rules. */
+  locationCentres?: LocationCentre[];
 }): JourneyDiscountResolution {
   const { origin, destination, serviceDate } = input;
   const relevantRadius = input.radiusRules.filter((rule) =>
@@ -162,19 +171,26 @@ export function resolveJourneyLocationDiscount(input: {
   const radiusMatches: RadiusDiscountMatch[] = [];
   if (governing.length) {
     const base = input.operationalBase;
-    if (!base || !isOperationalBaseVerified(base)) {
-      return unresolved("operational-base-unverified", governing.map((rule) => rule.id));
-    }
-    const centre = { latitude: base.latitude!, longitude: base.longitude! };
-    const operationalBase: OperationalBaseReference = {
-      operatorId: base.operatorId,
-      latitude: centre.latitude,
-      longitude: centre.longitude,
-      providerPlaceId: base.providerPlaceId!,
-      updatedAt: base.updatedAt!
-    };
+    const operationalBase: OperationalBaseReference | null = base && isOperationalBaseVerified(base)
+      ? {
+        operatorId: base.operatorId,
+        latitude: base.latitude!,
+        longitude: base.longitude!,
+        providerPlaceId: base.providerPlaceId!,
+        updatedAt: base.updatedAt!
+      }
+      : null;
     const missingCoordinates: string[] = [];
     for (const rule of governing) {
+      const locationCentre = rule.radiusCentre === "location"
+        ? (input.locationCentres ?? []).find((centre) => centre.location.type === rule.location.type && centre.location.id === rule.location.id)
+        : null;
+      if (rule.radiusCentre === "location" && !locationCentre) return unresolved("missing-centre-coordinates", [rule.id]);
+      if (rule.radiusCentre === "operational-base" && !operationalBase) return unresolved("operational-base-unverified", [rule.id]);
+      const centre = locationCentre
+        ? { latitude: locationCentre.latitude, longitude: locationCentre.longitude }
+        : { latitude: operationalBase!.latitude, longitude: operationalBase!.longitude };
+      if (!validCoordinates(centre)) return unresolved("missing-centre-coordinates", [rule.id]);
       const radius = Number(rule.radiusMiles);
       const pairs: Array<[JourneyEndpoint, JourneyEndpoint, RadiusDiscountMatch["direction"]]> = [
         [destination, origin, "base-area-to-location"],
@@ -190,12 +206,13 @@ export function resolveJourneyLocationDiscount(input: {
         if (distance <= radius + RADIUS_BOUNDARY_TOLERANCE_MILES && !radiusMatches.some((match) => match.rule.id === rule.id)) {
           radiusMatches.push({
             status: "matched",
-            source: "operational-base-radius",
+            source: locationCentre ? "location-radius" : "operational-base-radius",
             rule,
             direction,
             discountPercentage: rule.discountPercentage,
             endpointDistanceMiles: roundedMiles(distance),
-            operationalBase,
+            operationalBase: locationCentre ? null : operationalBase,
+            centreLocation: locationCentre ? rule.location : null,
             precedence
           });
         }
@@ -203,6 +220,7 @@ export function resolveJourneyLocationDiscount(input: {
     }
     if (missingCoordinates.length) return unresolved("missing-endpoint-coordinates", missingCoordinates);
   }
+
 
   const postcode = matchLocationDiscount(
     input.postcodeRules.filter((rule) => !governs(rule.location)),
@@ -242,7 +260,7 @@ export type SeparatelyItemizedCharge = {
 };
 
 export type AppliedLocationDiscount = {
-  source: "operational-base-radius" | "postcode";
+  source: "operational-base-radius" | "location-radius" | "postcode";
   ruleId: string;
   ruleName: string;
   location: AdditionalSlabTarget;
@@ -251,7 +269,12 @@ export type AppliedLocationDiscount = {
   appliesTo: "standard-distance-slabs-base-fare";
   /** Positive GBP amount deducted from the standard base fare. */
   amount: string;
-  radius: null | { radiusMiles: string; endpointDistanceMiles: string; operationalBase: OperationalBaseReference };
+  radius: null | {
+    radiusMiles: string;
+    endpointDistanceMiles: string;
+    operationalBase: OperationalBaseReference | null;
+    centreLocation: AdditionalSlabTarget | null;
+  };
   postcode: null | { endpointPostcode: string; matchedEntry: string; precision: LocationDiscountRule["postcodePrecision"] };
 };
 
@@ -295,6 +318,7 @@ export type JourneyFareInput = {
   origin: JourneyEndpoint;
   destination: JourneyEndpoint;
   operationalBase: OperationalBase | null;
+  locationCentres?: LocationCentre[];
   separateCharges?: SeparatelyItemizedCharge[];
 };
 
@@ -341,7 +365,8 @@ export function calculateJourneyFare(input: JourneyFareInput): JourneyFareCalcul
     origin: input.origin,
     destination: input.destination,
     serviceDate: input.serviceDate,
-    operationalBase: input.operationalBase
+    operationalBase: input.operationalBase,
+    locationCentres: input.locationCentres
   });
   if (discount.status === "unresolved") reasons.push(discount.message);
   if (reasons.length) return { status: "unresolved", reasons, discount: discount.status === "unresolved" ? discount : null };
@@ -366,9 +391,14 @@ export function calculateJourneyFare(input: JourneyFareInput): JourneyFareCalcul
       discountPercentage: discount.discountPercentage,
       appliesTo: "standard-distance-slabs-base-fare",
       amount,
-      radius: discount.source === "operational-base-radius"
-        ? { radiusMiles: discount.rule.radiusMiles, endpointDistanceMiles: discount.endpointDistanceMiles, operationalBase: discount.operationalBase }
-        : null,
+      radius: discount.source === "postcode"
+        ? null
+        : {
+          radiusMiles: discount.rule.radiusMiles,
+          endpointDistanceMiles: discount.endpointDistanceMiles,
+          operationalBase: discount.operationalBase,
+          centreLocation: discount.centreLocation
+        },
       postcode: discount.source === "postcode"
         ? { endpointPostcode: discount.endpointPostcode, matchedEntry: discount.matchedEntry, precision: discount.rule.postcodePrecision }
         : null
