@@ -23,6 +23,14 @@ export type DriverBooking = {
   extrasPaidAt: string | null;
   airportWaitStartedAt: string | null;
   airportWaitAllowanceMinutes: number | null;
+  passengers: { adults: number; children: number };
+  luggage: { sportsEquipment: number; xlBaggage: number; lBaggage: number; cabinHandBags: number; backpacks: number };
+  childSeatRequired: boolean;
+  boosterRequired: boolean;
+  flightNumber: string | null;
+  dropoffFlightNumber: string | null;
+  paymentLabel: string | null;
+  paymentStatus: string;
 };
 
 const LIVE_TRANSITIONS: Record<string, BookingLiveStatus[]> = {
@@ -49,6 +57,19 @@ export function allowedDriverStatuses(previousStatus: string | null): BookingLiv
   return [...(LIVE_TRANSITIONS[previousStatus ?? ""] ?? [])];
 }
 
+const DRIVER_PAYMENT_LABELS: Record<string, string> = {
+  "card-online": "Online",
+  card: "Card",
+  "bank-transfer": "Bank transfer",
+  "payment-link": "Payment link",
+  "card-in-vehicle": "Pay by card in vehicle",
+  invoice: "Invoice"
+};
+
+function driverPaymentLabel(method: string | null): string | null {
+  return method ? (DRIVER_PAYMENT_LABELS[method] ?? method.replace(/-/g, " ")) : null;
+}
+
 export async function listDriverBookings(driverId: string): Promise<DriverBooking[]> {
   const result = await query<{
     id: string;
@@ -66,12 +87,28 @@ export async function listDriverBookings(driverId: string): Promise<DriverBookin
     extras_paid_at: string | null;
     airport_wait_started_at: string | null;
     airport_wait_allowance_minutes: number | null;
+    adults: number | null;
+    children: number | null;
+    sports_equipment: number | null;
+    xl_baggage: number | null;
+    l_baggage: number | null;
+    cabin_hand_bags: number | null;
+    backpacks: number | null;
+    child_seat_required: boolean | null;
+    booster_required: boolean | null;
+    flight_number: string | null;
+    dropoff_flight_number: string | null;
+    payment_method: string | null;
+    payment_status: string | null;
   }>(
     `SELECT b.id, b.reference, b.service_date, b.service_time, b.pickup, b.dropoff,
             b.live_status, b.passenger_name, b.passenger_phone, b.driver_notes,
             b.extras_description, b.extras_amount, b.extras_paid_at,
             arrival.occurred_at AS airport_wait_started_at,
-            (arrival.details->>'airportWaitingAllowanceMinutes')::integer AS airport_wait_allowance_minutes
+            (arrival.details->>'airportWaitingAllowanceMinutes')::integer AS airport_wait_allowance_minutes,
+            b.adults, b.children, b.sports_equipment, b.xl_baggage, b.l_baggage, b.cabin_hand_bags, b.backpacks,
+            b.child_seat_required, b.booster_required, b.flight_number, b.dropoff_flight_number,
+            b.payment_method, b.payment_status
        FROM customer_bookings b
        LEFT JOIN LATERAL (
          SELECT occurred_at, details
@@ -104,7 +141,21 @@ export async function listDriverBookings(driverId: string): Promise<DriverBookin
     extrasAmount: row.extras_amount === null ? null : Number(row.extras_amount).toFixed(2),
     extrasPaidAt: row.extras_paid_at,
     airportWaitStartedAt: row.airport_wait_started_at,
-    airportWaitAllowanceMinutes: row.airport_wait_allowance_minutes
+    airportWaitAllowanceMinutes: row.airport_wait_allowance_minutes,
+    passengers: { adults: row.adults ?? 0, children: row.children ?? 0 },
+    luggage: {
+      sportsEquipment: row.sports_equipment ?? 0,
+      xlBaggage: row.xl_baggage ?? 0,
+      lBaggage: row.l_baggage ?? 0,
+      cabinHandBags: row.cabin_hand_bags ?? 0,
+      backpacks: row.backpacks ?? 0
+    },
+    childSeatRequired: row.child_seat_required === true,
+    boosterRequired: row.booster_required === true,
+    flightNumber: row.flight_number,
+    dropoffFlightNumber: row.dropoff_flight_number,
+    paymentLabel: driverPaymentLabel(row.payment_method),
+    paymentStatus: row.payment_status ?? "scheduled"
   }));
 }
 

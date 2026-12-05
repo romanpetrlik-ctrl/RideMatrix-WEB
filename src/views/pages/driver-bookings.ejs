@@ -76,6 +76,25 @@
                 <div><dt>Pickup</dt><dd><%= booking.pickup %></dd></div>
                 <div><dt>Destination</dt><dd><%= booking.dropoff %></dd></div>
                 <div><dt>Service</dt><dd><%= booking.serviceDate %><%= booking.serviceTime ? ` · ${booking.serviceTime}` : "" %></dd></div>
+                <div><dt>Passengers</dt><dd><%= booking.passengers.adults %> adult<%= booking.passengers.adults === 1 ? "" : "s" %><%= booking.passengers.children ? `, ${booking.passengers.children} child${booking.passengers.children === 1 ? "" : "ren"}` : "" %></dd></div>
+                <% const luggageParts = [
+                  booking.luggage.xlBaggage ? `XL ${booking.luggage.xlBaggage}` : "",
+                  booking.luggage.lBaggage ? `L ${booking.luggage.lBaggage}` : "",
+                  booking.luggage.cabinHandBags ? `Cabin ${booking.luggage.cabinHandBags}` : "",
+                  booking.luggage.backpacks ? `Backpacks ${booking.luggage.backpacks}` : "",
+                  booking.luggage.sportsEquipment ? `Sports ${booking.luggage.sportsEquipment}` : ""
+                ].filter(Boolean); %>
+                <div><dt>Luggage</dt><dd><%= luggageParts.length ? luggageParts.join(", ") : "None" %></dd></div>
+                <% if (booking.childSeatRequired || booking.boosterRequired) { %>
+                  <div><dt>Child seat</dt><dd><%= booking.childSeatRequired ? "Child seat" : "" %><%= booking.childSeatRequired && booking.boosterRequired ? " + " : "" %><%= booking.boosterRequired ? "Booster" : "" %></dd></div>
+                <% } %>
+                <% if (booking.flightNumber) { %>
+                  <div><dt>Pickup flight</dt><dd><%= booking.flightNumber %></dd></div>
+                <% } %>
+                <% if (booking.dropoffFlightNumber) { %>
+                  <div><dt>Drop-off flight</dt><dd><%= booking.dropoffFlightNumber %></dd></div>
+                <% } %>
+                <div><dt>Payment</dt><dd><%= booking.paymentLabel || "—" %> · <%= booking.paymentStatus %></dd></div>
                 <% if (booking.passengerName || booking.passengerPhone) { %>
                   <div><dt>Passenger</dt><dd><%= booking.passengerName || "" %><%= booking.passengerPhone ? ` · ${booking.passengerPhone}` : "" %></dd></div>
                 <% } %>
