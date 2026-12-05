@@ -142,6 +142,44 @@ test("ride fare charges each Distance Slab progressively, boundaries belong to t
   }
 });
 
+test("a journey touching an airport or POI linked to an additional distance slabs set prices the ride fare with that set only", () => {
+  const configuration = {
+    additionalDistanceSlabSets: [{
+      id: "set-lhr",
+      name: "Heathrow terminals",
+      targets: [{ type: "airport" as const, id: "rm-lhr" }, { type: "poi" as const, id: "poi-a" }],
+      distanceSlabs: [{ startMiles: "0", endMiles: "", ratePerMile: "3.00" }]
+    }]
+  };
+  const journey = inputs({ stops: { pickup: airportStop("rm-lhr"), vias: [], dropoff: addressStop(51.2, null) } });
+  const base = priceBooking(journey, context({ route: route("10") }));
+  const linked = priceBooking(journey, context({ configuration, route: route("10") }));
+  assert.equal(one(base.lines, "ride-fare").amount, "20.00");
+  assert.equal(one(linked.lines, "ride-fare").amount, "30.00");
+  assert.match(one(linked.lines, "ride-fare").basis, /additional distance slabs set "Heathrow terminals"/);
+  const separateCharges = (lines: PriceLine[]) => lines.filter((line) => line.type !== "ride-fare").map((line) => [line.type, line.label, line.amount, line.status]);
+  assert.deepEqual(separateCharges(linked.lines), separateCharges(base.lines), "fees and other separate charges are unchanged");
+
+  const poiDropoff = priceBooking(inputs({ stops: { pickup: addressStop(51.2, null), vias: [], dropoff: poiStop("poi-a") } }), context({ configuration, route: route("10") }));
+  assert.equal(one(poiDropoff.lines, "ride-fare").amount, "30.00");
+  const bothEnds = priceBooking(inputs({ stops: { pickup: airportStop("rm-lhr"), vias: [], dropoff: poiStop("poi-a") } }), context({ configuration, route: route("10") }));
+  assert.equal(one(bothEnds.lines, "ride-fare").amount, "30.00", "both ends linked to the same set use it once");
+});
+
+test("pick-up and drop-off linked to different additional distance slabs sets leave the ride fare unresolved", () => {
+  const configuration = {
+    additionalDistanceSlabSets: [
+      { id: "set-lhr", name: "Heathrow terminals", targets: [{ type: "airport" as const, id: "rm-lhr" }], distanceSlabs: [{ startMiles: "0", endMiles: "", ratePerMile: "3.00" }] },
+      { id: "set-lgw", name: "Gatwick terminals", targets: [{ type: "airport" as const, id: "rm-lgw" }], distanceSlabs: [{ startMiles: "0", endMiles: "", ratePerMile: "2.00" }] }
+    ]
+  };
+  const price = priceBooking(inputs({ stops: { pickup: airportStop("rm-lhr"), vias: [], dropoff: airportStop("rm-lgw") } }), context({ configuration, route: route("10") }));
+  assert.equal(one(price.lines, "ride-fare").status, "unresolved");
+  assert.match(one(price.lines, "ride-fare").basis, /"Heathrow terminals" and drop-off to "Gatwick terminals"/);
+  assert.equal(price.status, "incomplete");
+  assert.equal(price.total, null);
+});
+
 test("minimum fare applies only to the exact managed airport ID on the pickup or drop-off", () => {
   const configuration = { minimumFareRules: [{ id: "min-lhr", name: "Heathrow minimum", poiId: "rm-lhr", minimumBaseFare: "45.00" }] };
   const atHeathrow = priceBooking(inputs({ stops: { pickup: airportStop("rm-lhr"), vias: [], dropoff: addressStop(51.2, null) } }), context({ configuration }));

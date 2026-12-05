@@ -264,6 +264,7 @@
           `; })() : `
             <ul class="fare-settings__help-list">
               <li>Each set is linked to one or more managed airports or POIs by their internal RideMatrix IDs.</li>
+              <li>A journey uses a set's slabs when its pick-up or drop-off airport or POI is linked to it. If the two ends are linked to different sets, the ride fare is unresolved rather than guessed.</li>
               <li>An airport or POI can be linked to only one set, so future pricing cannot meet ambiguous overrides.</li>
               <li>Sets use the same progressive slab rules and test-distance preview as the base Distance slabs. <strong>Copy base slabs data</strong> creates an independent snapshot that later base edits never overwrite.</li>
             </ul>

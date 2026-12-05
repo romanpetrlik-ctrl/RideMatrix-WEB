@@ -6,7 +6,9 @@ import { geodesicDistanceMiles, resolveJourneyLocationDiscount, type JourneyEndp
 import {
   calculateDistanceSlabFare,
   normalizeUkPostcode,
+  resolveAdditionalDistanceSlabSets,
   validateDistanceSlabsForm,
+  type AdditionalDistanceSlabSet,
   type FareSettingsConfiguration,
   type FixedFareEndpoint
 } from "./fare-settings";
@@ -193,9 +195,21 @@ function endpoint(stop: BookingStop): JourneyEndpoint {
   };
 }
 
+/** The additional distance slabs set linked to this stop's managed airport or POI; free-text addresses never match. */
+function linkedSlabSet(stop: BookingStop, sets: AdditionalDistanceSlabSet[]): AdditionalDistanceSlabSet | null {
+  if (stop.kind === "address" || !stop.managedId) return null;
+  const target = { type: stop.kind, id: stop.managedId };
+  return sets.find((set) => set.targets.some((item) => item.type === target.type && item.id === target.id)) ?? null;
+}
+
 function rideFareLine(inputs: BookingPricingInputs, context: BookingPricingContext): PriceLine {
   const label = "Ride fare";
-  const slabs = context.configuration.distanceSlabs ?? [];
+  const sets = resolveAdditionalDistanceSlabSets(context.configuration);
+  const pickupSet = linkedSlabSet(inputs.stops.pickup, sets);
+  const dropoffSet = linkedSlabSet(inputs.stops.dropoff, sets);
+  const slabSet = pickupSet ?? dropoffSet;
+  const slabs = slabSet ? slabSet.distanceSlabs : (context.configuration.distanceSlabs ?? []);
+  const slabSource = slabSet ? `additional distance slabs set "${slabSet.name}"` : "standard Distance Slabs";
   const pickupAirport = inputs.stops.pickup.kind === "airport" ? inputs.stops.pickup.managedId : null;
   const dropoffAirport = inputs.stops.dropoff.kind === "airport" ? inputs.stops.dropoff.managedId : null;
   const activeAirportIds = new Set(context.airports.map((airport) => airport.id));
@@ -204,14 +218,28 @@ function rideFareLine(inputs: BookingPricingInputs, context: BookingPricingConte
   const source: Record<string, unknown> = {
     fareSettingsVersion: context.fareSettingsVersion,
     distanceSlabs: slabs.map((slab) => ({ ...slab })),
+    distanceSlabsSet: slabSet ? { id: slabSet.id, name: slabSet.name } : null,
     minimumFareRules: minimumRules.map((rule) => ({ ...rule }))
   };
   if (context.route.status !== "resolved") {
     return { type: "ride-fare", label, status: "unresolved", amount: null, basis: `Route distance unavailable: ${context.route.message}`, source };
   }
   source.distanceMiles = context.route.distanceMiles;
+  if (pickupSet && dropoffSet && pickupSet.id !== dropoffSet.id) {
+    return {
+      type: "ride-fare",
+      label,
+      status: "unresolved",
+      amount: null,
+      basis: `Pick-up is linked to the additional distance slabs set "${pickupSet.name}" and drop-off to "${dropoffSet.name}"; the ride fare cannot choose between them.`,
+      source
+    };
+  }
   if (!slabs.length || Object.keys(validateDistanceSlabsForm({ distanceSlabs: slabs }).errors).length) {
-    return { type: "ride-fare", label, status: "unresolved", amount: null, basis: "No valid Distance Slabs schedule is configured in Fare Settings.", source };
+    const basis = slabSet
+      ? `The additional distance slabs set "${slabSet.name}" has no valid schedule.`
+      : "No valid Distance Slabs schedule is configured in Fare Settings.";
+    return { type: "ride-fare", label, status: "unresolved", amount: null, basis, source };
   }
   let slabFare: string;
   try {
@@ -222,7 +250,7 @@ function rideFareLine(inputs: BookingPricingInputs, context: BookingPricingConte
   }
   source.distanceSlabsFare = slabFare;
   let pennies = toPennies(slabFare)!;
-  const parts = [`${Number(context.route.distanceMiles).toFixed(2)} mi on standard Distance Slabs = £${slabFare}`];
+  const parts = [`${Number(context.route.distanceMiles).toFixed(2)} mi on ${slabSource} = £${slabFare}`];
   let governing: (typeof minimumRules)[number] | null = null;
   for (const rule of minimumRules) {
     const minimum = toPennies(rule.minimumBaseFare);
