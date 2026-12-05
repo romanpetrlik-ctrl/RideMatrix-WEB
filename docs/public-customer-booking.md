@@ -12,8 +12,11 @@ Stripe return, and calendar callback links remain on the canonical host.
 
 The optional embeddable widget remains available at `/booking-widget`. It asks
 for pickup, drop-off, date, and time and shows an indicative price range across
-active vehicle categories. It does not expose a customer-specific discount
-before email ownership is confirmed.
+active vehicle categories. Pickup and drop-off suggestions list every managed
+airport that is not archived and every managed POI that is not deleted, before
+the Google address suggestions. Choosing a managed location applies its airport
+or POI fee and location discounts, as New Booking does. It does not expose a
+customer-specific discount before email ownership is confirmed.
 
 Selecting **Book Now** opens the first-party email step. The customer enters an
 email address and confirms it with a single-use link that expires after 20

@@ -4,6 +4,8 @@ import { query, withTransaction } from "../database/connection";
 import { getEmailMessagingSettings, getStoredEmailDeliveryConfig } from "./email-templates";
 import { getBookingManagerCandidateByEmail, type BookingManagerCandidate } from "./new-bookings";
 import { getOperatorBrandingSettings } from "./operator-branding";
+import type { AirportFeeRecord } from "./airport-fees";
+import type { PoiRecord } from "./poi-management";
 
 export type WidgetJourneyDraft = {
   serviceDate: string;
@@ -14,6 +16,40 @@ export type WidgetJourneyDraft = {
   };
   estimate: { minimum: string; maximum: string };
 };
+
+/** A managed airport or POI offered in the public fare checker. Fees, notes and other internal fields are deliberately left out. */
+export type PublicManagedLocation = {
+  kind: "airport" | "poi";
+  id: string;
+  name: string;
+  category: string;
+  sides: Record<"pickup" | "dropoff", { placeId: string; label: string }>;
+};
+
+export function publicManagedLocations(reference: { airports: AirportFeeRecord[]; pois: PoiRecord[] }): PublicManagedLocation[] {
+  return [
+    ...reference.airports.map((airport): PublicManagedLocation => ({
+      kind: "airport",
+      id: airport.id,
+      name: airport.displayName,
+      category: "",
+      sides: {
+        pickup: { placeId: airport.pickupPlaceId, label: airport.pickupLocationLabel },
+        dropoff: { placeId: airport.dropoffPlaceId, label: airport.dropoffLocationLabel }
+      }
+    })),
+    ...reference.pois.map((poi): PublicManagedLocation => ({
+      kind: "poi",
+      id: poi.id,
+      name: poi.displayName,
+      category: poi.category,
+      sides: {
+        pickup: { placeId: poi.placeId, label: poi.locationLabel },
+        dropoff: { placeId: poi.placeId, label: poi.locationLabel }
+      }
+    }))
+  ];
+}
 
 export type PublicBookingFlow = {
   id: string;

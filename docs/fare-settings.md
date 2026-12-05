@@ -51,6 +51,8 @@ The error names the conflicting rule and entry. Disabled rules are included in t
 
 **Booking prices.** New Booking (`src/services/booking-pricing.ts`, see [New Booking](new-booking.md)) supplies managed airport/POI IDs, structured coordinates and postcodes, and a routed passenger distance, and applies the same radius-over-postcode precedence. Bookings created before New Booking keep text-only stops, and the booking assignment page and customer charges are unchanged.
 
+The public fare checker (`/booking-widget`) lists the same managed airports and POIs in its pickup and drop-off suggestions, so their airport/POI fees and location discounts apply to public estimates. A Google suggestion whose place ID matches a managed location is recognised as that location too.
+
 Dead miles fee settings have an **Active / Inactive** switch, a **Free radius (miles)** (default 10) and a **Rate per mile (£)**. The radius and rate are saved with an attributed Fare Settings history entry; postcode centroids are not used. Saving while the operational base is unverified is rejected.
 
 The dead miles fee is calculated on booking pricing (`priceBooking`) when it is active. Distance is the straight-line (haversine) distance from the verified operational-base coordinates to whichever of the pick-up or drop-off is nearer. Chargeable miles are `max(0, nearest − free radius)` and the fee is `chargeable miles × rate per mile`, rounded to the penny and added as its own line. Within the radius the line is £0.00 (zero); when inactive it is not applicable. Free-text addresses without verified coordinates keep the price incomplete (no geocoding is performed).
