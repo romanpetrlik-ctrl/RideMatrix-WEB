@@ -6772,6 +6772,7 @@ main table thead th {
 }
 
 .driver-status-button {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -6787,6 +6788,27 @@ main table thead th {
   line-height: 1.2;
   text-align: center;
   cursor: pointer;
+  overflow: hidden;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+
+/* Hold-to-confirm: the fill grows while the driver presses for 3 seconds. */
+.driver-status-button__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  background: rgba(91, 58, 26, 0.18);
+  pointer-events: none;
+}
+
+.driver-status-button__label {
+  position: relative;
+}
+
+.driver-status-button.is-holding {
+  border-color: #a24a1f;
 }
 
 .driver-status-button:focus-visible {
