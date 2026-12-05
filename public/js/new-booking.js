@@ -623,6 +623,15 @@
       to.querySelector("[data-address-label]").value = from.querySelector("[data-address-label]").value;
       to.querySelector("[data-address-place-id]").value = from.querySelector("[data-address-place-id]").value;
       to.querySelector("[data-address-house-name-number]").value = from.querySelector("[data-address-house-name-number]").value;
+      const placeId = from.querySelector("[data-address-place-id]").value;
+      const status = to.querySelector("[data-address-status]");
+      if (status) {
+        status.textContent = kind.value === "address" && to.querySelector("[data-address-label]").value
+          ? (placeId
+            ? "Copied from the outbound journey. The Google Place is reused; coordinates are verified on the server."
+            : "Copied from the outbound journey without a verified Google Place. Search and select the address to verify it.")
+          : status.textContent;
+      }
       kind.dispatchEvent(new Event("change", { bubbles: true }));
     };
     const reverseAddressButton = $("[data-reverse-address]");
