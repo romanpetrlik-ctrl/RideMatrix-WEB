@@ -147,7 +147,8 @@ Partner sites must be listed in `BOOKING_WIDGET_ALLOWED_ORIGINS` (comma-separate
 `https://` origins) so the browser may call `/public-booking/widget/quote` and
 `/booking-widget?fragment=1`. Requests from other origins are not allowed. The
 widget asks for pickup, drop-off, date, and time, then displays an
-indicative price range across active vehicle categories. Selecting **Book Now**
-opens the first-party email verification step. A customer is matched to an
+indicative price range across active vehicle categories. Managed airports and
+POIs are listed first in the suggestions, and their fees apply to the estimate.
+Selecting **Book Now** opens the first-party email verification step. A customer is matched to an
 active record only after confirming ownership of the email address; guest
 records are created only when the booking request is submitted.

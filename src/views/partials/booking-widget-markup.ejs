@@ -1,15 +1,28 @@
     <div class="booking-widget" data-booking-widget data-maps-key="<%= mapsBrowserApiKey %>">
       <h2>Fare checker</h2>
+      <script type="application/json" data-managed-locations><%- JSON.stringify(managedLocations).replace(/</g, "\\u003c") %></script>
       <form data-widget-form novalidate>
         <div class="booking-widget__field">
           <label for="widget-pickup">From</label>
-          <div id="widget-pickup" class="booking-widget__place" data-place-host="pickup"></div>
-          <p class="booking-widget__place-label" data-place-label="pickup">Select a pickup address from the suggestions.</p>
+          <div class="booking-widget__combobox">
+            <input id="widget-pickup" type="text" role="combobox" autocomplete="off" spellcheck="false" aria-autocomplete="list" aria-expanded="false" aria-controls="widget-pickup-options" aria-describedby="widget-pickup-label" data-place-input="pickup">
+            <div class="booking-widget__dropdown" data-place-dropdown="pickup" hidden>
+              <ul id="widget-pickup-options" class="booking-widget__options" role="listbox" aria-label="Pickup suggestions" data-place-options="pickup"></ul>
+              <p class="booking-widget__attribution" data-place-attribution="pickup" hidden>Powered by Google</p>
+            </div>
+          </div>
+          <p class="booking-widget__place-label" id="widget-pickup-label" data-place-label="pickup">Select a pickup address from the suggestions.</p>
         </div>
         <div class="booking-widget__field">
           <label for="widget-dropoff">To</label>
-          <div id="widget-dropoff" class="booking-widget__place" data-place-host="dropoff"></div>
-          <p class="booking-widget__place-label" data-place-label="dropoff">Select a drop-off address from the suggestions.</p>
+          <div class="booking-widget__combobox">
+            <input id="widget-dropoff" type="text" role="combobox" autocomplete="off" spellcheck="false" aria-autocomplete="list" aria-expanded="false" aria-controls="widget-dropoff-options" aria-describedby="widget-dropoff-label" data-place-input="dropoff">
+            <div class="booking-widget__dropdown" data-place-dropdown="dropoff" hidden>
+              <ul id="widget-dropoff-options" class="booking-widget__options" role="listbox" aria-label="Drop-off suggestions" data-place-options="dropoff"></ul>
+              <p class="booking-widget__attribution" data-place-attribution="dropoff" hidden>Powered by Google</p>
+            </div>
+          </div>
+          <p class="booking-widget__place-label" id="widget-dropoff-label" data-place-label="dropoff">Select a drop-off address from the suggestions.</p>
         </div>
         <div class="booking-widget__row">
           <div class="booking-widget__field">

@@ -276,6 +276,58 @@ test("public widget loads without a staff session and estimates an indicative cl
   });
 });
 
+test("public widget offers managed airports and POIs without internal fields and prices them as recognised stops", async () => {
+  let savedJourney: PublicBookingFlow["journey"] | null = null;
+  const poi = {
+    id: "poi-hilton", displayName: "Hilton Heathrow", category: "Hotel", placeId: "hilton-place",
+    locationLabel: "Main entrance", latitude: 51.47, longitude: -0.45, notes: "INTERNAL-POI-NOTE", createdAt: timestamp, updatedAt: timestamp
+  };
+  await withApp({
+    roles: null,
+    csrf: true,
+    loadSession: async () => { throw new Error("Public booking must not require a staff session."); },
+    reference: () => ({ ...reference(), pois: [poi] }),
+    publicBookingFlow: {
+      ...publicFlowMocks(),
+      createWidgetDraft: async (journey) => { savedJourney = journey; return "widget-token"; }
+    },
+    dependencies: { verifyPlace: async (placeId) => verifiedPlace(placeId) }
+  }, async (baseUrl) => {
+    const html = await (await fetch(`${baseUrl}/booking-widget?fragment=1`)).text();
+    const managed = /<script type="application\/json" data-managed-locations>([\s\S]*?)<\/script>/.exec(html)?.[1] ?? "";
+    assert.match(managed, /"name":"Airport X"/);
+    assert.match(managed, /"name":"Hilton Heathrow"/);
+    assert.doesNotMatch(managed, /INTERNAL-POI-NOTE|pickupFee|"7\.00"/);
+
+    const quote = await fetch(`${baseUrl}/public-booking/widget/quote`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        serviceDate: "2027-03-10", serviceTime: "14:30",
+        pickupKind: "airport", pickupManagedId: "airport-x",
+        dropoffKind: "poi", dropoffManagedId: "poi-hilton"
+      })
+    });
+    assert.equal(quote.status, 200, await quote.clone().text());
+    assert.deepEqual((await quote.json()).estimate, { minimum: "27.0", maximum: "27.0" });
+
+    assert.equal(savedJourney?.stops.pickup.managedId, "airport-x");
+    assert.equal(savedJourney?.stops.dropoff.kind, "poi");
+    assert.equal(savedJourney?.stops.dropoff.managedId, "poi-hilton");
+
+    const retired = await fetch(`${baseUrl}/public-booking/widget/quote`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        serviceDate: "2027-03-10", serviceTime: "14:30",
+        pickupKind: "airport", pickupManagedId: "retired-airport",
+        dropoffPlaceId: "dropoff-place", dropoffLabel: "20 Main Road, London", dropoffHouseNameNumber: "20"
+      })
+    });
+    assert.equal(retired.status, 422);
+  });
+});
+
 test("verified public booking form defaults to the online notice when the widget date is missing", async () => {
   const flows = publicFlowMocks();
   const getFlow = flows.getFlow;

@@ -82,6 +82,7 @@ import {
   createPublicBookingWidgetDraft,
   getPublicBookingFlow,
   getPublicBookingVerification,
+  publicManagedLocations,
   sendPublicBookingVerification,
   type PublicBookingFlow,
   type WidgetJourneyDraft
@@ -477,8 +478,10 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       res.set("Content-Security-Policy", "frame-ancestors *");
       res.set("Referrer-Policy", "no-referrer");
       const appOrigin = (String(process.env.APP_BASE_URL ?? "").trim().replace(/\/+$/, "")) || `${req.protocol}://${req.get("host")}`;
+      const managedLocations = publicManagedLocations(await dependencies.loadReferenceData());
       const locals = {
         appOrigin,
+        managedLocations,
         mapsBrowserApiKey: maps.browserApiKey ?? "",
         timeHourOptions: serviceTimeHourOptions(),
         timeMinuteOptions: serviceTimeMinuteOptions(),
@@ -491,6 +494,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       }
       return res.status(200).render("pages/public-booking/widget", {
         title: "Fare checker",
+        managedLocations,
         appTitle: "",
         mapsBrowserApiKey: maps.browserApiKey ?? "",
         timeHourOptions: serviceTimeHourOptions(),
@@ -519,22 +523,28 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       draft.serviceDate = field("serviceDate", 10);
       draft.serviceTime = field("serviceTime", 5);
       draft.vehicleClassKey = reference.vehicleClasses[0].key;
-      draft.stops.pickup = {
-        kind: "address", managedId: "", placeId: field("pickupPlaceId", 500),
-        label: field("pickupLabel"), houseNameNumber: field("pickupHouseNameNumber", 100)
+      const publicStop = (key: "pickup" | "dropoff") => {
+        const kind = field(`${key}Kind`, 20);
+        if (kind === "airport" || kind === "poi") {
+          return { kind, managedId: field(`${key}ManagedId`, 100), placeId: "", label: "", houseNameNumber: "" };
+        }
+        return {
+          kind: "address", managedId: "", placeId: field(`${key}PlaceId`, 500),
+          label: field(`${key}Label`), houseNameNumber: field(`${key}HouseNameNumber`, 100)
+        };
       };
-      draft.stops.dropoff = {
-        kind: "address", managedId: "", placeId: field("dropoffPlaceId", 500),
-        label: field("dropoffLabel"), houseNameNumber: field("dropoffHouseNameNumber", 100)
-      };
+      draft.stops.pickup = publicStop("pickup");
+      draft.stops.dropoff = publicStop("dropoff");
       if (!validCalendarDate(draft.serviceDate) || !/^([01]\d|2[0-3]):[0-5][05]$/.test(draft.serviceTime)) {
         return res.status(422).json({ ok: false, message: "Choose a valid future date and time." });
       }
       if (!await onlineBookingAllowed({ serviceDate: draft.serviceDate, serviceTime: draft.serviceTime, now: dependencies.now() })) {
         return res.status(422).json({ ok: false, message: "Choose a pickup time at least the required online-booking notice period from now." });
       }
-      if (!draft.stops.pickup.placeId || !draft.stops.dropoff.placeId) {
-        return res.status(422).json({ ok: false, message: "Select both addresses from the Google Places suggestions." });
+      const stopChosen = (stop: { kind: string; managedId: string; placeId: string }) =>
+        stop.kind === "address" ? Boolean(stop.placeId) : Boolean(stop.managedId);
+      if (!stopChosen(draft.stops.pickup) || !stopChosen(draft.stops.dropoff)) {
+        return res.status(422).json({ ok: false, message: "Select both locations from the suggestions." });
       }
       const errors: BookingFieldError[] = [];
       const journey = await validateJourney(draft, reference, dependencies, errors);
