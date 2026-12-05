@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { parsePhoneNumberFromString } from "libphonenumber-js";
 import { query, withTransaction } from "../database/connection";
-import { BOOKING_LIVE_STATUSES, type BookingLiveStatus } from "./booking-dashboard";
+import { BOOKING_LIVE_STATUSES, changeBookingStatus, type BookingLiveStatus } from "./booking-dashboard";
 import { loadSendableWhatsAppSettings } from "./whatsapp-booking-notifications";
 import { enqueueSmsLiveStatus } from "./firetext-sms";
 import { queueGoogleReviewRequest } from "./google-review-request";
@@ -330,6 +330,19 @@ export async function updateDriverBookingStatus(input: {
         WHERE id = $1`,
       [input.bookingId, input.status, description || null, amount, occurredAt, notes]
     );
+
+    if (input.status === "Ride finished") {
+      // Best effort: if the booking cannot be completed here, it stays "Ride finished" for the dispatcher's
+      // Complete booking action, so the driver's finish is never blocked.
+      await changeBookingStatus({
+        bookingId: input.bookingId,
+        status: "Completed",
+        reason: "Ride finished by the driver.",
+        actorId: input.driverId,
+        actorEmail: input.actorEmail,
+        notifyCustomer: false
+      }, client);
+    }
 
     if (input.status === "Arrived at destination" && current.google_review_requested && current.passenger_email) {
       await queueGoogleReviewRequest(client, {

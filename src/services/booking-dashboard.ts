@@ -443,6 +443,8 @@ export async function changeBookingStatus(input: {
   actorId: string;
   actorEmail: string;
   now?: Date;
+  /** Automatic completions pass false so the customer is not emailed; the change is still audited. */
+  notifyCustomer?: boolean;
 }, transactionClient?: PoolClient): Promise<"updated" | "unchanged" | "not-found" | "not-changeable"> {
   const reason = input.reason?.trim() ?? "";
   if (!BOOKING_WORKFLOW_STATUSES.includes(input.status)) {
@@ -521,7 +523,7 @@ export async function changeBookingStatus(input: {
       actorEmail: input.actorEmail,
       source: "booking-status",
       changes: [{ field: "Booking status", from: current.status, to: input.status }],
-      notifyCustomer: input.status !== "No Show"
+      notifyCustomer: input.notifyCustomer ?? input.status !== "No Show"
     });
     const lifecycleEvent = input.status === "Under availability review" ? "availability_review"
       : input.status === "Accepted" ? "booking_accepted" : null;
