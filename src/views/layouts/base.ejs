@@ -5,6 +5,7 @@
     <%- include("../partials/system-status-bar", {
       appTitle,
       systemStatus: typeof systemStatus !== "undefined" ? systemStatus : "System status: Healthy",
+      statusBarCenterHtml: typeof statusBarCenterHtml !== "undefined" ? statusBarCenterHtml : "",
       currentUserEmail: typeof currentUserEmail !== "undefined" ? currentUserEmail : null,
       currentUserHref: typeof currentUserHref !== "undefined" ? currentUserHref : "/account"
     }) %>
