@@ -3,6 +3,7 @@ import type pg from "pg";
 import { query, withTransaction } from "../database/connection";
 import { airportFeeStore, type AirportFeeRecord } from "./airport-fees";
 import { createGoogleRoutesProvider, type BookingRoute, type BookingRouteProvider } from "./booking-routing";
+import { isServiceTimeChangeable } from "./booking-schedule";
 import {
   formatPennies,
   priceBooking,
@@ -1127,6 +1128,18 @@ export async function createNewBooking(
 
 export type SavedBookingStop = BookingStop & { position: number; stopType: "pickup" | "via" | "dropoff" };
 
+export type SavedServiceTimeChange = {
+  previousDate: string;
+  previousTime: string | null;
+  newDate: string;
+  newTime: string;
+  outcome: string;
+  priceDifference: string | null;
+  reason: string;
+  actorEmail: string;
+  createdAt: string;
+};
+
 export type SavedNewBooking = {
   flightNumber?: string | null;
   dropoffFlightNumber?: string | null;
@@ -1139,6 +1152,8 @@ export type SavedNewBooking = {
   serviceTime: string | null;
   serviceTimezone: string | null;
   status: string;
+  serviceTimeChangeable: boolean;
+  serviceTimeChanges: SavedServiceTimeChange[];
   driverName?: string | null;
   paymentStatus?: string;
   paymentLinkSent?: boolean;
@@ -1182,11 +1197,21 @@ export async function getNewBooking(id: string): Promise<SavedNewBooking | null>
   );
   const row = bookingResult.rows[0];
   if (!row) return null;
-  const [stopsResult, snapshotResult, adjustmentsResult] = await Promise.all([
+  const [stopsResult, snapshotResult, adjustmentsResult, serviceTimeChangesResult] = await Promise.all([
     query(`SELECT * FROM booking_journey_stops WHERE booking_id = $1 ORDER BY position`, [id]),
     query(`SELECT * FROM booking_price_snapshots WHERE booking_id = $1`, [id]),
     query<{ previous_total: string; new_total: string; reason: string }>(
       `SELECT previous_total, new_total, reason FROM booking_fare_adjustments WHERE booking_id = $1 ORDER BY id`,
+      [id]
+    ),
+    query<{
+      previous_service_date: string; previous_service_time: string | null; new_service_date: string;
+      new_service_time: string; price_outcome: string; price_difference: string | null; reason: string;
+      actor_email: string; created_at: Date | string;
+    }>(
+      `SELECT previous_service_date, previous_service_time, new_service_date, new_service_time, price_outcome,
+              price_difference, reason, actor_email, created_at
+         FROM booking_service_time_changes WHERE booking_id = $1 ORDER BY id DESC`,
       [id]
     )
   ]);
@@ -1205,6 +1230,18 @@ export async function getNewBooking(id: string): Promise<SavedNewBooking | null>
     serviceTime: row.service_time,
     serviceTimezone: row.service_timezone,
     status: row.status,
+    serviceTimeChangeable: isServiceTimeChangeable(row),
+    serviceTimeChanges: serviceTimeChangesResult.rows.map((change) => ({
+      previousDate: change.previous_service_date,
+      previousTime: change.previous_service_time,
+      newDate: change.new_service_date,
+      newTime: change.new_service_time,
+      outcome: change.price_outcome,
+      priceDifference: amountText(change.price_difference),
+      reason: change.reason,
+      actorEmail: change.actor_email,
+      createdAt: new Date(change.created_at).toISOString()
+    })),
     driverName: row.driver_name,
     paymentStatus: row.payment_status,
     paymentLinkSent: Boolean(row.stripe_checkout_session_id || row.payment_link_sent_at),

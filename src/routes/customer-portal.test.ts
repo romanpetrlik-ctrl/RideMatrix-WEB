@@ -14,6 +14,8 @@ let session: SessionAccount;
 let portalAccount: CustomerPortalAccount | null;
 let updatedProfile: CustomerPortalProfileInput | undefined;
 const savedBooking: SavedNewBooking = {
+  serviceTimeChangeable: false,
+  serviceTimeChanges: [],
   id: "00000000-0000-0000-0000-000000000001",
   customerId: "customer-1",
   reference: "RM-123",

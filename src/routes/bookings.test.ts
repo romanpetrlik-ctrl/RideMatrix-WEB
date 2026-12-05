@@ -9,6 +9,7 @@ import type { SessionAccount } from "../services/api";
 import type { AirportFeeRecord } from "../services/airport-fees";
 import type { BookingRoute } from "../services/booking-routing";
 import type { BookingDashboardRecord, BookingDashboardView, BookingWorkflowStatus } from "../services/booking-dashboard";
+import type { ServiceTimeChangeResult } from "../services/booking-service-time";
 import { EMPTY_FARE_SETTINGS } from "../services/fare-settings";
 import {
   BOOKING_PAYMENT_METHODS,
@@ -73,6 +74,7 @@ async function withApp(
       actorEmail: string;
     }) => Promise<"updated" | "unchanged" | "not-found" | "not-changeable">;
     resendNotification?: BookingsRouterOptions["resendNotification"];
+    changeBookingServiceTime?: BookingsRouterOptions["changeBookingServiceTime"];
     listPublicVehicleClasses?: BookingsRouterOptions["listPublicVehicleClasses"];
     loadOperatorBranding?: BookingsRouterOptions["loadOperatorBranding"];
     loadMinimumOnlineBookingNoticeHours?: BookingsRouterOptions["loadMinimumOnlineBookingNoticeHours"];
@@ -120,6 +122,7 @@ async function withApp(
     ...(options.listDashboardBookings ? { listDashboardBookings: options.listDashboardBookings } : {}),
     ...(options.archiveBooking ? { archiveBooking: options.archiveBooking } : {}),
     ...(options.changeBookingStatus ? { changeBookingStatus: options.changeBookingStatus } : {}),
+    ...(options.changeBookingServiceTime ? { changeBookingServiceTime: options.changeBookingServiceTime } : {}),
     ...(options.resendNotification ? { resendNotification: options.resendNotification } : {}),
     listPublicVehicleClasses: options.listPublicVehicleClasses ?? (async () => reference().vehicleClasses),
     loadOperatorBranding: options.loadOperatorBranding ?? (async () => null),
@@ -162,6 +165,8 @@ async function quoteFingerprint(baseUrl: string, params = form(), headers: Recor
 }
 
 const savedBooking: SavedNewBooking = {
+  serviceTimeChangeable: false,
+  serviceTimeChanges: [],
   id: "booking-uuid", customerId: "cust-b", reference: "RMB-000042", createdAt: "2027-03-10T09:00:00.000Z", createdByEmail: "dispatcher@example.test",
   serviceDate: "2027-03-10", serviceTime: "14:30", serviceTimezone: "Europe/London", status: "Scheduled",
   managerName: "Blair Booker", managerPhone: "+44 7700 900002", managerEmail: "blair@example.test", passengerIsManager: true,
@@ -1142,6 +1147,93 @@ test("customer quote preview and diagnostic breakdown are unavailable to non-adm
     const response = await fetch(`${baseUrl}/bookings/booking-uuid`, { redirect: "manual" });
     assert.equal(response.status, 302);
     assert.equal(response.headers.get("location"), "/access");
+  });
+});
+
+test("pickup time changes validate input, go through the service and map its outcome to a notice", async () => {
+  const calls: Array<{ bookingId: string; serviceDate: string; serviceTime: string; reason: string; actorAccountId: string; actorEmail: string }> = [];
+  const results: ServiceTimeChangeResult[] = [
+    { status: "changed", outcome: "amended", previousTotal: "27.00", newTotal: "31.00", priceDifference: "4.00", paymentLinkResent: false },
+    { status: "changed", outcome: "manual-settlement", previousTotal: "27.00", newTotal: "27.00", priceDifference: "4.00", paymentLinkResent: false },
+    { status: "conflict" }
+  ];
+  await withApp({
+    csrf: true,
+    listDashboardBookings: async () => [],
+    changeBookingServiceTime: async (input) => {
+      calls.push({
+        bookingId: input.bookingId,
+        serviceDate: input.serviceDate,
+        serviceTime: input.serviceTime,
+        reason: input.reason,
+        actorAccountId: input.actorAccountId,
+        actorEmail: input.actorEmail
+      });
+      return results.shift() ?? { status: "conflict" };
+    }
+  }, async (baseUrl) => {
+    const page = await fetch(`${baseUrl}/bookings?view=upcoming`);
+    const html = await page.text();
+    const cookie = page.headers.get("set-cookie")?.split(";")[0] ?? "";
+    const token = /name="_csrf" value="([^"]+)"/.exec(html)?.[1] ?? "";
+    assert.ok(token);
+
+    const impossibleDate = await post(`${baseUrl}/bookings/booking-uuid/service-time`, new URLSearchParams({
+      _csrf: token, serviceDate: "2027-02-30", serviceTime: "17:05", reason: "Customer call"
+    }), { cookie });
+    assert.equal(impossibleDate.headers.get("location"), "/bookings/booking-uuid?notice=service-time-invalid-time");
+
+    const offFiveMinutes = await post(`${baseUrl}/bookings/booking-uuid/service-time`, new URLSearchParams({
+      _csrf: token, serviceDate: "2027-03-10", serviceTime: "17:03", reason: "Customer call"
+    }), { cookie });
+    assert.equal(offFiveMinutes.headers.get("location"), "/bookings/booking-uuid?notice=service-time-invalid-time");
+
+    const missingReason = await post(`${baseUrl}/bookings/booking-uuid/service-time`, new URLSearchParams({
+      _csrf: token, serviceDate: "2027-03-10", serviceTime: "17:05", reason: " "
+    }), { cookie });
+    assert.equal(missingReason.headers.get("location"), "/bookings/booking-uuid?notice=service-time-reason-required");
+    assert.equal(calls.length, 0, "invalid requests never reach the service");
+
+    const amended = await post(`${baseUrl}/bookings/booking-uuid/service-time`, new URLSearchParams({
+      _csrf: token, serviceDate: "2027-03-10", serviceTime: "17:05", reason: "Customer call"
+    }), { cookie });
+    assert.equal(amended.headers.get("location"), "/bookings/booking-uuid?notice=service-time-changed-amended");
+
+    const paid = await post(`${baseUrl}/bookings/booking-uuid/service-time`, new URLSearchParams({
+      _csrf: token, serviceDate: "2027-03-10", serviceTime: "17:05", reason: "Customer call"
+    }), { cookie });
+    assert.equal(paid.headers.get("location"), "/bookings/booking-uuid?notice=service-time-changed-manual-settlement");
+
+    const conflict = await post(`${baseUrl}/bookings/booking-uuid/service-time`, new URLSearchParams({
+      _csrf: token, serviceDate: "2027-03-10", serviceTime: "17:05", reason: "Customer call"
+    }), { cookie });
+    assert.equal(conflict.headers.get("location"), "/bookings/booking-uuid?notice=service-time-conflict");
+
+    assert.deepEqual(calls, [
+      { bookingId: "booking-uuid", serviceDate: "2027-03-10", serviceTime: "17:05", reason: "Customer call", actorAccountId: "acct-7", actorEmail: "dispatcher@example.test" },
+      { bookingId: "booking-uuid", serviceDate: "2027-03-10", serviceTime: "17:05", reason: "Customer call", actorAccountId: "acct-7", actorEmail: "dispatcher@example.test" },
+      { bookingId: "booking-uuid", serviceDate: "2027-03-10", serviceTime: "17:05", reason: "Customer call", actorAccountId: "acct-7", actorEmail: "dispatcher@example.test" }
+    ]);
+  });
+});
+
+test("the booking detail offers a pickup time change to admins only and lists earlier changes with their outcome", async () => {
+  const earlier = {
+    previousDate: "2027-03-10", previousTime: "12:00", newDate: "2027-03-10", newTime: "17:05", outcome: "amended",
+    priceDifference: "4.00", reason: "Customer phoned", actorEmail: "dispatcher@example.test", createdAt: "2027-03-09T10:00:00.000Z"
+  };
+  await withApp({ booking: { ...savedBooking, serviceTimeChangeable: true, serviceTimeChanges: [earlier] } }, async (baseUrl) => {
+    const detail = await fetch(`${baseUrl}/bookings/booking-uuid?notice=service-time-changed-amended`);
+    const html = await detail.text();
+    assert.equal(detail.status, 200);
+    assert.match(html, /action="\/bookings\/booking-uuid\/service-time"/);
+    assert.match(html, /Pickup time changes/);
+    assert.match(html, /fare amended\s+\(difference \+£4\.00\)/);
+    assert.match(html, /Pickup time changed and the fare was amended/);
+  });
+  await withApp({ roles: ["dispatcher"], booking: { ...savedBooking, serviceTimeChangeable: true, serviceTimeChanges: [] } }, async (baseUrl) => {
+    const html = await (await fetch(`${baseUrl}/bookings/booking-uuid`)).text();
+    assert.doesNotMatch(html, /action="\/bookings\/booking-uuid\/service-time"/);
   });
 });
 

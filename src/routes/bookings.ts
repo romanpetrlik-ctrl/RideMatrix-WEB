@@ -26,6 +26,7 @@ import {
 } from "../services/api";
 import type { BookingRoute } from "../services/booking-routing";
 import { amendBookingFare as amendBookingFareRecord, parseFareTotal } from "../services/booking-fare-amendment";
+import { changeBookingServiceTime as changeBookingServiceTimeRecord } from "../services/booking-service-time";
 import { changeBookingPaymentMethod as changeBookingPaymentMethodRecord } from "../services/booking-payment-method-change";
 import { formatFareTotal, priceBooking, type BookingPrice, type BookingStops } from "../services/booking-pricing";
 import { buildCustomerQuote } from "../services/customer-quote";
@@ -57,6 +58,7 @@ import {
   formatInServiceTimezone,
   getBookingManagerCandidate,
   getNewBooking,
+  isFiveMinuteTime,
   listBookingManagerCandidates,
   NEW_CUSTOMER_SELECTION_VALUE,
   quoteNewBooking,
@@ -113,6 +115,7 @@ export type BookingsRouterOptions = {
   archiveBooking?: typeof archiveBookingRecord;
   changeBookingStatus?: typeof changeBookingStatusRecord;
   amendBookingFare?: typeof amendBookingFareRecord;
+  changeBookingServiceTime?: typeof changeBookingServiceTimeRecord;
   changeBookingPaymentMethod?: typeof changeBookingPaymentMethodRecord;
   resendNotification?: typeof resendBookingNotification;
   now?: () => Date;
@@ -272,6 +275,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
   const archiveSavedBooking = options.archiveBooking ?? archiveBookingRecord;
   const changeSavedBookingStatus = options.changeBookingStatus ?? changeBookingStatusRecord;
   const amendSavedBookingFare = options.amendBookingFare ?? amendBookingFareRecord;
+  const changeSavedBookingServiceTime = options.changeBookingServiceTime ?? changeBookingServiceTimeRecord;
   const changeSavedPaymentMethod = options.changeBookingPaymentMethod ?? changeBookingPaymentMethodRecord;
   const resendNotification = options.resendNotification ?? resendBookingNotification;
   const loadMinimumOnlineBookingNoticeHours = options.loadMinimumOnlineBookingNoticeHours
@@ -1124,6 +1128,45 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       const notice = result.status === "amended"
         ? (result.paymentLinkResent ? "fare-amended-link-sent" : "fare-amended")
         : `fare-amend-${result.status}`;
+      return res.redirect(303, `${redirectBase}?notice=${notice}`);
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post("/bookings/:bookingId/service-time", requireAdminSession, amendRateLimit, csrfGuard, async (req, res, next) => {
+    try {
+      const actor = res.locals.bookingActor as BookingActor;
+      const bookingId = typeof req.params.bookingId === "string" ? req.params.bookingId : "";
+      const serviceDate = typeof req.body?.serviceDate === "string" ? req.body.serviceDate.trim() : "";
+      const serviceTime = typeof req.body?.serviceTime === "string" ? req.body.serviceTime.trim() : "";
+      const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+      const redirectBase = `/bookings/${encodeURIComponent(bookingId)}`;
+      if (!validCalendarDate(serviceDate) || !isFiveMinuteTime(serviceTime)) {
+        return res.redirect(303, `${redirectBase}?notice=service-time-invalid-time`);
+      }
+      if (!reason || reason.length > 500) return res.redirect(303, `${redirectBase}?notice=service-time-reason-required`);
+      let result;
+      try {
+        result = await changeSavedBookingServiceTime({
+          bookingId,
+          serviceDate,
+          serviceTime,
+          reason,
+          actorAccountId: actor.accountId,
+          actorEmail: actor.email,
+          now: options.now?.()
+        });
+      } catch (error) {
+        console.error(`[bookings] Service time change failed for ${bookingId}: ${error instanceof Error ? error.message : "unknown error"}`);
+        return res.redirect(303, `${redirectBase}?notice=service-time-failed`);
+      }
+      if (result.status === "not-found") return res.status(404).render("pages/unavailable", { title: "Not found", appTitle: options.appTitle });
+      const notice = result.status === "changed"
+        ? (result.paymentLinkResent
+          ? "service-time-changed-link-sent"
+          : result.outcome === "unchanged" ? "service-time-changed" : `service-time-changed-${result.outcome}`)
+        : `service-time-${result.status}`;
       return res.redirect(303, `${redirectBase}?notice=${notice}`);
     } catch (error) {
       return next(error);

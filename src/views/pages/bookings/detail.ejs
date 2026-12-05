@@ -82,6 +82,27 @@
           "fare-amend-failed": "The fare could not be amended because the payment provider request failed. Nothing was changed; try again."
         }[notice] ?? "The fare could not be amended." %></section>
       <% } %>
+      <% if (notice === "service-time-changed" || notice === "service-time-changed-link-sent" || notice === "service-time-changed-amended" || notice === "service-time-changed-manual-settlement" || notice === "service-time-changed-review-required") { %>
+        <section class="notice<%= notice === "service-time-changed-review-required" ? " notice--critical" : "" %>" role="status"><%= {
+          "service-time-changed": "Pickup time changed. The price did not change.",
+          "service-time-changed-amended": "Pickup time changed and the fare was amended for the new time. The change e-mail shows the amended total.",
+          "service-time-changed-link-sent": "Pickup time changed and the fare was amended. A new payment link for the amended total has been sent, and the previous link was expired.",
+          "service-time-changed-manual-settlement": "Pickup time changed. The booking is already paid, so the total was kept. Settle the price difference manually; it is listed under Pickup time changes.",
+          "service-time-changed-review-required": "Pickup time changed, but the price for the new time could not be fully calculated. The total was kept. Review the fare before the journey."
+        }[notice] %></section>
+      <% } %>
+      <% if (notice.startsWith("service-time-") && !notice.startsWith("service-time-changed")) { %>
+        <section class="notice notice--critical" role="alert"><%= {
+          "service-time-invalid-time": "Enter a valid date and a time in 5-minute steps.",
+          "service-time-reason-required": "Enter a reason for the change (up to 500 characters).",
+          "service-time-in-past": "The new pickup time must be in the future.",
+          "service-time-same-time": "The date and time are the same as the current ones. Nothing was changed.",
+          "service-time-not-changeable": "The pickup time cannot be changed: the booking is closed or archived, or the driver has already started the journey.",
+          "service-time-no-price-snapshot": "The pickup time cannot be changed because this booking has no saved price to recalculate from.",
+          "service-time-conflict": "The booking changed while the time was being updated. Reload the page and try again.",
+          "service-time-failed": "The pickup time could not be changed because the route or price could not be recalculated. Nothing was changed; try again."
+        }[notice] ?? "The pickup time could not be changed." %></section>
+      <% } %>
       <% if (notice === "notification-whatsapp-opt-in-required") { %>
         <section class="notice notice--critical" role="alert">WhatsApp was not queued because this recipient has not opted in to WhatsApp messages.</section>
       <% } %>
@@ -176,6 +197,37 @@
       <section class="panel rm-card new-booking-block" aria-labelledby="detail-journey-title">
         <h2 id="detail-journey-title">3. Journey</h2>
         <p><strong>Service:</strong> <%= formatEuropeanDate(booking.serviceDate) %><%= booking.serviceTime ? ` ${format24HourTime(booking.serviceTime)}` : "" %> (<%= serviceTimezone %>)</p>
+        <% if (canManageBooking && booking.serviceTimeChangeable) { %>
+          <form class="form-grid" method="post" action="/bookings/<%= encodeURIComponent(booking.id) %>/service-time">
+            <%- locals.csrfField || "" %>
+            <h3>Change pickup date and time</h3>
+            <p class="form-hint">The route and price are recalculated for the new time. The customer receives an e-mail with the old and new time, and an assigned driver receives an updated calendar file. Unpaid bookings get the price difference as a fare adjustment and a new payment link when one is due. Paid bookings keep their total; the difference is listed below for manual settlement.</p>
+            <label>New pickup date
+              <input type="date" name="serviceDate" value="<%= booking.serviceDate %>" required>
+            </label>
+            <label>New pickup time (<%= serviceTimezone %>, 5-minute steps)
+              <input type="time" name="serviceTime" step="300" value="<%= format24HourTime(booking.serviceTime) %>" required>
+            </label>
+            <label>Reason for change
+              <input type="text" name="reason" maxlength="500" required>
+            </label>
+            <button type="submit">Change pickup time</button>
+          </form>
+        <% } %>
+        <% if (booking.serviceTimeChanges.length) { %>
+          <h3>Pickup time changes</h3>
+          <ol class="form-hint">
+            <% booking.serviceTimeChanges.forEach((change) => { %>
+              <% const difference = Number(change.priceDifference); %>
+              <li>
+                <%= formatEuropeanDate(change.previousDate) %> <%= format24HourTime(change.previousTime) %> → <%= formatEuropeanDate(change.newDate) %> <%= format24HourTime(change.newTime) %>:
+                <%= { unchanged: "price unchanged", amended: "fare amended", "manual-settlement": "paid, settle the difference manually", "review-required": "price needs review" }[change.outcome] || change.outcome %>
+                <% if (change.priceDifference && difference !== 0) { %>(difference <%= difference < 0 ? "-" : "+" %>£<%= Math.abs(difference).toFixed(2) %>)<% } %>
+                — <%= change.reason %> (<%= change.actorEmail %>, <%= formatEuropeanDateTime(change.createdAt, serviceTimezone) %>)
+              </li>
+            <% }) %>
+          </ol>
+        <% } %>
         <p><strong>Vehicle category:</strong> <%= booking.vehicleClassLabel || booking.vehicleClassKey || "Not recorded" %></p>
         <% if (booking.flightNumber || booking.dropoffFlightNumber) { %>
           <p>

@@ -22,3 +22,14 @@ test("ICS text escapes separators so addresses cannot break the event", () => {
   assert.match(ics, /LOCATION:Flat 1\\; Lane\\, Poole/);
   assert.match(ics, /DTSTART:20260701T080000Z/, "09:00 BST equals 08:00 UTC");
 });
+
+test("a rescheduled driver ICS keeps the booking UID and carries the schedule sequence so the calendar entry is replaced", () => {
+  const ics = buildDriverIcs({
+    reference: "RMB-000042", serviceDate: "2027-03-10", serviceTime: "17:05",
+    pickup: "Heathrow Terminal 2", dropoff: "Bournemouth", passengerName: "Alex Passenger",
+    sequence: 2, now: new Date("2027-03-09T10:00:00Z")
+  });
+  assert.match(ics, /^UID:RMB-000042@ridematrix\.local\r$/m);
+  assert.match(ics, /^SEQUENCE:2\r$/m);
+  assert.match(ics, /^DTSTART:20270310T170500Z\r$/m);
+});

@@ -4,6 +4,8 @@ import { createBookingConfirmationPdf } from "./booking-confirmation-pdf";
 import type { SavedNewBooking } from "./new-bookings";
 
 const booking: SavedNewBooking = {
+  serviceTimeChangeable: false,
+  serviceTimeChanges: [],
   id: "00000000-0000-0000-0000-000000000001",
   customerId: "customer-1",
   reference: "RM-123",

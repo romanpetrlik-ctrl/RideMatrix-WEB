@@ -2898,6 +2898,34 @@ export const MIGRATIONS: Migration[] = [
         changed_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
     `
+  },
+  {
+    id: "0073_booking_service_time_changes",
+    sql: `
+      ALTER TABLE customer_bookings
+        ADD COLUMN IF NOT EXISTS service_schedule_revision INTEGER NOT NULL DEFAULT 0;
+
+      CREATE TABLE IF NOT EXISTS booking_service_time_changes (
+        id BIGSERIAL PRIMARY KEY,
+        booking_id TEXT NOT NULL REFERENCES customer_bookings(id) ON DELETE CASCADE,
+        previous_service_date TEXT NOT NULL,
+        previous_service_time TEXT,
+        new_service_date TEXT NOT NULL,
+        new_service_time TEXT NOT NULL,
+        schedule_revision INTEGER NOT NULL,
+        price_outcome TEXT NOT NULL CHECK (price_outcome IN ('unchanged', 'amended', 'manual-settlement', 'review-required')),
+        previous_total NUMERIC(12,2),
+        new_total NUMERIC(12,2),
+        price_difference NUMERIC(12,2),
+        reason TEXT NOT NULL,
+        actor_account_id TEXT,
+        actor_email TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE INDEX IF NOT EXISTS booking_service_time_changes_booking_idx
+        ON booking_service_time_changes (booking_id, id);
+    `
   }
 ];
 
