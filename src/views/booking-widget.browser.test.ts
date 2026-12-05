@@ -46,7 +46,8 @@ test("booking widget offers managed locations before Google places and renders a
       defaultServiceTime: "15:00",
       timeHourOptions: Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, "0")),
       timeMinuteOptions: Array.from({ length: 12 }, (_, index) => String(index * 5).padStart(2, "0")),
-      managedLocations
+      managedLocations,
+      widgetAssetVersion: "test-version"
     });
     await page.setContent(`<!doctype html><html><body>${markup}</body></html>`);
     await page.evaluate(`(() => {
