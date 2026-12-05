@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { Router, type Request, type Response, type NextFunction } from "express";
 import { rateLimit } from "express-rate-limit";
 import { requireCsrfToken } from "../middleware/csrf";
@@ -236,6 +239,23 @@ function serializePublicPrice(price: BookingPrice) {
       .filter((line) => line.status !== "not-applicable" && (line.amount === null || line.amount === undefined || Number(line.amount) !== 0))
       .map(({ type, label, status, amount }) => ({ type, label, status, amount }))
   };
+}
+
+const WIDGET_ASSET_FILES = [
+  "src/views/partials/booking-widget-markup.ejs",
+  "public/js/booking-widget.js",
+  "public/css/booking-widget.css"
+];
+let widgetAssetVersionValue: string | null = null;
+
+/** Content version of the fare checker markup and assets. The loader requests the script and stylesheet with it, so a cached script cannot run against newer markup. */
+function widgetAssetVersion(): string {
+  if (!widgetAssetVersionValue) {
+    const hash = createHash("sha256");
+    for (const file of WIDGET_ASSET_FILES) hash.update(readFileSync(path.join(process.cwd(), file)));
+    widgetAssetVersionValue = hash.digest("hex").slice(0, 12);
+  }
+  return widgetAssetVersionValue;
 }
 
 export function createBookingsRouter(options: BookingsRouterOptions): Router {
@@ -482,6 +502,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       const locals = {
         appOrigin,
         managedLocations,
+        widgetAssetVersion: widgetAssetVersion(),
         mapsBrowserApiKey: maps.browserApiKey ?? "",
         timeHourOptions: serviceTimeHourOptions(),
         timeMinuteOptions: serviceTimeMinuteOptions(),
@@ -495,6 +516,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       return res.status(200).render("pages/public-booking/widget", {
         title: "Fare checker",
         managedLocations,
+        widgetAssetVersion: widgetAssetVersion(),
         appTitle: "",
         mapsBrowserApiKey: maps.browserApiKey ?? "",
         timeHourOptions: serviceTimeHourOptions(),

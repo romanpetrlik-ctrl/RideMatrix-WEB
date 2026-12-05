@@ -2,8 +2,9 @@
 <html lang="en-GB">
   <%- include("../../partials/head", { title, appTitle }) %>
   <body class="booking-widget-body" data-widget-page="yes">
-    <%- include("../../partials/booking-widget-markup", { mapsBrowserApiKey, defaultServiceDate, defaultServiceTime, timeHourOptions, timeMinuteOptions, managedLocations }) %>
+    <link rel="stylesheet" href="/css/booking-widget.css?v=<%= widgetAssetVersion %>" />
+    <%- include("../../partials/booking-widget-markup", { mapsBrowserApiKey, defaultServiceDate, defaultServiceTime, timeHourOptions, timeMinuteOptions, managedLocations, widgetAssetVersion }) %>
     <script src="/js/google-map-preview.js" defer></script>
-    <script src="/js/booking-widget.js?v=20261205-1" defer></script>
+    <script src="/js/booking-widget.js?v=<%= widgetAssetVersion %>" defer></script>
   </body>
 </html>

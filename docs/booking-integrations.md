@@ -152,3 +152,7 @@ POIs are listed first in the suggestions, and their fees apply to the estimate.
 Selecting **Book Now** opens the first-party email verification step. A customer is matched to an
 active record only after confirming ownership of the email address; guest
 records are created only when the booking request is submitted.
+
+The loader requests the widget stylesheet and script with a version derived from
+the markup it receives. After a deployment, an embedded copy therefore loads the
+matching assets even if an older script is cached; partner sites need no change.

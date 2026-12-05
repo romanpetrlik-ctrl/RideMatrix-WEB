@@ -20,8 +20,8 @@
 
   var stylesheet = document.createElement("link");
   stylesheet.rel = "stylesheet";
-  stylesheet.href = origin + "/css/booking-widget.css";
   document.head.appendChild(stylesheet);
+  var assetQuery = "";
 
   var host = document.createElement("div");
   host.className = "rm-booking-widget-host";
@@ -34,12 +34,17 @@
     })
     .then(function (markup) {
       host.innerHTML = markup;
+      // The markup carries the asset version it was rendered with; the script and stylesheet must use the same one.
+      var root = host.querySelector("[data-booking-widget]");
+      var version = root ? root.dataset.widgetAssetVersion || "" : "";
+      assetQuery = version ? "?v=" + encodeURIComponent(version) : "";
+      stylesheet.href = origin + "/css/booking-widget.css" + assetQuery;
       if (window.RideMatrixMaps) return null;
       return loadScript(origin + "/js/google-map-preview.js");
     })
     .then(function () {
       if (window.RideMatrixBookingWidget) return null;
-      return loadScript(origin + "/js/booking-widget.js");
+      return loadScript(origin + "/js/booking-widget.js" + assetQuery);
     })
     .then(function () {
       window.RideMatrixBookingWidget.mount(host.querySelector("[data-booking-widget]"), origin);

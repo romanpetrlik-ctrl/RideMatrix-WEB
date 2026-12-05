@@ -328,6 +328,17 @@ test("public widget offers managed airports and POIs without internal fields and
   });
 });
 
+test("widget fragment and page reference one asset version so the script and stylesheet match the markup", async () => {
+  await withApp({ roles: null, publicBookingFlow: publicFlowMocks() }, async (baseUrl) => {
+    const fragment = await (await fetch(`${baseUrl}/booking-widget?fragment=1`)).text();
+    const version = /data-widget-asset-version="([0-9a-f]{12})"/.exec(fragment)?.[1];
+    assert.ok(version, "the fragment carries a content version");
+    const page = await (await fetch(`${baseUrl}/booking-widget`)).text();
+    assert.match(page, new RegExp(`/css/booking-widget\\.css\\?v=${version}"`));
+    assert.match(page, new RegExp(`/js/booking-widget\\.js\\?v=${version}"`));
+  });
+});
+
 test("verified public booking form defaults to the online notice when the widget date is missing", async () => {
   const flows = publicFlowMocks();
   const getFlow = flows.getFlow;
