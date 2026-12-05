@@ -452,6 +452,14 @@ async function resolveStop(
       postcode: null
     };
   }
+  if (submitted.kind === "address" && submitted.placeId) {
+    // A place picked from search that is a managed airport or POI must match that location so its fares and location discounts apply.
+    const airport = reference.airports.find((record) =>
+      (key === "pickup" ? record.pickupPlaceId : record.dropoffPlaceId) === submitted.placeId);
+    if (airport) return resolveStop(key, { ...submitted, kind: "airport", managedId: airport.id }, reference, verifyPlace, errors);
+    const poi = reference.pois.find((record) => record.placeId === submitted.placeId);
+    if (poi) return resolveStop(key, { ...submitted, kind: "poi", managedId: poi.id }, reference, verifyPlace, errors);
+  }
   if (submitted.kind === "address") {
     if (!submitted.label) {
       errors.push({ field, message: `${title}: enter or select an address.` });
