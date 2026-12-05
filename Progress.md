@@ -678,3 +678,8 @@ Ověření: 671 testů prošlo, 7 přeskočeno kvůli chybějícímu Chromiu; ty
 **Změna:** `london-ulez-boundary.ts` doplněn zdrojem (data.gov.uk, GLA „London Wide Ultra Low Emission Zone 2023“), archivem (GeoJSON z data.london.gov.uk), licencí („No licence set“ na stránce datasetu), datem účinnosti 2023-08-29 a datem ověření 2026-12-05 (ověřil provozovatel). Geometrie je shodná s datasetem v repozitáři (22 prvků, stejné hranice).
 **Testy:** upraveny asserce čekající na stav „Not provided / Unverified“ a blokaci ULEZ.
 **Otevřené:** aktivace schedule ve formuláři vyžaduje potvrzení provozovatele. LEZ má vlastní metadata, která zůstávají beze změny.
+
+## 2026-12-05 — Offer customer portal access after driver and vehicle assignment
+
+**Změna:** na stránce přiřazení bookingu se po přiřazení řidiče a auta zobrazí nabídka „Enable customer portal access“, pokud zákazník portál ještě nemá. Nic se nezapíná automaticky; tlačítko volá stávající `POST /customers/:id/portal-access`.
+**Ověření:** typecheck a unit testy (691 OK). Integrační test přiřazení vyžaduje DB a nebyl spuštěn. Po zapnutí se uživatel vrátí na detail zákazníka, ne na přiřazení.

@@ -20,6 +20,15 @@
       <% if (errorMessage) { %>
         <section class="notice notice--critical" role="alert"><%= errorMessage %></section>
       <% } %>
+      <% if (page.booking.driverEmail && page.booking.vehicleRegistration && portalAccess && !portalAccess.enabled) { %>
+        <section class="notice" role="status">
+          <p><strong>Driver and vehicle are assigned.</strong> The customer does not have portal access yet. Enable it so they can sign in and see this booking.</p>
+          <form method="post" action="/customers/<%= encodeURIComponent(page.booking.customerId) %>/portal-access?returnTo=<%= encodeURIComponent(portalAccessReturnTo) %>">
+            <%- locals.csrfField || "" %>
+            <button class="button button--secondary" type="submit">Enable customer portal access</button>
+          </form>
+        </section>
+      <% } %>
 
       <section class="panel">
         <h1>Assign booking <%= page.booking.reference %></h1>
