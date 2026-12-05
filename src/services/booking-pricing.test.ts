@@ -296,6 +296,29 @@ test("customer discount replaces rather than stacks with location discounts and 
   assert.equal(price.total, "57.00");
 });
 
+test("return ride discount applies to a return leg only and is replaced by a customer discount", () => {
+  const returnDiscount = { returnRideDiscount: { enabled: true, percentage: "5" } };
+  const outbound = priceBooking(
+    inputs({ stops: { pickup: addressStop(northOfBase(2), "BH21 1AA"), vias: [], dropoff: airportStop("rm-lhr") } }),
+    context({ configuration: returnDiscount, route: route("40") })
+  );
+  assert.equal(outbound.lines.some((line) => line.label.startsWith("Return ride discount")), false, "outbound is full price");
+
+  const returnLeg = priceBooking(
+    inputs({ journeyLeg: "return", stops: { pickup: airportStop("rm-lhr"), vias: [], dropoff: addressStop(northOfBase(2), "BH21 1AA") } }),
+    context({ configuration: returnDiscount, route: route("40") })
+  );
+  const discount = one(returnLeg.lines, "location-discount");
+  assert.equal(discount.label, "Return ride discount (5%)");
+  assert.equal(discount.amount, "-3.00", "5% of the £60.00 ride fare");
+
+  const withCustomer = priceBooking(
+    inputs({ journeyLeg: "return", customerId: "cust-discount", customerDiscountPercentage: "15.00", stops: { pickup: airportStop("rm-lhr"), vias: [], dropoff: addressStop(northOfBase(2), "BH21 1AA") } }),
+    context({ configuration: returnDiscount, route: route("40") })
+  );
+  assert.equal(one(withCustomer.lines, "location-discount").label, "Customer discount (15.00%)");
+});
+
 test("every component is its own line and the total equals the sum of resolved lines", () => {
   const price = priceBooking(
     inputs({ stops: { pickup: airportStop("rm-lhr"), vias: [poiStop("poi-a")], dropoff: addressStop(51.2, null) } }),

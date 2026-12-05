@@ -191,6 +191,13 @@ export type FareSettingsConfiguration = {
   radiusLocationDiscounts?: RadiusLocationDiscountRule[];
   dailySurcharge: FareSurchargeSettings;
   bankHolidaySurcharge: BankHolidayFareSettings;
+  /** Discount on the ride fare of a return leg only; not applied when the customer has a profile discount. */
+  returnRideDiscount?: ReturnRideDiscountSettings;
+};
+
+export type ReturnRideDiscountSettings = {
+  enabled: boolean;
+  percentage: string;
 };
 
 export type FareSettingsHistoryEntry = ConfigurationHistoryEntry;
@@ -1184,6 +1191,20 @@ export function validateFareSettingsForm(
   const bankHolidayEnabled = hasBankHolidaySettings
     ? submittedString(body, "bankHolidayEnabled")
     : current.bankHolidaySurcharge.enabled ? "yes" : "no";
+  const hasReturnDiscountSettings = Object.prototype.hasOwnProperty.call(body, "returnDiscountEnabled");
+  const returnDiscountEnabledValue = hasReturnDiscountSettings ? submittedString(body, "returnDiscountEnabled") : "";
+  const returnRideDiscount: ReturnRideDiscountSettings | undefined = hasReturnDiscountSettings
+    ? {
+      enabled: returnDiscountEnabledValue === "yes",
+      percentage: returnDiscountEnabledValue === "yes" ? submittedString(body, "returnDiscountPercentage").trim() : ""
+    }
+    : current.returnRideDiscount;
+  if (hasReturnDiscountSettings && returnDiscountEnabledValue !== "yes" && returnDiscountEnabledValue !== "no") {
+    errors.returnDiscountEnabled = "Select Yes or No for the return ride discount.";
+  }
+  if (returnRideDiscount?.enabled && (!validPercentage(returnRideDiscount.percentage) || Number(returnRideDiscount.percentage) > 100 || Number(returnRideDiscount.percentage) === 0)) {
+    errors.returnDiscountPercentage = "Enter a percentage above 0 and up to 100.";
+  }
 
   if (hasDailySettings && dailyEnabled !== "yes" && dailyEnabled !== "no") {
     errors.dailyEnabled = "Select Yes or No for the daily fare surcharge.";
@@ -1290,7 +1311,8 @@ export function validateFareSettingsForm(
       ...(current.locationDiscounts ? { locationDiscounts: current.locationDiscounts } : {}),
       ...(current.radiusLocationDiscounts ? { radiusLocationDiscounts: current.radiusLocationDiscounts } : {}),
       dailySurcharge,
-      bankHolidaySurcharge
+      bankHolidaySurcharge,
+      ...(returnRideDiscount ? { returnRideDiscount } : {})
     },
     errors
   };

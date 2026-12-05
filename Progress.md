@@ -683,3 +683,8 @@ Ověření: 671 testů prošlo, 7 přeskočeno kvůli chybějícímu Chromiu; ty
 
 **Změna:** na stránce přiřazení bookingu se po přiřazení řidiče a auta zobrazí nabídka „Enable customer portal access“, pokud zákazník portál ještě nemá. Nic se nezapíná automaticky; tlačítko volá stávající `POST /customers/:id/portal-access`.
 **Ověření:** typecheck a unit testy (691 OK). Integrační test přiřazení vyžaduje DB a nebyl spuštěn. Po zapnutí se uživatel vrátí na detail zákazníka, ne na přiřazení.
+
+## 2026-12-05 — Return ride discount
+
+**Změna:** nové nastavení „Return ride discount“ (Yes/No + procenta) na stránce Fare surcharge settings, uložené v konfiguraci fare settings (`returnRideDiscount`). Sleva se počítá z ceny jízdy (ride fare) jen u return nohy. Outbound nohu neovlivní. Když má zákazník vlastní slevu, return sleva se neuplatní. Return sleva nahrazuje location discount na return noze.
+**Ověření:** typecheck a unit testy (692 OK), včetně nového testu výpočtu. Nevyzkoušeno v prohlížeči ani na DB.
