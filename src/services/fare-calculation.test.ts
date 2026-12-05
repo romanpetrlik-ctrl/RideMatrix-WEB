@@ -42,7 +42,7 @@ function radiusRule(id: string, overrides: Partial<RadiusLocationDiscountRule> =
   return {
     id,
     name: `Radius ${id}`,
-    location: heathrow,
+    locations: [heathrow],
     radiusMiles: "10",
     discountPercentage: "15",
     startDate: "",
@@ -58,7 +58,7 @@ function postcodeRule(id: string, overrides: Partial<LocationDiscountRule> = {})
   return {
     id,
     name: `Postcode ${id}`,
-    location: heathrow,
+    locations: [heathrow],
     postcodePrecision: "outward",
     postcodes: ["DT1", "BH21"],
     discountPercentage: "25",
@@ -141,14 +141,14 @@ test("a qualifying Heathrow journey uses only the radius discount; discounts nev
 });
 
 test("postcode discounts for other locations are unchanged and still never stack with a radius discount", () => {
-  const gatwickRule = postcodeRule("gatwick-postcode", { location: gatwick, discountPercentage: "5" });
+  const gatwickRule = postcodeRule("gatwick-postcode", { locations: [gatwick], discountPercentage: "5" });
   const gatwickTrip = resolve(dorchester, gatwickEndpoint, { postcodeRules: [gatwickRule] });
   assert.equal(gatwickTrip.status === "matched" && gatwickTrip.source, "postcode");
   assert.equal(gatwickTrip.status === "matched" && gatwickTrip.rule.id, "gatwick-postcode");
   assert.deepEqual(gatwickTrip.status === "matched" && gatwickTrip.precedence, { governingRadiusRuleIds: [], supersededPostcodeRuleIds: [] });
 
   const both = resolve(gatwickEndpoint, heathrowEndpoint, {
-    postcodeRules: [postcodeRule("gatwick-heathrow", { location: gatwick, postcodes: ["TW6"] })],
+    postcodeRules: [postcodeRule("gatwick-heathrow", { locations: [gatwick], postcodes: ["TW6"] })],
     radiusRules: [radiusRule("radius", { radiusMiles: "100" })]
   });
   assert.equal(both.status, "unresolved", "two different matching discounts are reported, not stacked or chosen");
@@ -195,7 +195,7 @@ const configuration: FareSettingsConfiguration = {
   ...EMPTY_FARE_SETTINGS,
   distanceSlabs: [{ startMiles: "0", endMiles: "", ratePerMile: "2.00" }],
   deadMileage: { enabled: false, freeRadiusMiles: "4", ratePerMile: "" },
-  locationDiscounts: [postcodeRule("heathrow-postcode"), postcodeRule("gatwick-postcode", { location: gatwick, discountPercentage: "5" })],
+  locationDiscounts: [postcodeRule("heathrow-postcode"), postcodeRule("gatwick-postcode", { locations: [gatwick], discountPercentage: "5" })],
   radiusLocationDiscounts: [radiusRule("radius")]
 };
 const charges: JourneyFareInput["separateCharges"] = [
@@ -284,6 +284,15 @@ test("a location-centred radius measures from the airport pickup point, needs no
 
   const missingCentre = resolveAt({ latitude: 51.49, longitude: -0.4543 }, []);
   assert.equal(missingCentre.status === "unresolved" && missingCentre.reason, "missing-centre-coordinates");
+});
+
+test("one location-based discount rule covering several airports applies from each of them", () => {
+  const rule = postcodeRule("two-airports", { locations: [heathrow, gatwick], postcodePrecision: "outward", postcodes: ["BH21"] });
+  const bournemouth = { postcode: "BH21 1AA" };
+  for (const airport of [heathrowEndpoint, gatwickEndpoint]) {
+    assert.equal(resolve(airport, bournemouth, { postcodeRules: [rule], radiusRules: [] }).status, "matched");
+  }
+  assert.equal(resolve(dorchester, bournemouth, { postcodeRules: [rule], radiusRules: [] }).status, "no-match");
 });
 
 test("discounts round to the nearest penny and unresolved discounts produce no price", () => {

@@ -8,6 +8,9 @@ import {
 import {
   calculateDistanceSlabFare,
   matchLocationDiscount,
+  resolveLocationDiscountRules,
+  resolveRadiusLocationDiscountRules,
+  sameManagedLocation,
   validCalendarDate,
   validateDistanceSlabsForm,
   type AdditionalSlabTarget,
@@ -51,6 +54,10 @@ function validCoordinates(point: GeoPoint | null | undefined): point is GeoPoint
 function sameLocation(endpoint: JourneyEndpoint, location: AdditionalSlabTarget): boolean {
   return Boolean(endpoint.managedLocation && location.id &&
     endpoint.managedLocation.type === location.type && endpoint.managedLocation.id === location.id);
+}
+
+function endpointIn(endpoint: JourneyEndpoint, locations: AdditionalSlabTarget[]): boolean {
+  return locations.some((location) => sameLocation(endpoint, location));
 }
 
 function effectiveOn(rule: Pick<RadiusLocationDiscountRule, "startDate" | "endDate">, serviceDate: string): boolean {
@@ -149,23 +156,23 @@ export function resolveJourneyLocationDiscount(input: {
 }): JourneyDiscountResolution {
   const { origin, destination, serviceDate } = input;
   const relevantRadius = input.radiusRules.filter((rule) =>
-    rule.enabled && (sameLocation(origin, rule.location) || sameLocation(destination, rule.location)));
+    rule.enabled && (endpointIn(origin, rule.locations) || endpointIn(destination, rule.locations)));
   if (relevantRadius.length && !validCalendarDate(serviceDate)) {
     return unresolved("invalid-service-date", relevantRadius.map((rule) => rule.id));
   }
   const governing = relevantRadius.filter((rule) => effectiveOn(rule, serviceDate));
   const governs = (location: AdditionalSlabTarget) =>
-    governing.some((rule) => rule.location.type === location.type && rule.location.id === location.id);
+    governing.some((rule) => rule.locations.some((item) => sameManagedLocation(item, location)));
   const precedence: DiscountPrecedence = {
     governingRadiusRuleIds: governing.map((rule) => rule.id),
     supersededPostcodeRuleIds: input.postcodeRules
-      .filter((rule) => rule.enabled && governs(rule.location) &&
-        (sameLocation(origin, rule.location) || sameLocation(destination, rule.location)))
+      .filter((rule) => rule.enabled && rule.locations.some((location) => governs(location)) &&
+        (endpointIn(origin, rule.locations) || endpointIn(destination, rule.locations)))
       .map((rule) => rule.id)
   };
 
   const ambiguous = governing.filter((rule) => governing.some((other) => other.id !== rule.id &&
-    other.location.type === rule.location.type && other.location.id === rule.location.id));
+    other.locations.some((item) => rule.locations.some((mine) => sameManagedLocation(item, mine)))));
   if (ambiguous.length) return unresolved("ambiguous-rules", ambiguous.map((rule) => rule.id));
 
   const radiusMatches: RadiusDiscountMatch[] = [];
@@ -182,22 +189,23 @@ export function resolveJourneyLocationDiscount(input: {
       : null;
     const missingCoordinates: string[] = [];
     for (const rule of governing) {
-      const locationCentre = rule.radiusCentre === "location"
-        ? (input.locationCentres ?? []).find((centre) => centre.location.type === rule.location.type && centre.location.id === rule.location.id)
-        : null;
-      if (rule.radiusCentre === "location" && !locationCentre) return unresolved("missing-centre-coordinates", [rule.id]);
-      if (rule.radiusCentre === "operational-base" && !operationalBase) return unresolved("operational-base-unverified", [rule.id]);
-      const centre = locationCentre
-        ? { latitude: locationCentre.latitude, longitude: locationCentre.longitude }
-        : { latitude: operationalBase!.latitude, longitude: operationalBase!.longitude };
-      if (!validCoordinates(centre)) return unresolved("missing-centre-coordinates", [rule.id]);
       const radius = Number(rule.radiusMiles);
+      if (rule.radiusCentre === "operational-base" && !operationalBase) return unresolved("operational-base-unverified", [rule.id]);
       const pairs: Array<[JourneyEndpoint, JourneyEndpoint, RadiusDiscountMatch["direction"]]> = [
         [destination, origin, "base-area-to-location"],
         [origin, destination, "location-to-base-area"]
       ];
       for (const [locationEndpoint, otherEndpoint, direction] of pairs) {
-        if (!sameLocation(locationEndpoint, rule.location)) continue;
+        const location = locationEndpoint.managedLocation;
+        if (!location || !rule.locations.some((item) => sameManagedLocation(item, location))) continue;
+        const locationCentre = rule.radiusCentre === "location"
+          ? (input.locationCentres ?? []).find((centre) => sameManagedLocation(centre.location, location))
+          : null;
+        if (rule.radiusCentre === "location" && !locationCentre) return unresolved("missing-centre-coordinates", [rule.id]);
+        const centre = locationCentre
+          ? { latitude: locationCentre.latitude, longitude: locationCentre.longitude }
+          : { latitude: operationalBase!.latitude, longitude: operationalBase!.longitude };
+        if (!validCoordinates(centre)) return unresolved("missing-centre-coordinates", [rule.id]);
         if (!validCoordinates(otherEndpoint.coordinates) || !Number.isFinite(radius) || radius <= 0) {
           if (!missingCoordinates.includes(rule.id)) missingCoordinates.push(rule.id);
           continue;
@@ -212,7 +220,7 @@ export function resolveJourneyLocationDiscount(input: {
             discountPercentage: rule.discountPercentage,
             endpointDistanceMiles: roundedMiles(distance),
             operationalBase: locationCentre ? null : operationalBase,
-            centreLocation: locationCentre ? rule.location : null,
+            centreLocation: locationCentre ? location : null,
             precedence
           });
         }
@@ -223,7 +231,7 @@ export function resolveJourneyLocationDiscount(input: {
 
 
   const postcode = matchLocationDiscount(
-    input.postcodeRules.filter((rule) => !governs(rule.location)),
+    input.postcodeRules.filter((rule) => !rule.locations.some((location) => governs(location))),
     origin,
     destination,
     serviceDate
@@ -263,7 +271,7 @@ export type AppliedLocationDiscount = {
   source: "operational-base-radius" | "location-radius" | "postcode";
   ruleId: string;
   ruleName: string;
-  location: AdditionalSlabTarget;
+  locations: AdditionalSlabTarget[];
   direction: RadiusDiscountMatch["direction"] | PostcodeDiscountMatch["direction"];
   discountPercentage: string;
   appliesTo: "standard-distance-slabs-base-fare";
@@ -360,8 +368,8 @@ export function calculateJourneyFare(input: JourneyFareInput): JourneyFareCalcul
   }
 
   const discount = resolveJourneyLocationDiscount({
-    postcodeRules: input.configuration.locationDiscounts ?? [],
-    radiusRules: input.configuration.radiusLocationDiscounts ?? [],
+    postcodeRules: resolveLocationDiscountRules(input.configuration),
+    radiusRules: resolveRadiusLocationDiscountRules(input.configuration),
     origin: input.origin,
     destination: input.destination,
     serviceDate: input.serviceDate,
@@ -386,7 +394,7 @@ export function calculateJourneyFare(input: JourneyFareInput): JourneyFareCalcul
       source: discount.source,
       ruleId: discount.rule.id,
       ruleName: discount.rule.name,
-      location: { ...discount.rule.location },
+      locations: discount.rule.locations.map((item) => ({ ...item })),
       direction: discount.direction,
       discountPercentage: discount.discountPercentage,
       appliesTo: "standard-distance-slabs-base-fare",

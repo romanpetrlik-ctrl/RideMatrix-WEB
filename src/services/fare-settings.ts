@@ -124,7 +124,8 @@ export type LocationDiscountPostcodePrecision = "full" | "outward";
 export type LocationDiscountRule = {
   id: string;
   name: string;
-  location: AdditionalSlabTarget;
+  /** Every managed airport or POI the rule applies to; an endpoint matches when it is one of them. */
+  locations: AdditionalSlabTarget[];
   postcodePrecision: LocationDiscountPostcodePrecision;
   /** Normalized entries: full postcodes as "BH1 4RS", outward codes as "BH22". */
   postcodes: string[];
@@ -138,9 +139,11 @@ export type LocationDiscountRule = {
   discountBasis: "standard-distance-slabs-base-fare";
 };
 
+export type LegacyLocationDiscountRule = Omit<LocationDiscountRule, "locations"> & { location: AdditionalSlabTarget };
+
 export type LocationDiscountFormValues = {
   name: string;
-  locationKey: string;
+  locationKeys: string[];
   postcodePrecision: string;
   postcodes: string;
   discountPercentage: string;
@@ -158,7 +161,7 @@ export type LocationDiscountFormValues = {
 export type RadiusLocationDiscountRule = {
   id: string;
   name: string;
-  location: AdditionalSlabTarget;
+  locations: AdditionalSlabTarget[];
   /** Normalized decimal miles (greater than 0, up to 3 decimal places); the boundary itself is included. */
   radiusMiles: string;
   discountPercentage: string;
@@ -171,10 +174,12 @@ export type RadiusLocationDiscountRule = {
   discountBasis: "standard-distance-slabs-base-fare";
 };
 
+export type LegacyRadiusLocationDiscountRule = Omit<RadiusLocationDiscountRule, "locations"> & { location: AdditionalSlabTarget };
+
 export type RadiusLocationDiscountFormValues = {
   name: string;
   radiusCentre: string;
-  locationKey: string;
+  locationKeys: string[];
   radiusMiles: string;
   discountPercentage: string;
   startDate: string;
@@ -194,8 +199,8 @@ export type FareSettingsConfiguration = {
   deadMileage: DeadMileageSettings;
   minimumFareRules: MinimumFareRule[];
   fixedFares: FixedFareRule[];
-  locationDiscounts?: LocationDiscountRule[];
-  radiusLocationDiscounts?: RadiusLocationDiscountRule[];
+  locationDiscounts?: Array<LocationDiscountRule | LegacyLocationDiscountRule>;
+  radiusLocationDiscounts?: Array<RadiusLocationDiscountRule | LegacyRadiusLocationDiscountRule>;
   dailySurcharge: FareSurchargeSettings;
   bankHolidaySurcharge: BankHolidayFareSettings;
   /** Discount on the ride fare of a return leg only; not applied when the customer has a profile discount. */
@@ -596,6 +601,52 @@ export function validateDistanceSlabsForm(submitted: unknown): DistanceSlabFormV
   return { distanceSlabs, errors };
 }
 
+/** True when two managed locations are the same airport or POI (exact type and internal ID). */
+export function sameManagedLocation(a: AdditionalSlabTarget, b: AdditionalSlabTarget): boolean {
+  return Boolean(a.id) && a.type === b.type && a.id === b.id;
+}
+
+function sharesLocation(a: AdditionalSlabTarget[], b: AdditionalSlabTarget[]): boolean {
+  return a.some((item) => b.some((other) => sameManagedLocation(item, other)));
+}
+
+/** Rules saved with a single `location` are read as a one-item `locations` list. */
+export function resolveLocationDiscountRules(configuration: FareSettingsConfiguration): LocationDiscountRule[] {
+  return (configuration.locationDiscounts ?? []).map((rule) => {
+    if ("locations" in rule) return rule;
+    const { location, ...rest } = rule;
+    return { ...rest, locations: location.id ? [location] : [] };
+  });
+}
+
+/** Radius rules saved with a single `location` are read as a one-item `locations` list. */
+export function resolveRadiusLocationDiscountRules(configuration: FareSettingsConfiguration): RadiusLocationDiscountRule[] {
+  return (configuration.radiusLocationDiscounts ?? []).map((rule) => {
+    if ("locations" in rule) return rule;
+    const { location, ...rest } = rule;
+    return { ...rest, locations: location.id ? [location] : [] };
+  });
+}
+
+/** Resolves ticked airport/POI keys to active managed locations; an unknown key is an error and nothing is substituted. */
+function resolveLinkedLocations(keys: string[], targets: ManagedSlabTarget[], errors: Record<string, string>): AdditionalSlabTarget[] {
+  if (!keys.length) {
+    errors.locationKeys = "Select at least one managed airport or POI.";
+    return [];
+  }
+  const linked: AdditionalSlabTarget[] = [];
+  for (const key of keys) {
+    const parsed = parseAdditionalSlabTargetKey(key);
+    const managed = parsed && targets.find((item) => item.type === parsed.type && item.id === parsed.id);
+    if (!managed) {
+      errors.locationKeys = "The selected airport or POI is missing or no longer available. Select an active managed airport or POI; no other location is substituted.";
+      return [];
+    }
+    if (!linked.some((item) => sameManagedLocation(item, managed))) linked.push({ type: managed.type, id: managed.id });
+  }
+  return linked;
+}
+
 export function additionalSlabTargetKey(target: AdditionalSlabTarget): string {
   return `${target.type}:${target.id}`;
 }
@@ -736,7 +787,7 @@ function describeValidity(rule: Pick<LocationDiscountRule, "startDate" | "endDat
 export function locationDiscountRuleToForm(rule: LocationDiscountRule): LocationDiscountFormValues {
   return {
     name: rule.name,
-    locationKey: rule.location.id ? additionalSlabTargetKey(rule.location) : "",
+    locationKeys: rule.locations.map((item) => additionalSlabTargetKey(item)),
     postcodePrecision: rule.postcodePrecision,
     postcodes: rule.postcodes.join("\n"),
     discountPercentage: rule.discountPercentage,
@@ -758,7 +809,7 @@ export function findLocationDiscountConflict(
 ): { rule: LocationDiscountRule; postcode: string; conflictingEntry: string } | null {
   for (const rule of rules) {
     if (candidate.id && rule.id === candidate.id) continue;
-    if (rule.location.type !== candidate.location.type || rule.location.id !== candidate.location.id) continue;
+    if (!sharesLocation(rule.locations, candidate.locations)) continue;
     if (!datePeriodsOverlap(candidate, rule)) continue;
     const existing = new Set(rule.postcodes);
     for (const postcode of candidate.postcodes) {
@@ -796,7 +847,7 @@ export function validateLocationDiscountForm(
   const body = submitted && typeof submitted === "object" ? submitted as Record<string, unknown> : {};
   const values: LocationDiscountFormValues = {
     name: submittedValue(body, "name"),
-    locationKey: submittedValue(body, "locationKey"),
+    locationKeys: submittedTargetKeys(body.locationKeys),
     postcodePrecision: submittedValue(body, "postcodePrecision"),
     postcodes: submittedValue(body, "postcodes"),
     discountPercentage: submittedValue(body, "discountPercentage"),
@@ -809,17 +860,7 @@ export function validateLocationDiscountForm(
   const name = values.name.trim();
   if (!name || name.length > 160) errors.name = "Enter a rule name or description no longer than 160 characters.";
 
-  let location: AdditionalSlabTarget | null = null;
-  const locationKey = values.locationKey.trim();
-  const parsedLocation = locationKey ? parseAdditionalSlabTargetKey(locationKey) : null;
-  const managed = parsedLocation && targets.find((item) => item.type === parsedLocation.type && item.id === parsedLocation.id);
-  if (!locationKey) {
-    errors.locationKey = "Select a managed airport or POI.";
-  } else if (!parsedLocation || !managed) {
-    errors.locationKey = "The selected airport or POI is missing or no longer available. Select an active managed airport or POI; no other location is substituted.";
-  } else {
-    location = { type: managed.type, id: managed.id };
-  }
+  const locations = resolveLinkedLocations(values.locationKeys, targets, errors);
 
   const precision = values.postcodePrecision.trim();
   const validPrecision = precision === "full" || precision === "outward";
@@ -873,12 +914,12 @@ export function validateLocationDiscountForm(
   const enabled = values.enabled.trim();
   if (enabled !== "yes" && enabled !== "no") errors.enabled = "Choose whether this rule is enabled or disabled.";
 
-  if (Object.keys(errors).length || !location || !validPrecision || discountPercentage === null) {
+  if (Object.keys(errors).length || !locations.length || !validPrecision || discountPercentage === null) {
     return { values, rule: null, errors };
   }
   const rule: Omit<LocationDiscountRule, "id"> = {
     name,
-    location,
+    locations,
     postcodePrecision: precision,
     postcodes,
     discountPercentage,
@@ -889,14 +930,15 @@ export function validateLocationDiscountForm(
   };
   const conflict = findLocationDiscountConflict({ ...rule, id: editingId }, existingRules);
   if (conflict) {
+    const shared = targets.find((item) => sharesLocation([item], locations) && sharesLocation([item], conflict.rule.locations));
     const precisionLabel = conflict.rule.postcodePrecision === "full" ? "full postcode" : "outward code";
     errors.postcodes = `${conflict.postcode} overlaps the ${precisionLabel} entry ${conflict.conflictingEntry} in the rule "${conflict.rule.name}" ` +
-      `(${describeValidity(conflict.rule)}${conflict.rule.enabled ? "" : ", currently disabled"}) for the same ${managed!.displayName} location and an overlapping validity period. ` +
+      `(${describeValidity(conflict.rule)}${conflict.rule.enabled ? "" : ", currently disabled"}) for the same ${shared?.displayName ?? "airport or POI"} location and an overlapping validity period. ` +
       "Location-based discounts cannot be stacked or combined; remove the overlapping entry or change the validity dates.";
     return { values, rule: null, errors };
   }
   return {
-    values: { ...values, name, locationKey, postcodePrecision: precision, postcodes: postcodes.join("\n"), discountPercentage, startDate, endDate, enabled },
+    values: { ...values, name, postcodePrecision: precision, postcodes: postcodes.join("\n"), discountPercentage, startDate, endDate, enabled },
     rule,
     errors
   };
@@ -916,7 +958,7 @@ export function radiusLocationDiscountRuleToForm(rule: RadiusLocationDiscountRul
   return {
     name: rule.name,
     radiusCentre: rule.radiusCentre,
-    locationKey: rule.location.id ? additionalSlabTargetKey(rule.location) : "",
+    locationKeys: rule.locations.map((item) => additionalSlabTargetKey(item)),
     radiusMiles: rule.radiusMiles,
     discountPercentage: rule.discountPercentage,
     startDate: rule.startDate,
@@ -930,13 +972,12 @@ export function radiusLocationDiscountRuleToForm(rule: RadiusLocationDiscountRul
  * Disabled rules are included so enabling a rule can never create two competing radius rules.
  */
 export function findRadiusLocationDiscountConflict(
-  candidate: Pick<RadiusLocationDiscountRule, "location" | "startDate" | "endDate"> & { id?: string },
+  candidate: Pick<RadiusLocationDiscountRule, "locations" | "startDate" | "endDate"> & { id?: string },
   rules: RadiusLocationDiscountRule[]
 ): RadiusLocationDiscountRule | null {
   return rules.find((rule) =>
     (!candidate.id || rule.id !== candidate.id) &&
-    rule.location.type === candidate.location.type &&
-    rule.location.id === candidate.location.id &&
+    sharesLocation(rule.locations, candidate.locations) &&
     datePeriodsOverlap(candidate, rule)) ?? null;
 }
 
@@ -962,7 +1003,7 @@ export function validateRadiusLocationDiscountForm(
   const values: RadiusLocationDiscountFormValues = {
     name: submittedValue(body, "name"),
     radiusCentre: submittedValue(body, "radiusCentre") || "operational-base",
-    locationKey: submittedValue(body, "locationKey"),
+    locationKeys: submittedTargetKeys(body.locationKeys),
     radiusMiles: submittedValue(body, "radiusMiles"),
     discountPercentage: submittedValue(body, "discountPercentage"),
     startDate: submittedValue(body, "startDate"),
@@ -974,19 +1015,11 @@ export function validateRadiusLocationDiscountForm(
   const name = values.name.trim();
   if (!name || name.length > 160) errors.name = "Enter a rule name or description no longer than 160 characters.";
 
-  let location: AdditionalSlabTarget | null = null;
-  const locationKey = values.locationKey.trim();
-  const parsedLocation = locationKey ? parseAdditionalSlabTargetKey(locationKey) : null;
-  const managed = parsedLocation && targets.find((item) => item.type === parsedLocation.type && item.id === parsedLocation.id);
-  if (!locationKey) {
-    errors.locationKey = "Select a managed airport or POI.";
-  } else if (!parsedLocation || !managed) {
-    errors.locationKey = "The selected airport or POI is missing or no longer available. Select an active managed airport or POI; no other location is substituted.";
-  } else {
-    location = { type: managed.type, id: managed.id };
-  }
-
+  const locations = resolveLinkedLocations(values.locationKeys, targets, errors);
   const radiusCentre = values.radiusCentre.trim();
+  const missingCentre = radiusCentre === "location"
+    ? targets.find((item) => sharesLocation([item], locations) && !item.centre)
+    : undefined;
   if (radiusCentre !== "operational-base" && radiusCentre !== "location") {
     errors.radiusCentre = "Choose whether the radius is measured from the operational base or from the airport or POI.";
   }
@@ -996,8 +1029,8 @@ export function validateRadiusLocationDiscountForm(
     errors.radiusMiles = `Enter a radius greater than 0 and no greater than ${MAX_RADIUS_LOCATION_DISCOUNT_MILES.toFixed(3)} miles, with up to 3 decimal places.`;
   } else if (radiusCentre === "operational-base" && !operationalBaseVerified) {
     errors.radiusMiles = "The operational base has no verified coordinates. Complete or correct the existing operational-base location first; no postcode centroid or other point is substituted.";
-  } else if (radiusCentre === "location" && managed && !managed.centre) {
-    errors.locationKey = `${managed.displayName} has no coordinates, so a radius cannot be measured from it. Add coordinates to the airport or POI first.`;
+  } else if (missingCentre) {
+    errors.locationKeys = `${missingCentre.displayName} has no coordinates, so a radius cannot be measured from it. Add coordinates to the airport or POI first.`;
   }
 
   const discountPercentage = normalizeDiscountPercentage(values.discountPercentage.trim());
@@ -1016,22 +1049,23 @@ export function validateRadiusLocationDiscountForm(
   const enabled = values.enabled.trim();
   if (enabled !== "yes" && enabled !== "no") errors.enabled = "Choose whether this rule is enabled or disabled.";
 
-  if (Object.keys(errors).length || !location || radiusMiles === null || discountPercentage === null) {
+  if (Object.keys(errors).length || !locations.length || radiusMiles === null || discountPercentage === null) {
     return { values, rule: null, errors };
   }
-  const conflict = findRadiusLocationDiscountConflict({ id: editingId, location, startDate, endDate }, existingRules);
+  const conflict = findRadiusLocationDiscountConflict({ id: editingId, locations, startDate, endDate }, existingRules);
   if (conflict) {
+    const shared = targets.find((item) => sharesLocation([item], locations) && sharesLocation([item], conflict.locations));
     const conflictKind = conflict.radiusCentre === "location" ? "location radius" : "operational-base radius";
-    errors.locationKey = `${managed!.displayName} already has the ${conflictKind} discount "${conflict.name}" ` +
+    errors.locationKeys = `${shared?.displayName ?? "This airport or POI"} already has the ${conflictKind} discount "${conflict.name}" ` +
       `(${describeValidity(conflict)}${conflict.enabled ? "" : ", currently disabled"}) for an overlapping validity period. ` +
       "Radius discounts for the same location cannot be stacked, combined or chosen between; change the validity dates or edit the existing rule.";
     return { values, rule: null, errors };
   }
   return {
-    values: { ...values, name, radiusCentre, locationKey, radiusMiles, discountPercentage, startDate, endDate, enabled },
+    values: { ...values, name, radiusCentre, radiusMiles, discountPercentage, startDate, endDate, enabled },
     rule: {
       name,
-      location,
+      locations,
       radiusMiles,
       discountPercentage,
       startDate,
@@ -1078,9 +1112,10 @@ export function matchLocationDiscount(
   destination: LocationDiscountJourneyEndpoint,
   serviceDate: string
 ): LocationDiscountMatch {
-  const sameLocation = (endpoint: LocationDiscountJourneyEndpoint, rule: LocationDiscountRule) =>
-    Boolean(endpoint.managedLocation && rule.location.id &&
-      endpoint.managedLocation.type === rule.location.type && endpoint.managedLocation.id === rule.location.id);
+  const sameLocation = (endpoint: LocationDiscountJourneyEndpoint, rule: LocationDiscountRule) => {
+    const managedLocation = endpoint.managedLocation;
+    return Boolean(managedLocation && rule.locations.some((item) => sameManagedLocation(item, managedLocation)));
+  };
   const relevant = rules.filter((rule) => rule.enabled && (sameLocation(origin, rule) || sameLocation(destination, rule)));
   if (!relevant.length) return { status: "no-match" };
   if (!validCalendarDate(serviceDate)) {

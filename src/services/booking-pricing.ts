@@ -7,6 +7,8 @@ import {
   calculateDistanceSlabFare,
   normalizeUkPostcode,
   resolveAdditionalDistanceSlabSets,
+  resolveLocationDiscountRules,
+  resolveRadiusLocationDiscountRules,
   validateDistanceSlabsForm,
   type AdditionalDistanceSlabSet,
   type FareSettingsConfiguration,
@@ -333,8 +335,8 @@ function discountLine(inputs: BookingPricingInputs, context: BookingPricingConte
     };
   }
   const resolution = resolveJourneyLocationDiscount({
-    postcodeRules: context.configuration.locationDiscounts ?? [],
-    radiusRules: context.configuration.radiusLocationDiscounts ?? [],
+    postcodeRules: resolveLocationDiscountRules(context.configuration),
+    radiusRules: resolveRadiusLocationDiscountRules(context.configuration),
     origin: endpoint(inputs.stops.pickup),
     destination: endpoint(inputs.stops.dropoff),
     serviceDate: inputs.serviceDate,

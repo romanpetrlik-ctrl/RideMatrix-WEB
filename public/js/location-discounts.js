@@ -43,7 +43,7 @@
     const name = field("name").value.trim();
     if (!name || name.length > 160) errors.name = "Enter a rule name or description no longer than 160 characters.";
 
-    if (!field("locationKey").value) errors.locationKey = "Select a managed airport or POI.";
+    if (!form.querySelector('input[name="locationKeys"]:checked')) errors.locationKeys = "Select at least one managed airport or POI.";
 
     const precision = selected("postcodePrecision");
     if (precision !== "full" && precision !== "outward") {
@@ -100,7 +100,7 @@
     return errors;
   };
 
-  const keys = ["name", "locationKey", "postcodePrecision", "postcodes", "discountPercentage", "startDate", "endDate", "enabled"];
+  const keys = ["name", "locationKeys", "postcodePrecision", "postcodes", "discountPercentage", "startDate", "endDate", "enabled"];
 
   form.addEventListener("submit", (event) => {
     const errors = validate();
