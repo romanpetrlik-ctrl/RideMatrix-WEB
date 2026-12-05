@@ -363,6 +363,20 @@ test("return airport pickup requires a flight number", async () => {
   assert.ok(result.errors.some((error) => error.field === "returnFlightNumber"));
 });
 
+test("addresses picked at a managed airport or POI place resolve to that location, so its fares and discounts apply", async () => {
+  const journey = await validateJourney(readNewBookingDraft(body({
+    pickupKind: "address", pickupAirportId: "", pickupPlaceId: "pick-place", pickupLabel: "Arrivals Road",
+    dropoffKind: "address", dropoffPlaceId: "drop-place", dropoffLabel: "Departures Road",
+    via1Active: "yes", via1Kind: "address", via1PlaceId: "poi-place", via1Label: "Hotel Road", via1HouseNameNumber: "9"
+  })), reference, dependencies, []);
+  assert.ok(journey);
+  assert.equal(journey.stops.pickup.kind, "airport");
+  assert.equal(journey.stops.pickup.managedId, "airport-1");
+  assert.equal(journey.stops.dropoff.kind, "airport");
+  assert.equal(journey.stops.dropoff.managedId, "airport-1");
+  assert.deepEqual([journey.stops.vias[0].kind, journey.stops.vias[0].managedId], ["poi", "poi-1"]);
+});
+
 test("address stops require a house name or number and save it in the resolved stop label", async () => {
   const verifiedWithoutHouse: OperationalPlaceVerification = {
     status: "verified",
