@@ -174,6 +174,8 @@
         document.querySelectorAll("[data-hold-confirm]").forEach((button) => {
           const HOLD_MS = 3000;
           const fill = button.querySelector(".driver-status-button__fill");
+          const label = button.querySelector(".driver-status-button__label");
+          const idleText = label ? label.textContent : "";
           let timer = null;
           let startedAt = 0;
           const tick = () => {
@@ -186,7 +188,13 @@
             timer = null;
             button.classList.remove("is-holding");
             if (fill) fill.style.width = "0%";
+            if (label) label.textContent = idleText;
           };
+          // Stop long-press from selecting text or opening the context menu, which would cancel the hold.
+          ["selectstart", "contextmenu", "dragstart"].forEach((type) => {
+            button.addEventListener(type, (event) => event.preventDefault());
+          });
+          button.addEventListener("touchstart", (event) => event.preventDefault(), { passive: false });
           button.addEventListener("click", (event) => {
             if (event.detail !== 0) event.preventDefault();
           });
@@ -194,6 +202,7 @@
             if (event.button !== 0) return;
             event.preventDefault();
             button.classList.add("is-holding");
+            if (label) label.textContent = "Confirming…";
             startedAt = Date.now();
             timer = window.setTimeout(() => {
               timer = null;
