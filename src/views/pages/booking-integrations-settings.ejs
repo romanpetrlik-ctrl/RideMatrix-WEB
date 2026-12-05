@@ -70,7 +70,13 @@
               <textarea id="smsTemplate_<%= index %>" name="smsTemplate_<%= index %>" maxlength="160" rows="2"><%= item.template %></textarea>
             </fieldset>
           <% }) %>
-          <p class="form-hint">Placeholders: {{reference}}, {{status}}, {{pickup}}, {{dropoff}}, {{serviceDateTime}}, {{eta}} (arrival at pickup, set on En route).</p>
+          <div class="sms-tags" role="group" aria-label="Insert placeholder">
+            <span class="form-hint">Click a tag to insert it into the message you last clicked:</span>
+            <% ["reference", "status", "pickup", "dropoff", "serviceDateTime", "eta"].forEach((tag) => { %>
+              <button class="sms-tag" type="button" data-sms-tag="{{<%= tag %>}}">{{<%= tag %>}}</button>
+            <% }) %>
+          </div>
+          <p class="form-hint">{{eta}} is the arrival time at pickup, set on En route.</p>
           <button class="button" type="submit">Save SMS settings</button>
         </form>
         <form method="post" action="/settings/booking-integrations/sms/test">
@@ -188,5 +194,21 @@
       </section>
     </main>
     <%- include("../partials/footer") %>
+    <script>
+      (() => {
+        const textareas = document.querySelectorAll("textarea[name^='smsTemplate_']");
+        let active = textareas[0] || null;
+        textareas.forEach((textarea) => textarea.addEventListener("focus", () => { active = textarea; }));
+        document.querySelectorAll("[data-sms-tag]").forEach((tag) => {
+          tag.addEventListener("click", () => {
+            if (!active) return;
+            const { selectionStart: start, selectionEnd: end, value } = active;
+            active.value = value.slice(0, start) + tag.dataset.smsTag + value.slice(end);
+            active.focus();
+            active.setSelectionRange(start + tag.dataset.smsTag.length, start + tag.dataset.smsTag.length);
+          });
+        });
+      })();
+    </script>
   </body>
 </html>
