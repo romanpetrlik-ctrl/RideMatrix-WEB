@@ -2,6 +2,7 @@
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 %>
 <%- include("../layouts/base", {
+  statusBarCenterHtml: include("../partials/auto-refresh-control"),
   title,
   appTitle,
   currentUserEmail: email,
@@ -17,7 +18,6 @@
         .join("")}
     </nav>
 
-    ${include("../partials/auto-refresh-control")}
     <section class="panel rm-card dashboard-calendar" aria-labelledby="dashboard-calendar-title">
       <div class="dashboard-calendar__header">
         <h2 id="dashboard-calendar-title">Internal calendar — this week</h2>
