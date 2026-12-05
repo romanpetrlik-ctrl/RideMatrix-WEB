@@ -557,6 +557,17 @@
               </div>
               <p class="fare-settings__help fare-settings__wide">This window repeats every day, 24/7/365, including windows that cross midnight. It is start-inclusive and end-exclusive and is intended to match the scheduled service/pick-up time, not booking creation time. Start and end must differ.</p>
             </fieldset>
+            <fieldset class="fare-settings__choice" aria-describedby="return-discount-enabled-help">
+              <legend>Return ride discount</legend>
+              <p id="return-discount-enabled-help" class="fare-settings__help">Applies a discount to the ride fare of the return leg only. The outbound leg is always full price. Not applied to customers who have a profile discount.</p>
+              <label><input type="radio" name="returnDiscountEnabled" value="yes" ${configuration.returnRideDiscount?.enabled ? "checked" : ""} required /> Yes</label>
+              <label><input type="radio" name="returnDiscountEnabled" value="no" ${configuration.returnRideDiscount?.enabled ? "" : "checked"} required /> No</label>
+              <div class="fare-settings__field">
+                <label for="return-discount-percentage">Return discount (%)</label>
+                <input id="return-discount-percentage" name="returnDiscountPercentage" type="number" min="0" max="100" step="any" inputmode="decimal" value="${configuration.returnRideDiscount?.percentage ?? ""}" aria-invalid="${errors.returnDiscountPercentage ? "true" : "false"}" ${configuration.returnRideDiscount?.enabled ? "required" : "disabled"} />
+                <p class="fare-settings__field-error${errors.returnDiscountPercentage ? " fare-settings__field-error--invalid" : ""}" ${errors.returnDiscountPercentage ? 'role="alert"' : ""}>${errors.returnDiscountPercentage || ""}</p>
+              </div>
+            </fieldset>
             <div class="notice fare-settings__configuration-only" role="status">
               Time values use <strong>Europe/London</strong> local time. The percentage is calculated from the ride fare (Distance Slabs after any minimum fare), before discounts. Airport, POI, road, tunnel, dead-mileage and other separate fees or charges are excluded.
             </div>

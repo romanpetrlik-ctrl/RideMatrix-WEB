@@ -700,7 +700,7 @@ export async function validateNewBooking(
         serviceDate: validatedReturn.serviceDate,
         serviceTime: validatedReturn.serviceTime,
         stops,
-        pricingInputs: { ...validatedReturn.pricingInputs, stops },
+        pricingInputs: { ...validatedReturn.pricingInputs, stops, journeyLeg: "return" },
         flightNumber: draft.returnStops.pickup.kind === "airport" ? returnFlightNumber : null,
         dropoffFlightNumber: draft.returnStops.dropoff.kind === "airport" ? returnDropoffFlightNumber : null
       };

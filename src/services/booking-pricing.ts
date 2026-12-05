@@ -65,6 +65,8 @@ export type BookingPricingInputs = {
   stops: BookingStops;
   customerId?: string | null;
   customerDiscountPercentage?: string | null;
+  /** Set on the return leg of a return booking; drives the return ride discount. */
+  journeyLeg?: "outbound" | "return" | null;
   /** POI fee IDs (trigger "confirmation") the dispatcher explicitly confirmed. */
   confirmedPoiFeeIds: string[];
 };
@@ -250,6 +252,31 @@ function rideFareLine(inputs: BookingPricingInputs, context: BookingPricingConte
 
 function discountLine(inputs: BookingPricingInputs, context: BookingPricingContext, ride: PriceLine): PriceLine {
   const customerDiscount = inputs.customerDiscountPercentage;
+  const returnDiscount = context.configuration.returnRideDiscount;
+  if (!customerDiscount && inputs.journeyLeg === "return" && returnDiscount?.enabled) {
+    const percentage = returnDiscount.percentage;
+    const label = `Return ride discount (${percentage}%)`;
+    const source = { source: "return-ride-discount", discountPercentage: percentage };
+    if (ride.status === "unresolved" || ride.amount === null) {
+      return {
+        type: "location-discount",
+        label,
+        status: "unresolved",
+        amount: null,
+        basis: "A return ride discount applies, but the ride fare it applies to is unresolved.",
+        source
+      };
+    }
+    const pennies = percentageOfPennies(toPennies(ride.amount)!, percentage);
+    return {
+      type: "location-discount",
+      label,
+      status: pennies === 0n ? "zero" : "applied",
+      amount: formatPennies(-pennies),
+      basis: `Return ride discount of ${percentage}% applied to the return ride fare (£${ride.amount}) only; fees are never discounted.`,
+      source
+    };
+  }
   if (customerDiscount) {
     const source = {
       source: "customer-profile",
