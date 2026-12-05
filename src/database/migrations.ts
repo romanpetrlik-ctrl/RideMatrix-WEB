@@ -2873,6 +2873,19 @@ export const MIGRATIONS: Migration[] = [
     `
   },
   {
+    id: "0072_driver_ics_delivery",
+    sql: `
+      ALTER TABLE booking_delivery_outbox
+        DROP CONSTRAINT IF EXISTS booking_delivery_outbox_event_type_check,
+        ADD CONSTRAINT booking_delivery_outbox_event_type_check CHECK (event_type IN (
+          'payment_link', 'payment_paid', 'payment_cancelled', 'customer_reminder_24h',
+          'driver_reminder_24h', 'live_status', 'booking_received',
+          'availability_review', 'booking_accepted', 'driver_assignment',
+          'customer_welcome', 'booking_changed', 'google_review_request', 'driver_ics'
+        ));
+    `
+  },
+  {
     id: "0071_booking_payment_method_changes",
     sql: `
       CREATE TABLE IF NOT EXISTS booking_payment_method_changes (
