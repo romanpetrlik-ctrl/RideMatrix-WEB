@@ -49,6 +49,7 @@
     </div>
 
     <div class="system-status-bar__center">
+      <% if (typeof statusBarCenterHtml === "string" && statusBarCenterHtml) { %><%- statusBarCenterHtml %><% } %>
       <span
         class="system-status-bar__clock"
         data-system-clock
