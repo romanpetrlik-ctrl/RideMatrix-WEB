@@ -688,3 +688,8 @@ Ověření: 671 testů prošlo, 7 přeskočeno kvůli chybějícímu Chromiu; ty
 
 **Změna:** nové nastavení „Return ride discount“ (Yes/No + procenta) na stránce Fare surcharge settings, uložené v konfiguraci fare settings (`returnRideDiscount`). Sleva se počítá z ceny jízdy (ride fare) jen u return nohy. Outbound nohu neovlivní. Když má zákazník vlastní slevu, return sleva se neuplatní. Return sleva nahrazuje location discount na return noze.
 **Ověření:** typecheck a unit testy (692 OK), včetně nového testu výpočtu. Nevyzkoušeno v prohlížeči ani na DB.
+
+## 2026-12-05 — Send calendar file (ICS) to assigned driver
+
+**Změna:** na detailu bookingu s přiřazeným řidičem tlačítko „Send ICS to driver“. Odešle e-mail řidiči s přílohou `.ics` (UID = reference, čas v Europe/London). Migrace `0072_driver_ics_delivery` přidává typ `driver_ics` do outboxu. Nahrazuje přímou synchronizaci, která vyžaduje OAuth.
+**Ověření:** typecheck a unit testy (694 OK), včetně testů ICS (zima/léto, escapování). Nevyzkoušeno v prohlížeči ani na DB.

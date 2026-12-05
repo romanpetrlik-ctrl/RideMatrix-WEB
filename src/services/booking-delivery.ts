@@ -22,6 +22,7 @@ import {
 } from "./whatsapp-booking-notifications";
 import { getOperatorBrandingSettings } from "./operator-branding";
 import { sendBookingSmsForStatus } from "./firetext-sms";
+import { buildDriverIcs } from "./driver-ics";
 import { googleReviewEmail } from "./google-review-request";
 import {
   createPaidBookingReceiptAttachment,
@@ -29,7 +30,7 @@ import {
 } from "./payment-receipt-pdf";
 
 type DeliveryEvent = "payment_link" | "payment_paid" | "payment_cancelled" | "customer_reminder_24h" | "driver_reminder_24h" | "live_status"
-  | "customer_welcome" | "booking_changed" | "google_review_request"
+  | "customer_welcome" | "booking_changed" | "google_review_request" | "driver_ics"
   | WhatsAppBookingEventType;
 type DeliveryChannel = "email" | "whatsapp" | "sms";
 
@@ -226,6 +227,8 @@ export async function sendBookingEmail(row: DeliveryRow): Promise<void> {
         ? `Payment received for booking ${String(row.payload.reference ?? "")}`
         : row.event_type === "payment_cancelled"
           ? `Booking ${String(row.payload.reference ?? "")} cancelled`
+      : row.event_type === "driver_ics"
+        ? `Journey calendar invitation: ${String(row.payload.reference ?? "")}`
       : row.event_type === "driver_reminder_24h"
         ? `Tomorrow's assigned journey: ${String(row.payload.reference ?? "")}`
         : row.event_type === "live_status"
@@ -235,7 +238,22 @@ export async function sendBookingEmail(row: DeliveryRow): Promise<void> {
     ? renderEmailTemplate(emailTemplate.bodyTemplate, templateValues)
     : messageText(row);
   const { text, html } = renderEmailBody(body, branding, logoUrl);
-  const attachments = await bookingEmailAttachments(row.event_type, row.booking_id);
+  const attachments = row.event_type === "driver_ics"
+    ? [{
+      filename: `${String(row.payload.reference ?? "journey")}.ics`,
+      content: buildDriverIcs({
+        reference: String(row.payload.reference ?? ""),
+        serviceDate: String(row.payload.serviceDate ?? ""),
+        serviceTime: String(row.payload.serviceTime ?? ""),
+        pickup: String(row.payload.pickup ?? ""),
+        dropoff: String(row.payload.dropoff ?? ""),
+        passengerName: String(row.payload.passengerName ?? ""),
+        flightNumber: typeof row.payload.flightNumber === "string" ? row.payload.flightNumber : null,
+        dropoffFlightNumber: typeof row.payload.dropoffFlightNumber === "string" ? row.payload.dropoffFlightNumber : null
+      }),
+      contentType: "text/calendar; charset=utf-8; method=PUBLISH"
+    }]
+    : await bookingEmailAttachments(row.event_type, row.booking_id);
   const transporter = createSmtpTransport(config);
   await transporter.sendMail({
     from: config.from,

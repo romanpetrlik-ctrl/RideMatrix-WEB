@@ -87,6 +87,7 @@ import {
   type WidgetJourneyDraft
 } from "../services/public-booking-widget";
 import { validCalendarDate } from "../services/fare-settings";
+import { DriverIcsError, queueDriverIcs } from "../services/driver-ics-delivery";
 import {
   getBookingIntegrationSettings,
   isOnlineBookingAllowed
@@ -1159,6 +1160,29 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       return next(error);
     }
   });
+
+  router.post(
+    "/bookings/:bookingId/driver-ics",
+    requireBookingReadSession,
+    notificationRateLimit,
+    csrfGuard,
+    async (req, res, next) => {
+      const actor = res.locals.bookingActor as BookingActor;
+      const bookingId = String(req.params.bookingId);
+      try {
+        await queueDriverIcs({ bookingId, actorId: actor.accountId, actorEmail: actor.email });
+        return res.redirect(303, `/bookings/${encodeURIComponent(bookingId)}?notice=driver-ics-queued`);
+      } catch (error) {
+        if (error instanceof DriverIcsError) {
+          if (error.code === "not-found") {
+            return res.status(404).render("pages/unavailable", { title: "Not found", appTitle: options.appTitle });
+          }
+          return res.redirect(303, `/bookings/${encodeURIComponent(bookingId)}?notice=driver-ics-${error.code}`);
+        }
+        return next(error);
+      }
+    }
+  );
 
   router.post(
     "/bookings/:bookingId/notifications/:kind/:channel/resend",

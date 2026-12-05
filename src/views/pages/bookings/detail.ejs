@@ -40,6 +40,18 @@
       <% if (notice === "notification-queued") { %>
         <section class="notice" role="status">Message queued for delivery. Check the booking integration alerts if delivery fails.</section>
       <% } %>
+      <% if (notice === "driver-ics-queued") { %>
+        <section class="notice" role="status">Calendar file queued for the assigned driver.</section>
+      <% } %>
+      <% if (notice === "driver-ics-not-assigned") { %>
+        <section class="notice notice--critical" role="alert">Assign a driver before sending the calendar file.</section>
+      <% } %>
+      <% if (notice === "driver-ics-driver-email-missing") { %>
+        <section class="notice notice--critical" role="alert">The assigned driver has no e-mail address on the account.</section>
+      <% } %>
+      <% if (notice === "driver-ics-booking-not-sendable") { %>
+        <section class="notice notice--critical" role="alert">This booking is cancelled, completed, no-show or archived.</section>
+      <% } %>
       <% if (notice === "notification-payment-link-unavailable") { %>
         <section class="notice notice--critical" role="alert">The current Stripe payment link is unavailable, expired, or already paid. No new link was created.</section>
       <% } %>
@@ -106,6 +118,15 @@
                 <button class="button button--secondary" type="submit" aria-label="Resend <%= label.toLowerCase() %> by WhatsApp">Resend by WhatsApp</button>
               </form>
             </div>
+          <% if (booking.driverName) { %>
+            <div class="booking-notification-actions">
+              <strong>Calendar file<small> to driver</small></strong>
+              <form method="post" action="/bookings/<%= encodeURIComponent(booking.id) %>/driver-ics">
+                <%- locals.csrfField || "" %>
+                <button class="button button--secondary" type="submit">Send ICS to driver</button>
+              </form>
+            </div>
+          <% } %>
           <% }) %>
         </section>
       <% } %>
