@@ -24,6 +24,7 @@ import { listVehicleClasses, type VehicleClass } from "./vehicles";
 import { enqueueWhatsAppBookingLifecycleNotification } from "./whatsapp-booking-notifications";
 import { buildBookingReference, getBookingReferenceSettings } from "./booking-reference-settings";
 import { formatEuropeanServiceDateTime } from "./date-time-format";
+import type { OnlineBookingRequestAlert } from "./online-booking-alert";
 import { bookingPaymentIndicator, type BookingPaymentIndicator } from "./booking-display";
 
 export const BOOKING_COUNT_MAX = 7;
@@ -1117,6 +1118,34 @@ export async function createNewBooking(
         [flowHash]
       );
       if (!consumed.rowCount) throw new Error("The verified public booking session expired before the booking could be saved.");
+    }
+    if (isPublicBooking) {
+      const alertSettings = await client.query<{ online_request_alert_email: string | null }>(
+        `SELECT online_request_alert_email FROM booking_integration_settings WHERE id = 1`
+      );
+      const alertEmail = alertSettings.rows[0]?.online_request_alert_email?.trim();
+      if (alertEmail) {
+        const alertPayload: OnlineBookingRequestAlert = {
+          reference: outbound.reference,
+          returnReference: returned?.reference ?? null,
+          serviceDateTime: formatEuropeanServiceDateTime(booking.serviceDate, booking.serviceTime),
+          pickup: booking.stops.pickup.label,
+          dropoff: booking.stops.dropoff.label,
+          flightLine: flightLineText(booking.flightNumber, booking.dropoffFlightNumber),
+          customerName: booking.managerName,
+          customerEmail: booking.managerEmail,
+          customerPhone: booking.managerPhone || null,
+          quotedTotal: overallTotal == null ? null : String(overallTotal)
+        };
+        await client.query(
+          `INSERT INTO booking_delivery_outbox (
+             id, booking_id, event_type, event_key, recipient_type, channel,
+             recipient_name, recipient_contact, payload, created_by_account_id, created_by_email
+           ) VALUES ($1,$2,'online_request_alert','','staff_alert','email',$3,$4,$5::jsonb,NULL,NULL)
+           ON CONFLICT (booking_id, event_type, event_key, recipient_type, channel, recipient_contact) DO NOTHING`,
+          [randomUUID(), outbound.id, "Online booking alert", alertEmail, JSON.stringify(alertPayload)]
+        );
+      }
     }
     return {
       ...outbound,
