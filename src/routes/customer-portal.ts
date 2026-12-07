@@ -169,9 +169,8 @@ export function createCustomerPortalRouter(options: CustomerPortalRouterOptions)
       const user = await requireCustomer(req.headers.cookie, res);
       if (!user) return;
       const bookingId = String(req.params.bookingId);
-      if (!/^[0-9a-f-]{36}$/i.test(bookingId)) {
-        return res.status(404).render("pages/unavailable", { title: "Unavailable", appTitle: options.appTitle });
-      }
+      // Not a booking id (for example /account/bookings/new): let later routers handle the path.
+      if (!/^[0-9a-f-]{36}$/i.test(bookingId)) return next();
       const details = await loadBooking(user.id, bookingId);
       if (!details) return res.status(404).render("pages/unavailable", { title: "Unavailable", appTitle: options.appTitle });
       const branding: OperatorBrandingSettings | null = await loadBranding();

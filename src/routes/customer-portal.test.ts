@@ -91,6 +91,12 @@ after(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()));
 });
 
+test("customer booking form path is passed on instead of rendered as a missing booking", async () => {
+  session = { authenticated: true, user: { id: "customer-user", email: "test.c.private@ridematrix.uk", roles: ["customer"] } };
+  const response = await fetch(`${baseUrl}/account/bookings/new`, { redirect: "manual" });
+  assert.doesNotMatch(await response.text(), /Unable to continue/);
+});
+
 test("customer role sees only the portal data returned for their authenticated user", async () => {
   session = {
     authenticated: true,
