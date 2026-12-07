@@ -1007,7 +1007,9 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
           appTitle: options.appTitle,
           reference: saved.reference,
           returnReference: saved.returnReference ?? null,
-          customerName: draft.managerName
+          customerName: draft.managerName,
+          accountHref: "/account",
+          accountLabel: "Back to your account"
         });
       } catch (error) {
         if (error instanceof BookingPriceChangedError || error instanceof UnresolvedPriceNotAcknowledgedError) {
