@@ -143,7 +143,7 @@
                 </div>
               </div>
               <fieldset class="new-booking-fieldset" data-new-customer-fields <%= draft.customerMode === "new" ? "" : "hidden" %>>
-                <legend><%= isPublicBooking ? "Your details" : "New individual customer" %></legend>
+                <% if (!isPublicBooking) { %><legend>New individual customer</legend><% } %>
                 <div class="form-field">
                   <label for="newCustomerGivenName">First name</label>
                   <input id="newCustomerGivenName" name="newCustomerGivenName" type="text" autocomplete="given-name" value="<%= draft.newCustomerGivenName %>" data-new-customer-input <%- invalid("newCustomerGivenName") %>>
