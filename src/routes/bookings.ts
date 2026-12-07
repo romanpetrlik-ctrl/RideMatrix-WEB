@@ -894,6 +894,62 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
     try {
       const sessionToken = readCookie(req.headers.cookie, PUBLIC_BOOKING_SESSION_COOKIE);
       const flow = sessionToken ? await publicFlowServices.getFlow(sessionToken) : null;
+      if (!sessionToken || !flow) return res.status(403).render("pages/unavailable", { title: "Unavailable", appTitle: options.appTitle });
+      const body = req.body && typeof req.body === "object" ? req.body : {};
+      if (!await validatePublicSubmission(res, flow, body)) return;
+      if (!await publicFlowServices.storeSubmission(sessionToken, body)) {
+        return res.status(403).render("pages/unavailable", { title: "Unavailable", appTitle: options.appTitle });
+      }
+      return res.redirect(303, flow.email ? "/public-booking/review" : "/public-booking/email");
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.get("/public-booking/review", async (req, res, next) => {
+    try {
+      const flow = await publicFlowFromRequest(req);
+      if (!flow) return res.redirect(303, "/booking");
+      if (!flow.pendingSubmission) return res.redirect(303, "/public-booking/form");
+      if (!flow.email) return res.redirect(303, "/public-booking/email");
+      const submitted = await validatePublicSubmission(res, flow, flow.pendingSubmission);
+      if (!submitted) return;
+      const quote = await quoteNewBooking(submitted.booking, submitted.reference, dependencies.computeRoute);
+      const total = quote.total !== undefined ? quote.total : quote.price.total;
+      if ((quote.status ?? quote.price.status) !== "complete" || total == null) {
+        return await renderPublicBookingForm(res, 422, submitted.draft, submitted.reference, {
+          formError: "We could not calculate a complete price for this journey. Check the details and continue again.",
+          errors: []
+        });
+      }
+      // The customer is shown this price, so it becomes the quote that Send confirms.
+      await publicFlowServices.storeSubmission(readCookie(req.headers.cookie, PUBLIC_BOOKING_SESSION_COOKIE) ?? "", {
+        ...flow.pendingSubmission,
+        quotedStatus: quote.status ?? quote.price.status,
+        quotedTotal: String(total),
+        quotedFingerprint: quote.fingerprint
+      });
+      return res.render("pages/public-booking/review", {
+        title: "Review your booking",
+        appTitle: options.appTitle,
+        draft: submitted.draft,
+        serviceDateTime: formatEuropeanServiceDateTime(submitted.booking.serviceDate, submitted.booking.serviceTime),
+        returnServiceDateTime: submitted.booking.returnJourney
+          ? formatEuropeanServiceDateTime(submitted.booking.returnJourney.serviceDate, submitted.booking.returnJourney.serviceTime)
+          : null,
+        flightLine: flightLineText(submitted.booking.flightNumber, submitted.booking.dropoffFlightNumber),
+        total
+      });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  // Step 2: the customer confirms the reviewed booking. The price is quoted again on the server before saving.
+  router.post("/public-booking/send", publicSaveRateLimit, csrfGuard, async (req, res, next) => {
+    try {
+      const sessionToken = readCookie(req.headers.cookie, PUBLIC_BOOKING_SESSION_COOKIE);
+      const flow = sessionToken ? await publicFlowServices.getFlow(sessionToken) : null;
       if (!sessionToken || !flow?.email) return res.status(403).render("pages/unavailable", { title: "Unavailable", appTitle: options.appTitle });
       if (!flow.pendingSubmission) return res.redirect(303, "/public-booking/form");
       const submitted = await validatePublicSubmission(res, flow, flow.pendingSubmission);
