@@ -41,7 +41,7 @@
       <% } %>
       <div class="new-booking-page__title">
         <h1><%= isPublicBooking ? "Book your journey" : "New Booking" %></h1>
-        <p><%= isPublicBooking ? "Your email has been verified. Check the prefilled details, complete the journey request, and select “Calculate price & route” to review the quote. Your booking is sent only after you select “Send booking”." : `All times are in ${serviceTimezone} (24-hour). Prices are calculated on the server from the current Fare Settings, Airport Fees and POI fees.` %></p>
+        <p><%= isPublicBooking ? "Check the prefilled journey, complete your details, and select “Submit booking”. You will confirm your email and review the booking before it is sent." : `All times are in ${serviceTimezone} (24-hour). Prices are calculated on the server from the current Fare Settings, Airport Fees and POI fees.` %></p>
       </div>
 
       <% if (formError) { %>

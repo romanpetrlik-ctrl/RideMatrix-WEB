@@ -30,7 +30,7 @@ import { changeBookingServiceTime as changeBookingServiceTimeRecord } from "../s
 import { changeBookingPaymentMethod as changeBookingPaymentMethodRecord } from "../services/booking-payment-method-change";
 import { formatFareTotal, priceBooking, type BookingPrice, type BookingStops } from "../services/booking-pricing";
 import { buildCustomerQuote } from "../services/customer-quote";
-import { format24HourTime, formatEuropeanDate, formatEuropeanDateTime } from "../services/date-time-format";
+import { format24HourTime, formatEuropeanDate, formatEuropeanDateTime, formatEuropeanServiceDateTime } from "../services/date-time-format";
 import { readMapConfiguration } from "../services/maps";
 import { getOperatorBrandingSettings, type OperatorBrandingSettings } from "../services/operator-branding";
 import { listVehicleClassesWithActiveVehicles } from "../services/vehicles";
@@ -77,6 +77,7 @@ import {
   type NewBookingQuote,
   type PricingReferenceData,
   type SavedNewBooking,
+  flightLineText,
   type ValidatedBooking
 } from "../services/new-bookings";
 import {
@@ -87,6 +88,7 @@ import {
   getPublicBookingVerification,
   publicManagedLocations,
   sendPublicBookingVerification,
+  storePublicBookingSubmission,
   type PublicBookingFlow,
   type WidgetJourneyDraft
 } from "../services/public-booking-widget";
@@ -134,6 +136,7 @@ type PublicBookingFlowDependencies = {
   sendVerification: typeof sendPublicBookingVerification;
   getVerification: typeof getPublicBookingVerification;
   completeVerification: typeof completePublicBookingVerification;
+  storeSubmission: typeof storePublicBookingSubmission;
 };
 
 const PUBLIC_BOOKING_SESSION_COOKIE = "public_booking_session";
@@ -284,6 +287,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
     sendVerification: sendPublicBookingVerification,
     getVerification: getPublicBookingVerification,
     completeVerification: completePublicBookingVerification,
+    storeSubmission: storePublicBookingSubmission,
     ...options.publicBookingFlow
   };
   const onlineBookingAllowed = options.onlineBookingAllowed ?? isOnlineBookingAllowed;
@@ -482,7 +486,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
         path: "/public-booking",
         maxAge: 60 * 60 * 1000
       });
-      return res.redirect(303, "/public-booking/email");
+      return res.redirect(303, "/public-booking/form");
     } catch (error) {
       return next(error);
     }
@@ -631,7 +635,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
         path: "/public-booking",
         maxAge: 60 * 60 * 1000
       });
-      return res.redirect(303, "/public-booking/email");
+      return res.redirect(303, "/public-booking/form");
     } catch (error) {
       return next(error);
     }
@@ -641,8 +645,11 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
     try {
       const flow = await publicFlowFromRequest(req);
       if (!flow) return res.redirect(303, "/booking");
-      if (flow.email) return res.redirect(303, "/public-booking/form");
-      return res.render("pages/public-booking/email", { title: "Verify your email", appTitle: options.appTitle, error: "" });
+      if (flow.email) return res.redirect(303, flow.pendingSubmission ? "/public-booking/review" : "/public-booking/form");
+      if (!flow.pendingSubmission) return res.redirect(303, "/public-booking/form");
+      res.locals.publicBookingFlow = flow;
+      const prefillEmail = publicBookingDraft(flow.pendingSubmission, dependencies.now(), flow).newCustomerEmail;
+      return res.render("pages/public-booking/email", { title: "Confirm your email", appTitle: options.appTitle, error: "", prefillEmail });
     } catch (error) {
       return next(error);
     }
@@ -652,14 +659,16 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
     try {
       const sessionToken = readCookie(req.headers.cookie, PUBLIC_BOOKING_SESSION_COOKIE);
       const flow = sessionToken ? await publicFlowServices.getFlow(sessionToken) : null;
-      if (!sessionToken || !flow || flow.email) return res.redirect(303, "/booking");
+      if (!sessionToken || !flow) return res.redirect(303, "/booking");
+      if (flow.email) return res.redirect(303, "/public-booking/review");
+      if (!flow.pendingSubmission) return res.redirect(303, "/public-booking/form");
       const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
       try {
         await publicFlowServices.sendVerification(sessionToken, email, requestIp(req), String(req.headers["user-agent"] ?? ""));
       } catch (error) {
         if (error instanceof TypeError) {
           return res.status(422).render("pages/public-booking/email", {
-            title: "Verify your email", appTitle: options.appTitle, error: error.message
+            title: "Confirm your email", appTitle: options.appTitle, error: error.message, prefillEmail: email
           });
         }
         throw error;
@@ -709,7 +718,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
         path: "/public-booking",
         maxAge: 60 * 60 * 1000
       });
-      return res.redirect(303, "/public-booking/form");
+      return res.redirect(303, "/public-booking/review");
     } catch (error) {
       return next(error);
     }
@@ -718,8 +727,12 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
   router.get(["/public-booking", "/public-booking/form"], async (req, res, next) => {
     try {
       const flow = await publicFlowFromRequest(req);
-      if (!flow?.email) return res.redirect(303, flow ? "/public-booking/email" : "/booking");
+      if (!flow) return res.redirect(303, "/booking");
       res.locals.publicBookingFlow = flow;
+      const reference = await loadPublicReferenceData();
+      if (flow.pendingSubmission) {
+        return await renderPublicBookingForm(res, 200, publicBookingDraft(flow.pendingSubmission, dependencies.now(), flow), reference, {});
+      }
       const draft = publicBookingDraft(undefined, dependencies.now(), flow);
       const defaultJourneyDateTime = defaultOnlineBookingDateTime(
         dependencies.now(),
@@ -730,7 +743,6 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       draft.stops.pickup = { ...flow.journey.stops.pickup };
       draft.stops.dropoff = { ...flow.journey.stops.dropoff };
       draft.vehicleClassKey = (await loadPublicVehicleClasses())[0]?.key ?? "";
-      const reference = await loadPublicReferenceData();
       return await renderPublicBookingForm(res, 200, draft, reference, {});
     } catch (error) {
       return next(error);
@@ -740,7 +752,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
   router.post("/public-booking/quote", publicQuoteRateLimit, async (req, res, next) => {
     try {
       const flow = await publicFlowFromRequest(req);
-      if (!flow?.email) return res.status(403).json({ ok: false, errors: [{ field: "email", message: "Verify your email before continuing." }] });
+      if (!flow) return res.status(403).json({ ok: false, errors: [{ field: "journey", message: "Start your booking again from the booking widget." }] });
       res.locals.publicBookingFlow = flow;
       const draft = publicBookingDraft(req.body, dependencies.now(), flow);
       if (!await onlineBookingAllowed({ serviceDate: draft.serviceDate, serviceTime: draft.serviceTime, now: dependencies.now() })) {
@@ -772,42 +784,112 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
     }
   });
 
+  async function validatePublicSubmission(res: Response, flow: PublicBookingFlow, body: unknown) {
+    res.locals.publicBookingFlow = flow;
+    const draft = publicBookingDraft(body, dependencies.now(), flow);
+    const reference = await loadPublicReferenceData();
+    if (!await onlineBookingAllowed({ serviceDate: draft.serviceDate, serviceTime: draft.serviceTime, now: dependencies.now() })) {
+      await renderPublicBookingForm(res, 422, draft, reference, {
+        formError: "Choose a pickup time at least the required online-booking notice period from now.",
+        errors: [{ field: "serviceTime", message: "Choose a pickup time at least the required online-booking notice period from now." }]
+      });
+      return null;
+    }
+    if (draft.returnJourney && !await onlineBookingAllowed({ serviceDate: draft.returnServiceDate, serviceTime: draft.returnServiceTime, now: dependencies.now() })) {
+      await renderPublicBookingForm(res, 422, draft, reference, {
+        formError: "Choose a return pickup time at least the required online-booking notice period from now.",
+        errors: [{ field: "returnServiceTime", message: "Choose a return pickup time at least the required online-booking notice period from now." }]
+      });
+      return null;
+    }
+    const emailError = publicEmailError(draft.newCustomerEmail);
+    if (emailError) {
+      await renderPublicBookingForm(res, 422, draft, reference, {
+        errors: [emailError],
+        formError: "Enter a valid contact email address."
+      });
+      return null;
+    }
+    const { errors, booking } = await validateNewBooking(draft, reference, dependencies, async (id) =>
+      flow.customer?.customerId === id ? flow.customer : null
+    );
+    if (!booking) {
+      await renderPublicBookingForm(res, 422, draft, reference, {
+        errors,
+        formError: "Correct the highlighted fields before submitting your booking."
+      });
+      return null;
+    }
+    return { draft, reference, booking };
+  }
+
+  // Step 1 of the public flow: the form is validated and held on the draft. Nothing is saved until the customer
+  // has confirmed their email and reviewed the booking.
   router.post("/public-booking", publicSaveRateLimit, async (req, res, next) => {
     try {
       const sessionToken = readCookie(req.headers.cookie, PUBLIC_BOOKING_SESSION_COOKIE);
       const flow = sessionToken ? await publicFlowServices.getFlow(sessionToken) : null;
+      if (!sessionToken || !flow) return res.status(403).render("pages/unavailable", { title: "Unavailable", appTitle: options.appTitle });
+      const body = req.body && typeof req.body === "object" ? req.body : {};
+      if (!await validatePublicSubmission(res, flow, body)) return;
+      if (!await publicFlowServices.storeSubmission(sessionToken, body)) {
+        return res.status(403).render("pages/unavailable", { title: "Unavailable", appTitle: options.appTitle });
+      }
+      return res.redirect(303, flow.email ? "/public-booking/review" : "/public-booking/email");
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.get("/public-booking/review", async (req, res, next) => {
+    try {
+      const flow = await publicFlowFromRequest(req);
+      if (!flow) return res.redirect(303, "/booking");
+      if (!flow.pendingSubmission) return res.redirect(303, "/public-booking/form");
+      if (!flow.email) return res.redirect(303, "/public-booking/email");
+      const submitted = await validatePublicSubmission(res, flow, flow.pendingSubmission);
+      if (!submitted) return;
+      const quote = await quoteNewBooking(submitted.booking, submitted.reference, dependencies.computeRoute);
+      const total = quote.total !== undefined ? quote.total : quote.price.total;
+      if ((quote.status ?? quote.price.status) !== "complete" || total == null) {
+        return await renderPublicBookingForm(res, 422, submitted.draft, submitted.reference, {
+          formError: "We could not calculate a complete price for this journey. Check the details and continue again.",
+          errors: []
+        });
+      }
+      // The customer is shown this price, so it becomes the quote that Send confirms.
+      await publicFlowServices.storeSubmission(readCookie(req.headers.cookie, PUBLIC_BOOKING_SESSION_COOKIE) ?? "", {
+        ...flow.pendingSubmission,
+        quotedStatus: quote.status ?? quote.price.status,
+        quotedTotal: String(total),
+        quotedFingerprint: quote.fingerprint
+      });
+      return res.render("pages/public-booking/review", {
+        title: "Review your booking",
+        appTitle: options.appTitle,
+        draft: submitted.draft,
+        serviceDateTime: formatEuropeanServiceDateTime(submitted.booking.serviceDate, submitted.booking.serviceTime),
+        returnServiceDateTime: submitted.booking.returnJourney
+          ? formatEuropeanServiceDateTime(submitted.booking.returnJourney.serviceDate, submitted.booking.returnJourney.serviceTime)
+          : null,
+        flightLine: flightLineText(submitted.booking.flightNumber, submitted.booking.dropoffFlightNumber),
+        total
+      });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  // Step 2: the customer confirms the reviewed booking. The price is quoted again on the server before saving.
+  router.post("/public-booking/send", publicSaveRateLimit, csrfGuard, async (req, res, next) => {
+    try {
+      const sessionToken = readCookie(req.headers.cookie, PUBLIC_BOOKING_SESSION_COOKIE);
+      const flow = sessionToken ? await publicFlowServices.getFlow(sessionToken) : null;
       if (!sessionToken || !flow?.email) return res.status(403).render("pages/unavailable", { title: "Unavailable", appTitle: options.appTitle });
-      res.locals.publicBookingFlow = flow;
-      const draft = publicBookingDraft(req.body, dependencies.now(), flow);
-      const reference = await loadPublicReferenceData();
-      if (!await onlineBookingAllowed({ serviceDate: draft.serviceDate, serviceTime: draft.serviceTime, now: dependencies.now() })) {
-        return await renderPublicBookingForm(res, 422, draft, reference, {
-          formError: "Choose a pickup time at least the required online-booking notice period from now.",
-          errors: [{ field: "serviceTime", message: "Choose a pickup time at least the required online-booking notice period from now." }]
-        });
-      }
-      if (draft.returnJourney && !await onlineBookingAllowed({ serviceDate: draft.returnServiceDate, serviceTime: draft.returnServiceTime, now: dependencies.now() })) {
-        return await renderPublicBookingForm(res, 422, draft, reference, {
-          formError: "Choose a return pickup time at least the required online-booking notice period from now.",
-          errors: [{ field: "returnServiceTime", message: "Choose a return pickup time at least the required online-booking notice period from now." }]
-        });
-      }
-      const emailError = publicEmailError(draft.newCustomerEmail);
-      if (emailError) {
-        return await renderPublicBookingForm(res, 422, draft, reference, {
-          errors: [emailError],
-          formError: "Enter a valid contact email address."
-        });
-      }
-      const { errors, booking } = await validateNewBooking(draft, reference, dependencies, async (id) =>
-        flow.customer?.customerId === id ? flow.customer : null
-      );
-      if (!booking) {
-        return await renderPublicBookingForm(res, 422, draft, reference, {
-          errors,
-          formError: "Correct the highlighted fields before submitting your booking."
-        });
-      }
+      if (!flow.pendingSubmission) return res.redirect(303, "/public-booking/form");
+      const submitted = await validatePublicSubmission(res, flow, flow.pendingSubmission);
+      if (!submitted) return;
+      const { draft, reference, booking } = submitted;
       const quote = await quoteNewBooking(booking, reference, dependencies.computeRoute);
       try {
         const saved = await saveBooking(
