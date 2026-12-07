@@ -1,4 +1,4 @@
-# RideMatrix-WEB — Development Handover & Roadmap (as of 2026-09-18)
+# RideMatrix-WEB — Development Handover & Roadmap (updated 2026-12-07)
 
 ## 1) Project overview
 
@@ -109,6 +109,12 @@ RideMatrix-WEB is the server-rendered web application layer for RideMatrix opera
 - **Implemented:** Setup completion provisions selected production test accounts and deactivates legacy `test.superuser` / `test.admin` access roles.
 - **Constraint:** WEB can enforce test-account sink policy checks before requesting access codes, but actual e-mail and magic-link transport delivery remains owned by external auth/API infrastructure.
 - **Known behavior:** `House number / name` may be legitimately empty when Google does not provide it; future UX should support explicit confirmation to continue without it, rather than fabricating values.
+- **Implemented:** Anonymous public booking flow: the form is validated and held on the draft; the customer confirms their email by magic link, reviews the booking with a fresh server price, and only "Send booking" saves it and creates the customer (migration `0075_public_booking_pending_submission`).
+- **Implemented:** Signed-in portal customers book from `/account/bookings/new` without email verification. The booking manager is read-only from the CRM profile; the passenger is editable. The dashboard "Create new booking" tile points there. The confirmation page links back to the account.
+- **Implemented:** Online booking request alert e-mail is queued in `booking_delivery_outbox` in the same transaction as the booking and delivered by the delivery worker with retry (migration `0074_online_request_alert_outbox`). The alert address is set in Booking integrations.
+- **Implemented:** Fare checker has one action button: "Get indicative price", then "Book Now" once a price is shown. The indicative price includes all applicable fees.
+- **Implemented:** Booking integrations page is grouped into E-mail, SMS (Firetext) and WhatsApp sections. Configuration stays in Messaging settings.
+- **Implemented:** Customer how-to guide in [`howto.md`](./howto.md).
 - **Known diagnostic note:** An unrelated `favicon` 404 must not be treated as a Google Maps root cause.
 - **Not yet implemented:** Operator setup database model/UI should not be assumed to exist.
 
