@@ -438,7 +438,10 @@ test("signed-in customer books from the account route with the CRM manager fixed
       quotedFingerprint: quote.fingerprint
     }), { cookie });
     assert.equal(submitted.status, 200);
-    assert.match(await submitted.text(), /Booking received/);
+    const receivedHtml = await submitted.text();
+    assert.match(receivedHtml, /Booking received/);
+    assert.match(receivedHtml, /href="\/account"/);
+    assert.doesNotMatch(receivedHtml, /Make another booking/);
     assert.equal(saved.length, 1);
     assert.equal(saved[0][0].customerId, "cust-a");
     assert.equal(saved[0][0].newCustomer, null);
