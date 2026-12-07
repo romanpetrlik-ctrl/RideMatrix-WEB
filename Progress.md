@@ -745,3 +745,15 @@ Widget token už není vázaný na IP (`beginPublicBookingFlow(widgetToken)`). T
 - Nadpis „Your details“ odstraněn u veřejného formuláře.
 
 **Ověření:** typecheck, unit testy, browser testy formuláře a widgetu, route testy účtu.
+
+## 2026-12-07 — Handover: public anonymous flow, account booking route, routing fix, how-to
+
+**Změny (merged to `main`):**
+- #320, #322: anonymní veřejný tok (formulář → e-mail na konci → magic link → review → Send booking). Migrace `0075_public_booking_pending_submission`. Widget má jedno tlačítko („Get indicative price“ → „Book Now“). Token widgetu není vázán na IP.
+- #323: zákaznický booking na `/account/bookings/new` bez ověřování e-mailu (`POST /account/bookings`, `POST /account/bookings/quote`). Manager je jen pro čtení z CRM, passenger editovatelný. Veřejný quote kód sdílený přes `respondPublicQuote`.
+- #324: routa `/account/bookings/:bookingId` zachytávala `new` jako ID a vracela „Unable to continue“. Nenalezená ID nyní předávají `next()`. Regresní test v `customer-portal.test.ts`.
+- #325: potvrzení rezervace pro účet vede zpět na `/account` („Back to your account“), ne na veřejný flow.
+- #326: `howto.md` pro zákazníky (přihlášení, účet, nová rezervace, žádost o změnu, platba).
+
+**Ověření:** typecheck a unit testy (718 OK) na každém PR. Ruční test provedl uživatel: veřejný booking flow po opravě e-mailového ověření a účet po opravě routingu. Doručení alert e-mailu na produkci nebylo potvrzeno.
+**Otevřené:** popis prvotního nastavení VPS není v tomto repozitáři (viz README, `RideMatrix-VPS`). Migrace `0074` a `0075` se spouštějí při startu aplikace.
