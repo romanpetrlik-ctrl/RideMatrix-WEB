@@ -731,3 +731,9 @@ Ověření: 671 testů prošlo, 7 přeskočeno kvůli chybějícímu Chromiu; ty
 **Změna:** Fare checker má jedno tlačítko. Bez ceny: „Get indicative price“. Po zobrazení ceny: „Book Now“, které odešle start formulář s tokenem. Samostatné tlačítko v sekci s cenou je pryč (`booking-widget-markup.ejs`, `public/js/booking-widget.js`).
 
 **Ověření:** typecheck, unit testy, browser test widgetu (přepnutí textu). Odeslání start formuláře přes `submit()` v browser testu nepokryto.
+
+## 2026-12-07 — Widget start: IP binding removed
+
+Widget token už není vázaný na IP (`beginPublicBookingFlow(widgetToken)`). Token je jednorázový a platí hodinu; anonymní draft neobsahuje citlivá data. IP kontrola nechránila a způsobovala selhání startu při změně IP.
+
+**Ověření:** typecheck, unit testy (715 OK), integrační test widgetu (3 OK).

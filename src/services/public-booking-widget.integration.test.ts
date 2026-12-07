@@ -29,9 +29,15 @@ const journey = {
   estimate: { minimum: "20.00", maximum: "30.00" }
 };
 
+test("a widget token starts a flow once, from any address", async () => {
+  const widgetToken = await createPublicBookingWidgetDraft(journey, "203.0.113.20");
+  assert.ok(await beginPublicBookingFlow(widgetToken));
+  assert.equal(await beginPublicBookingFlow(widgetToken), null);
+});
+
 test("a submitted form is held on the flow until the email is confirmed and survives reloads", async () => {
   const widgetToken = await createPublicBookingWidgetDraft(journey, "203.0.113.20");
-  const sessionToken = await beginPublicBookingFlow(widgetToken, "203.0.113.20");
+  const sessionToken = await beginPublicBookingFlow(widgetToken);
   assert.ok(sessionToken);
   const submission = { newCustomerEmail: "guest@example.test", passengerName: "Guest", paymentMethod: "payment-link" };
 
@@ -43,9 +49,9 @@ test("a submitted form is held on the flow until the email is confirmed and surv
 
 test("a submission cannot be stored on an expired flow", async () => {
   const widgetToken = await createPublicBookingWidgetDraft(journey, "203.0.113.21");
-  const sessionToken = await beginPublicBookingFlow(widgetToken, "203.0.113.21");
+  const sessionToken = await beginPublicBookingFlow(widgetToken);
   assert.ok(sessionToken);
-  await query("UPDATE public_booking_widget_drafts SET expires_at = CURRENT_TIMESTAMP - INTERVAL '1 minute' WHERE started_at IS NOT NULL AND created_ip = $1", ["203.0.113.21"]);
+  await query("UPDATE public_booking_widget_drafts SET expires_at = CURRENT_TIMESTAMP - INTERVAL '1 minute' WHERE flow_token_hash IS NOT NULL AND created_ip = $1", ["203.0.113.21"]);
 
   assert.equal(await storePublicBookingSubmission(sessionToken, { passengerName: "Late" }), false);
 });

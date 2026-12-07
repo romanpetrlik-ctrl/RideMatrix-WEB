@@ -477,7 +477,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
         stops: { pickup: { ...emptyStop }, dropoff: { ...emptyStop } },
         estimate: { minimum: "", maximum: "" }
       }, requestIp(req));
-      const sessionToken = await publicFlowServices.beginFlow(widgetToken, requestIp(req));
+      const sessionToken = await publicFlowServices.beginFlow(widgetToken);
       if (!sessionToken) throw new Error("Unable to start a public booking flow.");
       res.cookie(PUBLIC_BOOKING_SESSION_COOKIE, sessionToken, {
         httpOnly: true,
@@ -626,7 +626,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
   router.post("/public-booking/start", publicQuoteRateLimit, async (req, res, next) => {
     try {
       const token = typeof req.body?.widgetToken === "string" ? req.body.widgetToken : "";
-      const sessionToken = await publicFlowServices.beginFlow(token, requestIp(req));
+      const sessionToken = await publicFlowServices.beginFlow(token);
       if (!sessionToken) return res.status(400).render("pages/unavailable", { title: "Unavailable", appTitle: options.appTitle });
       res.cookie(PUBLIC_BOOKING_SESSION_COOKIE, sessionToken, {
         httpOnly: true,

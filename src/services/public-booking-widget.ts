@@ -95,10 +95,8 @@ export async function createPublicBookingWidgetDraft(
   return token;
 }
 
-export async function beginPublicBookingFlow(
-  widgetToken: string,
-  ipAddress: string
-): Promise<string | null> {
+/** The widget token is single-use and short-lived; it is not bound to an IP because anonymous drafts hold no account data. */
+export async function beginPublicBookingFlow(widgetToken: string): Promise<string | null> {
   const sessionToken = newToken();
   const result = await query(
     `UPDATE public_booking_widget_drafts
@@ -106,9 +104,8 @@ export async function beginPublicBookingFlow(
       WHERE widget_token_hash = $1
         AND started_at IS NULL
         AND expires_at > CURRENT_TIMESTAMP
-        AND created_ip = $3
       RETURNING id`,
-    [hash(widgetToken), hash(sessionToken), ipAddress.slice(0, 100)]
+    [hash(widgetToken), hash(sessionToken)]
   );
   return result.rowCount ? sessionToken : null;
 }
