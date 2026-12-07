@@ -222,9 +222,15 @@
 }
 
 .booking-widget__estimate-value {
-  margin: 0.3rem 0 0.7rem;
+  margin: 0.3rem 0 0.2rem;
   font-size: 1.6rem;
   font-weight: 700;
+}
+
+.booking-widget__estimate-note {
+  margin: 0 0 0.7rem;
+  color: var(--booking-widget-muted);
+  font-size: 0.85rem;
 }
 
 @media (max-width: 30rem) {

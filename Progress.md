@@ -694,6 +694,15 @@ Ověření: 671 testů prošlo, 7 přeskočeno kvůli chybějícímu Chromiu; ty
 **Změna:** na detailu bookingu s přiřazeným řidičem tlačítko „Send ICS to driver“. Odešle e-mail řidiči s přílohou `.ics` (UID = reference, čas v Europe/London). Migrace `0072_driver_ics_delivery` přidává typ `driver_ics` do outboxu. Nahrazuje přímou synchronizaci, která vyžaduje OAuth.
 **Ověření:** typecheck a unit testy (694 OK), včetně testů ICS (zima/léto, escapování). Nevyzkoušeno v prohlížeči ani na DB.
 
+## 2026-12-07 — Public booking traveller layout, fare checker fee note, sign-in explanation
+
+**Změny (branch `feat/booking-form-travel-layout-and-copy`):**
+- `src/views/pages/bookings/new.ejs`: veřejný formulář má přepínač „I am travelling on this booking“ nad oběma bloky, takže pole Name/Phone/E-mail jsou zarovnaná. Interní formulář beze změny.
+- `src/views/partials/booking-widget-markup.ejs`: pod indikativní cenou poznámka „Includes all applicable fees.“ (`booking-widget.css`, `app.css`).
+- Vysvětlení pro přihlášené zákazníky: text na `public-booking/email.ejs` a v dlaždici „Create new booking“ na dashboardu. Formulář rezervace je sdílený s hosty a nečte přihlášení, proto se ověřuje e-mail.
+
+**Ověření:** typecheck, unit testy (714 OK), browser testy formuláře a widgetu. Vizuálně ověřeno screenshotem.
+
 ## 2026-12-07 — Online booking alert e-mail through the delivery outbox
 
 **Problém:** Alert o nové online rezervaci se odesílal přímo po uložení a při výpadku SMTP se ztratil (bez opakování).

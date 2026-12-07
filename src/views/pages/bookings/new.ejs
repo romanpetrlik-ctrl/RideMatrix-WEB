@@ -76,6 +76,17 @@
 
         <section class="panel rm-card new-booking-block" aria-labelledby="booking-people-title">
           <h2 id="booking-people-title"><%= isPublicBooking ? "Your contact details" : "2. Booking manager and passenger" %></h2>
+          <% if (isPublicBooking) { %>
+          <div class="new-booking-travel-toggle">
+            <div class="form-field form-field--checkbox">
+              <label for="passengerIsManager">
+                <input id="passengerIsManager" name="passengerIsManager" type="checkbox" value="yes" <%= draft.passengerIsManager ? "checked" : "" %> data-passenger-is-manager>
+                I am travelling on this booking
+              </label>
+            </div>
+            <p class="form-hint" data-passenger-sync-hint <%= draft.passengerIsManager ? "" : "hidden" %>>Passenger details follow your contact details and update automatically.</p>
+          </div>
+          <% } %>
           <div class="new-booking-columns">
             <fieldset class="new-booking-fieldset">
               <legend><%= isPublicBooking ? "Booking contact" : "Booking manager" %></legend>
@@ -159,12 +170,14 @@
 
             <fieldset class="new-booking-fieldset">
               <legend><%= isPublicBooking ? "Who is travelling?" : "Passenger" %></legend>
+              <% if (!isPublicBooking) { %>
               <div class="form-field form-field--checkbox">
                 <label for="passengerIsManager">
                   <input id="passengerIsManager" name="passengerIsManager" type="checkbox" value="yes" <%= draft.passengerIsManager ? "checked" : "" %> data-passenger-is-manager>
-                  <%= isPublicBooking ? "I am travelling on this booking" : "Passenger is booking manager" %>
+                  Passenger is booking manager
                 </label>
               </div>
+              <% } %>
               <div class="form-field">
                 <label for="passengerName">Name</label>
                 <input id="passengerName" name="passengerName" type="text" autocomplete="off" value="<%= draft.passengerIsManager ? draft.managerName : draft.passengerName %>" <%= draft.passengerIsManager ? "readonly" : "" %> data-passenger-name <%- invalid("passengerName") %>>
@@ -180,7 +193,7 @@
                 <input id="passengerEmail" name="passengerEmail" type="email" autocomplete="email" value="<%= draft.passengerIsManager ? draft.managerEmail : draft.passengerEmail %>" <%= draft.passengerIsManager ? "readonly" : "" %> data-passenger-email <%- invalid("passengerEmail") %>>
                 <% if (fieldError("passengerEmail")) { %><p class="field-error" id="passengerEmail-error"><%= fieldError("passengerEmail") %></p><% } %>
               </div>
-              <p class="form-hint" data-passenger-sync-hint <%= draft.passengerIsManager ? "" : "hidden" %>><%= isPublicBooking ? "Passenger details follow your contact details and update automatically." : "Passenger details follow the booking manager and update automatically." %></p>
+              <% if (!isPublicBooking) { %><p class="form-hint" data-passenger-sync-hint <%= draft.passengerIsManager ? "" : "hidden" %>>Passenger details follow the booking manager and update automatically.</p><% } %>
               <div class="form-field form-field--checkbox" data-internal-only>
                 <label for="passengerWhatsappOptIn">
                   <input id="passengerWhatsappOptIn" name="passengerWhatsappOptIn" type="checkbox" value="yes" <%= draft.passengerWhatsappOptIn ? "checked" : "" %>>
