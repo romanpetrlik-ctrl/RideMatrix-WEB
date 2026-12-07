@@ -193,6 +193,7 @@ function publicFlowMocks(email = "alex@example.test", customer: BookingManagerCa
     },
     estimate: { minimum: "20.00", maximum: "33.00" }
   };
+  let pendingSubmission: Record<string, unknown> | null = null;
   return {
     createWidgetDraft: async (created: PublicBookingFlow["journey"]) => {
       Object.assign(journey, created);
@@ -200,10 +201,14 @@ function publicFlowMocks(email = "alex@example.test", customer: BookingManagerCa
     },
     beginFlow: async (token: string) => token === "widget-token" ? "pending-session" : null,
     getFlow: async (token: string) => token === "pending-session"
-      ? { id: "draft-1", journey, email: null, customer: null }
+      ? { id: "draft-1", journey, email: null, customer: null, pendingSubmission }
       : token === "verified-session"
-        ? { id: "draft-1", journey, email, customer }
+        ? { id: "draft-1", journey, email, customer, pendingSubmission }
         : null,
+    storeSubmission: async (_token: string, submission: Record<string, unknown>) => {
+      pendingSubmission = submission;
+      return true;
+    },
     sendVerification: async () => {},
     getVerification: async (token: string) => token === "v".repeat(43),
     completeVerification: async (token: string) => token === "v".repeat(43) ? "verified-session" : null
@@ -254,7 +259,7 @@ test("public widget loads without a staff session and estimates an indicative cl
     assert.doesNotMatch(html, /Enter your outbound journey details|This range is for the outbound journey only/);
     assert.match(html, /data-widget-form/);
     assert.match(html, /From/);
-    assert.match(html, /Book Now/);
+    assert.match(html, /data-estimate-button>Get indicative price<\/button>/);
     assert.match(html, /id="widget-date" name="serviceDate" type="date" value="2027-03-10"/);
     assert.match(html, /<option value="21" selected>21<\/option>/);
     assert.match(html, /<option value="00" selected>00<\/option>/);
@@ -368,7 +373,7 @@ test("verified public booking form defaults to the online notice when the widget
   });
 });
 
-test("the app booking entry starts email verification for the full booking form without showing the widget", async () => {
+test("the app booking entry opens the full booking form directly, without the widget or an email step", async () => {
   const flows = publicFlowMocks();
   await withApp({
     roles: null,
@@ -378,54 +383,20 @@ test("the app booking entry starts email verification for the full booking form 
   }, async (baseUrl) => {
     const response = await fetch(`${baseUrl}/booking`, { redirect: "manual" });
     assert.equal(response.status, 303);
-    assert.equal(response.headers.get("location"), "/public-booking/email");
+    assert.equal(response.headers.get("location"), "/public-booking/form");
     const cookie = responseCookies(response).find((entry) => entry.startsWith("public_booking_session="));
     assert.ok(cookie);
 
-    const emailPage = await fetch(`${baseUrl}/public-booking/email`, { headers: { cookie: cookie! } });
-    const html = await emailPage.text();
-    const csrfCookie = responseCookies(emailPage).find((entry) => entry.startsWith(`${CSRF_COOKIE_NAME}=`));
-    const emailCsrf = html.match(/name="_csrf" value="([^"]+)"/)?.[1];
-    assert.equal(emailPage.status, 200);
-    assert.match(html, /Continue your booking/);
-    assert.doesNotMatch(html, /data-booking-widget|Indicative price range/);
-    assert.ok(csrfCookie);
-    assert.ok(emailCsrf);
-
-    const flowCookie = `${cookie}; ${csrfCookie}`;
-    const sent = await post(`${baseUrl}/public-booking/email`, new URLSearchParams({
-      _csrf: emailCsrf!,
-      email: "guest@example.test"
-    }), { cookie: flowCookie });
-    assert.equal(sent.status, 200);
-
-    const verificationToken = "v".repeat(43);
-    const verifyPage = await fetch(`${baseUrl}/public-booking/verify/${verificationToken}`, {
-      headers: { cookie: flowCookie }
-    });
-    const verifyHtml = await verifyPage.text();
-    const verifyCsrf = verifyHtml.match(/name="_csrf" value="([^"]+)"/)?.[1];
-    assert.ok(verifyCsrf);
-    const verified = await post(`${baseUrl}/public-booking/verify`, new URLSearchParams({
-      _csrf: verifyCsrf!,
-      token: verificationToken
-    }), { cookie: flowCookie });
-    assert.equal(verified.headers.get("location"), "/public-booking/form");
-
-    const verifiedCookie = responseCookies(verified).find((entry) => entry.startsWith("public_booking_session="));
-    assert.ok(verifiedCookie);
-    const formPage = await fetch(`${baseUrl}/public-booking/form`, {
-      headers: { cookie: `${verifiedCookie}; ${csrfCookie}` }
-    });
-    const formHtml = await formPage.text();
+    const formPage = await fetch(`${baseUrl}/public-booking/form`, { headers: { cookie: cookie! } });
+    const html = await formPage.text();
     assert.equal(formPage.status, 200);
-    assert.match(formHtml, /Contact email/);
-    assert.match(formHtml, /pickupPlaceId/);
-    assert.doesNotMatch(formHtml, /data-booking-widget|Indicative price range/);
+    assert.match(html, /Contact email/);
+    assert.match(html, /pickupPlaceId/);
+    assert.doesNotMatch(html, /data-booking-widget|Indicative price range/);
   });
 });
 
-test("native widget fragment posts Book Now to the app origin, not the host page", async () => {
+test("native widget fragment starts the booking on the app origin, not the host page", async () => {
   await withApp({}, async (baseUrl) => {
     const response = await fetch(`${baseUrl}/booking-widget?fragment=1`);
     const html = await response.text();
@@ -435,7 +406,7 @@ test("native widget fragment posts Book Now to the app origin, not the host page
   });
 });
 
-test("verified email opens the full booking form with a matched customer prefilled", async () => {
+test("anonymous booking is held until the email is confirmed and reviewed, then sent with the verified customer matched", async () => {
   const flows = publicFlowMocks();
   await withApp({
     roles: null,
@@ -445,60 +416,71 @@ test("verified email opens the full booking form with a matched customer prefill
     publicBookingFlow: flows
   }, async (baseUrl, saved) => {
     const start = await post(`${baseUrl}/public-booking/start`, new URLSearchParams({ widgetToken: "widget-token" }));
-    assert.equal(start.status, 303);
-    assert.equal(start.headers.get("location"), "/public-booking/email");
+    assert.equal(start.headers.get("location"), "/public-booking/form");
     const flowCookie = responseCookies(start).find((cookie) => cookie.startsWith("public_booking_session="));
     assert.ok(flowCookie);
 
-    const emailPage = await fetch(`${baseUrl}/public-booking/email`, { headers: { cookie: flowCookie! } });
-    const emailHtml = await emailPage.text();
-    const csrfCookie = responseCookies(emailPage).find((cookie) => cookie.startsWith(`${CSRF_COOKIE_NAME}=`));
-    const csrf = emailHtml.match(/name="_csrf" value="([^"]+)"/)?.[1];
+    const formPage = await fetch(`${baseUrl}/public-booking/form`, { headers: { cookie: flowCookie! } });
+    const formHtml = await formPage.text();
+    const csrfCookie = responseCookies(formPage).find((cookie) => cookie.startsWith(`${CSRF_COOKIE_NAME}=`));
+    const csrf = formHtml.match(/name="_csrf" value="([^"]+)"/)?.[1];
+    assert.equal(formPage.status, 200);
     assert.ok(csrfCookie);
     assert.ok(csrf);
     const cookie = `${flowCookie}; ${csrfCookie}`;
-    const sent = await post(`${baseUrl}/public-booking/email`, new URLSearchParams({ _csrf: csrf!, email: " Alex@Example.test " }), { cookie });
+
+    const fields = {
+      _csrf: csrf!,
+      customerId: NEW_CUSTOMER_SELECTION_VALUE,
+      newCustomerGivenName: "Alex",
+      newCustomerSurname: "Example",
+      newCustomerPhone: "+44 7700 900001",
+      newCustomerEmail: "alex@example.test"
+    };
+    const quoteResponse = await post(`${baseUrl}/public-booking/quote`, form(fields), { cookie });
+    assert.equal(quoteResponse.status, 200);
+    const quote = await quoteResponse.json() as { price: { status: string; total: string }; fingerprint: string };
+
+    const submitted = await post(`${baseUrl}/public-booking`, form({
+      ...fields,
+      quotedStatus: quote.price.status,
+      quotedTotal: quote.price.total,
+      quotedFingerprint: quote.fingerprint
+    }), { cookie });
+    assert.equal(submitted.status, 303);
+    assert.equal(submitted.headers.get("location"), "/public-booking/email");
+    assert.equal(saved.length, 0);
+
+    const emailPage = await fetch(`${baseUrl}/public-booking/email`, { headers: { cookie } });
+    const emailHtml = await emailPage.text();
+    const emailCsrf = emailHtml.match(/name="_csrf" value="([^"]+)"/)?.[1];
+    assert.match(emailHtml, /value="alex@example\.test"/);
+    const sent = await post(`${baseUrl}/public-booking/email`, new URLSearchParams({ _csrf: emailCsrf!, email: " Alex@Example.test " }), { cookie });
     assert.equal(sent.status, 200);
     assert.match(await sent.text(), /If this email address can continue with the booking/);
 
     const verificationToken = "v".repeat(43);
     const verify = await fetch(`${baseUrl}/public-booking/verify/${verificationToken}`, { headers: { cookie } });
-    const verifyHtml = await verify.text();
-    const verifyCsrf = verifyHtml.match(/name="_csrf" value="([^"]+)"/)?.[1];
+    const verifyCsrf = (await verify.text()).match(/name="_csrf" value="([^"]+)"/)?.[1];
     assert.ok(verifyCsrf);
     const verified = await post(`${baseUrl}/public-booking/verify`, new URLSearchParams({ _csrf: verifyCsrf!, token: verificationToken }), { cookie });
-    assert.equal(verified.status, 303);
-    assert.equal(verified.headers.get("location"), "/public-booking/form");
+    assert.equal(verified.headers.get("location"), "/public-booking/review");
     const verifiedCookie = responseCookies(verified).find((entry) => entry.startsWith("public_booking_session="));
     assert.ok(verifiedCookie);
+    const verifiedCookieHeader = `${verifiedCookie}; ${csrfCookie}`;
 
-    const formPage = await fetch(`${baseUrl}/public-booking/form`, { headers: { cookie: `${verifiedCookie}; ${csrfCookie}` } });
-    const html = await formPage.text();
-    assert.equal(formPage.status, 200);
-    assert.match(html, /value="Alex Example"/);
-    assert.match(html, /value="\+44 7700 900001"/);
-    assert.match(html, /value="alex@example\.test"[^>]*readonly/);
-    assert.match(html, /name="pickupPlaceId" value="pickup-place"/);
-    assert.match(html, /<option value="payment-link" selected>/);
+    const review = await fetch(`${baseUrl}/public-booking/review`, { headers: { cookie: verifiedCookieHeader } });
+    const reviewHtml = await review.text();
+    assert.equal(review.status, 200);
+    assert.match(reviewHtml, /Review your booking/);
+    assert.match(reviewHtml, /Alex Example/);
+    assert.equal(saved.length, 0);
+    const reviewCsrf = reviewHtml.match(/name="_csrf" value="([^"]+)"/)?.[1];
+    assert.ok(reviewCsrf);
 
-    const formCsrf = html.match(/name="_csrf" value="([^"]+)"/)?.[1];
-    assert.ok(formCsrf);
-    const fullFormCookie = `${verifiedCookie}; ${csrfCookie}`;
-    const quoteResponse = await post(`${baseUrl}/public-booking/quote`, form({ _csrf: formCsrf! }), { cookie: fullFormCookie });
-    assert.equal(quoteResponse.status, 200);
-    const quote = await quoteResponse.json() as { price: { status: string; total: string }; fingerprint: string };
-    const savedResponse = await post(`${baseUrl}/public-booking`, form({
-      _csrf: formCsrf!,
-      quotedStatus: quote.price.status,
-      quotedTotal: quote.price.total,
-      quotedFingerprint: quote.fingerprint,
-      newCustomerGivenName: "Attacker",
-      newCustomerSurname: "Input",
-      newCustomerEmail: "wrong@example.test",
-      customerId: "cust-b"
-    }), { cookie: fullFormCookie });
-    assert.equal(savedResponse.status, 200);
-    assert.match(await savedResponse.text(), /Booking received/);
+    const confirmed = await post(`${baseUrl}/public-booking/send`, new URLSearchParams({ _csrf: reviewCsrf! }), { cookie: verifiedCookieHeader });
+    assert.equal(confirmed.status, 200);
+    assert.match(await confirmed.text(), /Booking received/);
     assert.equal(saved.length, 1);
     assert.equal(saved[0][0].customerId, "cust-a");
     assert.equal(saved[0][0].newCustomer, null);
@@ -506,6 +488,7 @@ test("verified email opens the full booking form with a matched customer prefill
     assert.deepEqual(saved[0][3], { publicBooking: true, email: "alex@example.test" });
   });
 });
+
 
 test("disabled payment methods are hidden and rejected for internal bookings", async () => {
   await withApp({
@@ -523,13 +506,15 @@ test("disabled payment methods are hidden and rejected for internal bookings", a
   });
 });
 
-test("public booking does not expose the full form or quote endpoint before email verification", async () => {
+test("public review and send require a verified email, while the form and quote are open to anonymous bookings", async () => {
   await withApp({
     roles: null,
     loadSession: async () => { throw new Error("Public booking must not require a staff session."); }
   }, async (baseUrl) => {
+    const reviewPage = await fetch(`${baseUrl}/public-booking/review`, { redirect: "manual" });
+    assert.equal(reviewPage.status, 303);
+    assert.equal(reviewPage.headers.get("location"), "/booking");
     const formPage = await fetch(`${baseUrl}/public-booking/form`, { redirect: "manual" });
-    assert.equal(formPage.status, 303);
     assert.equal(formPage.headers.get("location"), "/booking");
     const response = await post(`${baseUrl}/public-booking/quote`, form());
     assert.equal(response.status, 403);

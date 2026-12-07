@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+  <%- include("../../partials/head", { title, appTitle }) %>
+  <body class="public-booking-body">
+    <main class="public-booking-email-page">
+      <section class="panel rm-card public-booking-email-card public-booking-review" aria-labelledby="public-booking-title">
+        <p class="public-booking-eyebrow"><%= appTitle %></p>
+        <h1 id="public-booking-title">Review your booking</h1>
+        <p>Check the details below. Your booking is sent only when you select “Send booking”.</p>
+        <dl class="public-booking-review__list">
+          <dt>Pickup</dt><dd><%= draft.stops.pickup.label %></dd>
+          <dt>Drop-off</dt><dd><%= draft.stops.dropoff.label %></dd>
+          <dt>Pickup time</dt><dd><%= serviceDateTime %></dd>
+          <% if (returnServiceDateTime) { %>
+            <dt>Return pickup time</dt><dd><%= returnServiceDateTime %></dd>
+          <% } %>
+          <% if (flightLine) { %><dt>Flight</dt><dd><%= flightLine %></dd><% } %>
+          <dt>Passenger</dt><dd><%= draft.passengerName || draft.managerName %></dd>
+          <dt>Contact email</dt><dd><%= draft.newCustomerEmail %></dd>
+          <dt>Total</dt><dd>£<%= total %></dd>
+        </dl>
+        <form method="post" action="/public-booking/send">
+          <%- locals.csrfField || "" %>
+          <button class="button button--primary" type="submit">Send booking</button>
+        </form>
+        <p><a href="/public-booking/form">Change details</a></p>
+      </section>
+    </main>
+  </body>
+</html>

@@ -123,6 +123,7 @@ test("booking widget offers managed locations before Google places and renders a
 
     assert.equal(await page.locator("[data-estimate-value]").textContent(), "£21.00 – £38.00");
     assert.equal(await page.locator("[data-widget-token]").inputValue(), "opaque-token");
+    assert.equal(await page.locator("[data-estimate-button]").textContent(), "Book Now");
     const requestBody = String(await page.evaluate("window.widgetRequestBody"));
     assert.match(requestBody, /"pickupKind":"airport","pickupManagedId":"airport-t5"/);
     assert.match(requestBody, /"dropoffKind":"address","dropoffManagedId":"","dropoffPlaceId":"google-place"/);
@@ -135,6 +136,7 @@ test("booking widget offers managed locations before Google places and renders a
     assert.equal(await page.locator('[data-place-dropdown="pickup"]').isHidden(), true);
     assert.equal(await page.locator("[data-widget-estimate]").isHidden(), true);
     assert.equal(await page.locator("[data-widget-token]").inputValue(), "");
+    assert.equal(await page.locator("[data-estimate-button]").textContent(), "Get indicative price");
     assert.deepEqual(pageErrors, []);
   } finally {
     await browser.close();
