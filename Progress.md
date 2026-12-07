@@ -702,3 +702,26 @@ Ověření: 671 testů prošlo, 7 přeskočeno kvůli chybějícímu Chromiu; ty
 - Vysvětlení pro přihlášené zákazníky: text na `public-booking/email.ejs` a v dlaždici „Create new booking“ na dashboardu. Formulář rezervace je sdílený s hosty a nečte přihlášení, proto se ověřuje e-mail.
 
 **Ověření:** typecheck, unit testy (714 OK), browser testy formuláře a widgetu. Vizuálně ověřeno screenshotem.
+
+## 2026-12-07 — Online booking alert e-mail through the delivery outbox
+
+**Problém:** Alert o nové online rezervaci se odesílal přímo po uložení a při výpadku SMTP se ztratil (bez opakování).
+
+**Změny (branch `feat/online-alert-outbox`):**
+- Migrace `0074_online_request_alert_outbox`: outbox přijímá typ `online_request_alert` a příjemce `staff_alert`.
+- `src/services/new-bookings.ts`: alert se zařadí do `booking_delivery_outbox` ve stejné transakci jako booking, jen pro veřejné rezervace a pokud je v Booking integrations nastavená adresa.
+- `src/services/booking-delivery.ts`: worker odešle alert přes stávající SMTP a má stejné retry jako ostatní e-maily.
+- `src/services/online-booking-alert.ts`: zůstává jen `buildOnlineRequestAlertMessage`; přímé odesílání odstraněno.
+- `src/routes/bookings.ts`: přímé volání alertu odstraněno.
+
+**Ověření:** typecheck, build a unit testy (714 OK). Integrační test veřejné rezervace (`new-bookings.integration.test.ts`) ověřuje zařazení alertu. Ostatní integrační testy v tomto souboru padají i na `main` (chybí povolená platební metoda v testovacích datech). Skutečné odeslání přes SMTP nebylo ověřeno.
+**Otevřené:** alert čeká ve frontě, dokud není e-mail zapnutý; při výpadku se opakuje podle běžné logiky outboxu.
+
+## 2026-12-07 — Booking integrations: channel sections (E-mail, SMS, WhatsApp)
+
+**Změny (branch `feat/online-alert-outbox`):**
+- `src/views/pages/booking-integrations-settings.ejs`: nová sekce **E-mail** (stav doručování, alert adresa a Google review link přesunuté z vlastních panelů, odkazy na On/Off a šablony), sekce **SMS (Firetext)** (původní formulář, přejmenovaný nadpis) a sekce **WhatsApp** (stav API a odkazy do Messaging).
+- `src/routes/booking-integration-settings.ts`: předává `emailStatus` a `whatsappReady`.
+- Nastavení se nemění, jen se seskupuje; konfigurace SMTP, šablon a WhatsApp zůstává v Messaging.
+
+**Ověření:** typecheck, unit testy (715 OK), včetně nového testu pořadí sekcí a umístění formulářů.

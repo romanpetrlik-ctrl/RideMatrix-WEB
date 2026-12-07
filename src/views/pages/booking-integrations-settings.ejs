@@ -47,8 +47,36 @@
         </form>
         <p class="form-hint">Current value: <%= settings.minimumOnlineNoticeHours %> hours. The online-widget API must enforce the same policy server-side.</p>
       </section>
+      <section class="panel rm-card" aria-labelledby="email-settings-title">
+        <h2 id="email-settings-title">E-mail</h2>
+        <p><strong>Delivery status:</strong> <%= emailStatus %>. Booking e-mails and the online booking alert are sent only when e-mail is On and the delivery connection is tested.</p>
+        <p><a class="button button--secondary" href="/settings/messaging/email">E-mail delivery (On/Off)</a> <a class="button button--secondary" href="/settings/messaging/email/templates">E-mail templates</a></p>
+        <h3>Online booking request alert</h3>
+        <p>When a customer submits a new booking from the website, RideMatrix e-mails this address. Leave it empty to turn alerts off.</p>
+        <form method="post" action="/settings/booking-integrations/online-alert">
+          <%- locals.csrfField || "" %>
+          <div class="form-field">
+            <label for="onlineRequestAlertEmail">Alert email address</label>
+            <input id="onlineRequestAlertEmail" name="onlineRequestAlertEmail" type="email" maxlength="254" autocomplete="off" value="<%= settings.onlineRequestAlertEmail || "" %>">
+          </div>
+          <button class="button" type="submit">Save alert address</button>
+        </form>
+        <p class="form-hint">Current value: <%= settings.onlineRequestAlertEmail || "off" %>.</p>
+        <h3>Google review request</h3>
+        <p>Used when a booking has the review request switched on in New booking. The passenger receives this link by e-mail 24 hours after drop-off.</p>
+        <form method="post" action="/settings/booking-integrations/google-review">
+          <%- locals.csrfField || "" %>
+          <div class="form-field">
+            <label for="googleReviewUrl">Google review link</label>
+            <input id="googleReviewUrl" name="googleReviewUrl" type="url" maxlength="500" autocomplete="off" value="<%= settings.googleReviewUrl || "" %>" placeholder="https://g.page/r/your-place/review">
+            <p class="form-hint">Must start with https://. Leave empty to turn review requests off.</p>
+          </div>
+          <button class="button" type="submit">Save review link</button>
+        </form>
+        <p class="form-hint">Current value: <%= settings.googleReviewUrl ? "set" : "not set — review requests cannot be sent" %>.</p>
+      </section>
       <section class="panel rm-card" aria-labelledby="sms-settings-title">
-        <h2 id="sms-settings-title">Passenger SMS (Firetext)</h2>
+        <h2 id="sms-settings-title">SMS (Firetext)</h2>
         <p>Sends a short SMS to the lead passenger's UK mobile when the journey status changes. Each status can be switched on or off. Messages are limited to 160 characters.</p>
         <form method="post" action="/settings/booking-integrations/sms">
           <%- locals.csrfField || "" %>
@@ -89,32 +117,11 @@
         </form>
         <p class="form-hint"><%= sms.updatedByEmail ? `Last saved by ${sms.updatedByEmail}.` : "" %></p>
       </section>
-      <section class="panel rm-card">
-        <h2>Google review request</h2>
-        <p>Used when a booking has the review request switched on in New booking. The passenger receives this link by e-mail 24 hours after drop-off.</p>
-        <form method="post" action="/settings/booking-integrations/google-review">
-          <%- locals.csrfField || "" %>
-          <div class="form-field">
-            <label for="googleReviewUrl">Google review link</label>
-            <input id="googleReviewUrl" name="googleReviewUrl" type="url" maxlength="500" autocomplete="off" value="<%= settings.googleReviewUrl || "" %>" placeholder="https://g.page/r/your-place/review">
-            <p class="form-hint">Must start with https://. Leave empty to turn review requests off.</p>
-          </div>
-          <button class="button" type="submit">Save review link</button>
-        </form>
-        <p class="form-hint">Current value: <%= settings.googleReviewUrl ? "set" : "not set — review requests cannot be sent" %>.</p>
-      </section>
-      <section class="panel rm-card">
-        <h2>Online booking request alert</h2>
-        <p>When a customer submits a new booking from the website, RideMatrix e-mails this address. Leave it empty to turn alerts off. E-mail delivery must be configured and tested in Messaging settings.</p>
-        <form method="post" action="/settings/booking-integrations/online-alert">
-          <%- locals.csrfField || "" %>
-          <div class="form-field">
-            <label for="onlineRequestAlertEmail">Alert email address</label>
-            <input id="onlineRequestAlertEmail" name="onlineRequestAlertEmail" type="email" maxlength="254" autocomplete="off" value="<%= settings.onlineRequestAlertEmail || "" %>">
-          </div>
-          <button class="button" type="submit">Save alert address</button>
-        </form>
-        <p class="form-hint">Current value: <%= settings.onlineRequestAlertEmail || "off" %>.</p>
+      <section class="panel rm-card" aria-labelledby="whatsapp-settings-title">
+        <h2 id="whatsapp-settings-title">WhatsApp</h2>
+        <p><strong>Status:</strong> <%= whatsappReady ? "Business API credentials are configured" : "Not configured" %>. Booking messages are sent only when WhatsApp is On and the event has an approved template.</p>
+        <p>The on/off switch, per-event notifications and templates are managed in Messaging.</p>
+        <p><a class="button button--secondary" href="/settings/messaging/whatsapp">WhatsApp (On/Off)</a> <a class="button button--secondary" href="/settings/messaging/whatsapp/booking-notifications">Booking notifications</a> <a class="button button--secondary" href="/settings/messaging/whatsapp/templates">WhatsApp templates</a></p>
       </section>
       <section class="panel rm-card">
         <h2>Microsoft 365 dispatch calendar</h2>

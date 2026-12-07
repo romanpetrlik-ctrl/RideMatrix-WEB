@@ -118,6 +118,21 @@ test("booking integration settings show Microsoft calendar form without renderin
   });
 });
 
+test("booking integration settings group e-mail, SMS and WhatsApp into their own sections", async () => {
+  await withServer(sessionFor(["superuser"]), async (baseUrl) => {
+    const body = await (await fetch(`${baseUrl}${BASE}`)).text();
+    const emailAt = body.indexOf('aria-labelledby="email-settings-title"');
+    const smsAt = body.indexOf('aria-labelledby="sms-settings-title"');
+    const whatsappAt = body.indexOf('aria-labelledby="whatsapp-settings-title"');
+    assert.ok(emailAt > 0 && smsAt > emailAt && whatsappAt > smsAt);
+    const alertAt = body.indexOf('action="/settings/booking-integrations/online-alert"');
+    const reviewAt = body.indexOf('action="/settings/booking-integrations/google-review"');
+    assert.ok(alertAt > emailAt && alertAt < smsAt);
+    assert.ok(reviewAt > emailAt && reviewAt < smsAt);
+    assert.match(body, /Delivery status:<\/strong> Not configured/);
+  });
+});
+
 test("Microsoft dispatch calendar credentials require CSRF and are passed to the save service", async () => {
   let saved: Record<string, unknown> | undefined;
   await withServer(sessionFor(["superuser"]), async (baseUrl) => {

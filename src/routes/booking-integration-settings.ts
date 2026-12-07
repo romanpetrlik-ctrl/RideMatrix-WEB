@@ -113,12 +113,19 @@ export function createBookingIntegrationSettingsRouter(options: Options): Router
         stripe.publicUrlConfigured;
       integrations[0].ready = stripe.enabled && stripeReady;
       integrations[0].status = !stripeReady ? "Not configured" : stripe.enabled ? "Configured" : "Configured (Off)";
+      const emailStatus = !email.deliveryConfigured
+        ? "Not configured"
+        : !email.deliveryTested || email.verifiedDeliveryMode !== email.deliveryMode
+          ? "Configured, not tested"
+          : email.enabled ? "On" : "Configured (Off)";
       return res.render("pages/booking-integrations-settings", {
         sms: await (options.getSmsSettings ?? getSmsSettings)(),
         smsStatuses: BOOKING_LIVE_STATUSES,
         title: "Booking integrations",
         appTitle: options.appTitle,
         email: actor.email,
+        emailStatus,
+        whatsappReady: integrations.find((integration) => integration.name === "WhatsApp Business")?.ready ?? false,
         settings: await getBookingSettings(),
         noticeHours: ONLINE_BOOKING_NOTICE_HOURS,
         dispatchCalendar,

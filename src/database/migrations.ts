@@ -2926,6 +2926,24 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX IF NOT EXISTS booking_service_time_changes_booking_idx
         ON booking_service_time_changes (booking_id, id);
     `
+  },
+  {
+    id: "0074_online_request_alert_outbox",
+    sql: `
+      ALTER TABLE booking_delivery_outbox
+        DROP CONSTRAINT IF EXISTS booking_delivery_outbox_event_type_check,
+        ADD CONSTRAINT booking_delivery_outbox_event_type_check CHECK (event_type IN (
+          'payment_link', 'payment_paid', 'payment_cancelled', 'customer_reminder_24h',
+          'driver_reminder_24h', 'live_status', 'booking_received',
+          'availability_review', 'booking_accepted', 'driver_assignment',
+          'customer_welcome', 'booking_changed', 'google_review_request', 'driver_ics',
+          'online_request_alert'
+        )),
+        DROP CONSTRAINT IF EXISTS booking_delivery_outbox_recipient_type_check,
+        ADD CONSTRAINT booking_delivery_outbox_recipient_type_check CHECK (recipient_type IN (
+          'payer', 'lead_passenger', 'booking_manager', 'driver', 'staff_alert'
+        ));
+    `
   }
 ];
 
