@@ -59,6 +59,7 @@ async function withApp(
   options: {
     roles?: string[] | null;
     loadSession?: BookingsRouterOptions["loadSession"];
+    loadPortalCustomerId?: BookingsRouterOptions["loadPortalCustomerId"];
     route?: BookingRoute;
     reference?: () => PricingReferenceData;
     csrf?: boolean;
@@ -107,6 +108,7 @@ async function withApp(
   app.use(createBookingsRouter({
     appTitle: "Test",
     loadSession: options.loadSession ?? (async () => session),
+    loadPortalCustomerId: options.loadPortalCustomerId,
     dependencies,
     listManagers: async () => managers,
     getManager: async (id) => managers.find((manager) => manager.customerId === id) ?? null,
@@ -403,6 +405,57 @@ test("native widget fragment starts the booking on the app origin, not the host 
     assert.equal(response.status, 200);
     assert.doesNotMatch(html, /<html|<body/);
     assert.match(html, new RegExp(`action="${baseUrl.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/public-booking/start"`));
+  });
+});
+
+test("signed-in customer books from the account route with the CRM manager fixed, a separate passenger and no email step", async () => {
+  await withApp({
+    roles: null,
+    csrf: true,
+    loadSession: async () => ({ authenticated: true, user: { id: "user-a", email: "alex@example.test", roles: ["customer"] } }),
+    loadPortalCustomerId: async (userId) => userId === "user-a" ? "cust-a" : null,
+    listEnabledPaymentMethods: async () => ["invoice"]
+  }, async (baseUrl, saved) => {
+    const page = await fetch(`${baseUrl}/account/bookings/new`);
+    const html = await page.text();
+    assert.equal(page.status, 200);
+    assert.match(html, /action="\/account\/bookings"/);
+    assert.match(html, /id="managerName"[^>]*readonly/);
+    assert.match(html, /Send booking/);
+    const csrfCookie = responseCookies(page).find((cookie) => cookie.startsWith(`${CSRF_COOKIE_NAME}=`));
+    const csrf = html.match(/name="_csrf" value="([^"]+)"/)?.[1];
+    assert.ok(csrfCookie && csrf);
+    const cookie = csrfCookie!;
+    const passenger = { _csrf: csrf!, passengerIsManager: "", passengerName: "Sam Passenger", passengerPhone: "+44 7700 900777", passengerEmail: "sam@example.test" };
+
+    const quoteResponse = await post(`${baseUrl}/account/bookings/quote`, form(passenger), { cookie });
+    assert.equal(quoteResponse.status, 200);
+    const quote = await quoteResponse.json() as { price: { status: string; total: string }; fingerprint: string };
+    const submitted = await post(`${baseUrl}/account/bookings`, form({
+      ...passenger,
+      quotedStatus: quote.price.status,
+      quotedTotal: quote.price.total,
+      quotedFingerprint: quote.fingerprint
+    }), { cookie });
+    assert.equal(submitted.status, 200);
+    assert.match(await submitted.text(), /Booking received/);
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0][0].customerId, "cust-a");
+    assert.equal(saved[0][0].newCustomer, null);
+    assert.equal(saved[0][0].managerEmail, "alex@example.test");
+    assert.equal(saved[0][0].passengerName, "Sam Passenger");
+  });
+});
+
+test("the account booking route is closed to visitors without a portal account", async () => {
+  await withApp({
+    roles: null,
+    loadSession: async () => ({ authenticated: false }),
+    loadPortalCustomerId: async () => null
+  }, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/account/bookings/new`, { redirect: "manual" });
+    assert.equal(response.status, 303);
+    assert.equal(response.headers.get("location"), "/access");
   });
 });
 

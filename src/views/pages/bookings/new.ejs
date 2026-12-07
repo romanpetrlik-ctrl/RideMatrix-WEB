@@ -41,7 +41,7 @@
       <% } %>
       <div class="new-booking-page__title">
         <h1><%= isPublicBooking ? "Book your journey" : "New Booking" %></h1>
-        <p><%= isPublicBooking ? "Check the prefilled journey, complete your details, and select “Submit booking”. You will confirm your email and review the booking before it is sent." : `All times are in ${serviceTimezone} (24-hour). Prices are calculated on the server from the current Fare Settings, Airport Fees and POI fees.` %></p>
+        <p><%= locals.customerBooking ? "Check the journey and your passenger details, then select “Send booking”. Your booking manager details come from your account." : isPublicBooking ? "Check the prefilled journey, complete your details, and select “Submit booking”. You will confirm your email and review the booking before it is sent." : `All times are in ${serviceTimezone} (24-hour). Prices are calculated on the server from the current Fare Settings, Airport Fees and POI fees.` %></p>
       </div>
 
       <% if (formError) { %>
@@ -58,7 +58,7 @@
         </section>
       <% } %>
 
-      <form method="post" action="<%= isPublicBooking ? "/public-booking" : "/bookings" %>" class="new-booking-form" data-new-booking-form data-public-booking="<%= isPublicBooking ? "true" : "false" %>" data-quote-endpoint="<%= quoteEndpoint %>" novalidate>
+      <form method="post" action="<%= locals.formAction || (isPublicBooking ? "/public-booking" : "/bookings") %>" class="new-booking-form" data-new-booking-form data-public-booking="<%= isPublicBooking ? "true" : "false" %>" data-quote-endpoint="<%= quoteEndpoint %>" novalidate>
         <%- locals.csrfField || "" %>
         <input type="hidden" name="quotedStatus" value="<%= draft.quotedStatus %>" data-quoted-status>
         <input type="hidden" name="quotedTotal" value="<%= draft.quotedTotal %>" data-quoted-total>
@@ -128,12 +128,12 @@
               <div data-existing-customer-fields <%= draft.customerMode === "new" ? "hidden" : "" %>>
                 <div class="form-field">
                   <label for="managerName">Name</label>
-                  <input id="managerName" name="managerName" type="text" autocomplete="off" required value="<%= draft.managerName %>" data-manager-name <%- invalid("managerName") %>>
+                  <input id="managerName" name="managerName" type="text" autocomplete="off" required value="<%= draft.managerName %>" <%= isPublicBooking ? "readonly" : "" %> data-manager-name <%- invalid("managerName") %>>
                   <% if (fieldError("managerName")) { %><p class="field-error" id="managerName-error"><%= fieldError("managerName") %></p><% } %>
                 </div>
                 <div class="form-field">
                   <label for="managerPhone">Phone</label>
-                  <input id="managerPhone" name="managerPhone" type="tel" autocomplete="off" required value="<%= draft.managerPhone %>" data-manager-phone <%- invalid("managerPhone") %>>
+                  <input id="managerPhone" name="managerPhone" type="tel" autocomplete="off" required value="<%= draft.managerPhone %>" <%= isPublicBooking ? "readonly" : "" %> data-manager-phone <%- invalid("managerPhone") %>>
                   <% if (fieldError("managerPhone")) { %><p class="field-error" id="managerPhone-error"><%= fieldError("managerPhone") %></p><% } %>
                 </div>
                 <div class="form-field">
@@ -478,7 +478,7 @@
           </div>
 
           <div class="new-booking-actions">
-            <button type="submit" class="button" data-save-booking><%= isPublicBooking ? "Submit booking" : "Save booking" %></button>
+            <button type="submit" class="button" data-save-booking><%= locals.customerBooking ? "Send booking" : isPublicBooking ? "Submit booking" : "Save booking" %></button>
             <% if (isPublicBooking) { %><a class="button button--secondary" href="/public-booking">Cancel</a><% } else { %><a class="button button--secondary" href="/customers">Cancel</a><% } %>
           </div>
         </section>
