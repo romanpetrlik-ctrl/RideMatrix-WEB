@@ -28,7 +28,13 @@
     estimateVersion += 1;
     estimate.hidden = true;
     tokenInput.value = "";
+    setActionButton(false);
     root.querySelector("[data-estimate-button]").disabled = false;
+  }
+
+  // One button: "Get indicative price" until a price is shown, then "Book Now" which submits the start form.
+  function setActionButton(hasPrice) {
+    root.querySelector("[data-estimate-button]").textContent = hasPrice ? "Book Now" : "Get indicative price";
   }
 
   function component(components, type, property) {
@@ -392,6 +398,7 @@
           ? "£" + body.estimate.minimum
           : "£" + body.estimate.minimum + " – £" + body.estimate.maximum;
         estimate.hidden = false;
+        setActionButton(true);
         announce("");
       })
       .catch(function (error) {
@@ -414,6 +421,10 @@
   form.addEventListener("submit", function (event) {
     event.preventDefault();
     window.clearTimeout(estimateTimer);
+    if (tokenInput.value && !estimate.hidden) {
+      root.querySelector("[data-widget-start]").submit();
+      return;
+    }
     requestEstimate(true);
   });
 

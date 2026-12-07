@@ -259,7 +259,7 @@ test("public widget loads without a staff session and estimates an indicative cl
     assert.doesNotMatch(html, /Enter your outbound journey details|This range is for the outbound journey only/);
     assert.match(html, /data-widget-form/);
     assert.match(html, /From/);
-    assert.match(html, /Book Now/);
+    assert.match(html, /data-estimate-button>Get indicative price<\/button>/);
     assert.match(html, /id="widget-date" name="serviceDate" type="date" value="2027-03-10"/);
     assert.match(html, /<option value="21" selected>21<\/option>/);
     assert.match(html, /<option value="00" selected>00<\/option>/);
@@ -396,7 +396,7 @@ test("the app booking entry opens the full booking form directly, without the wi
   });
 });
 
-test("native widget fragment posts Book Now to the app origin, not the host page", async () => {
+test("native widget fragment starts the booking on the app origin, not the host page", async () => {
   await withApp({}, async (baseUrl) => {
     const response = await fetch(`${baseUrl}/booking-widget?fragment=1`);
     const html = await response.text();
