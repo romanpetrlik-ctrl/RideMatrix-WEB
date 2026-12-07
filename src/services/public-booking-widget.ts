@@ -56,6 +56,8 @@ export type PublicBookingFlow = {
   journey: WidgetJourneyDraft;
   email: string | null;
   customer: BookingManagerCandidate | null;
+  /** The submitted booking form, held until the customer has confirmed their email and reviewed it. */
+  pendingSubmission: Record<string, unknown> | null;
 };
 
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
@@ -116,8 +118,9 @@ export async function getPublicBookingFlow(sessionToken: string): Promise<Public
     id: string;
     journey: unknown;
     email: string | null;
+    pending_submission: unknown;
   }>(
-    `SELECT id, journey, email
+    `SELECT id, journey, email, pending_submission
        FROM public_booking_widget_drafts
       WHERE flow_token_hash = $1
         AND expires_at > CURRENT_TIMESTAMP`,
@@ -127,7 +130,31 @@ export async function getPublicBookingFlow(sessionToken: string): Promise<Public
   if (!row) return null;
   const email = row.email ? normalizeEmail(row.email) : null;
   const customer = email ? await getBookingManagerCandidateByEmail(email) : null;
-  return { id: row.id, journey: rowJourney(row.journey), email, customer };
+  return {
+    id: row.id,
+    journey: rowJourney(row.journey),
+    email,
+    customer,
+    pendingSubmission: row.pending_submission ? rowObject(row.pending_submission) : null
+  };
+}
+
+function rowObject(value: unknown): Record<string, unknown> {
+  const parsed = typeof value === "string" ? JSON.parse(value) : value;
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Stored public booking submission is invalid.");
+  return parsed as Record<string, unknown>;
+}
+
+/** Keeps the submitted form on the verified-later draft. Returns false when the flow has expired or is unknown. */
+export async function storePublicBookingSubmission(sessionToken: string, submission: Record<string, unknown>): Promise<boolean> {
+  const result = await query(
+    `UPDATE public_booking_widget_drafts
+        SET pending_submission = $2::jsonb
+      WHERE flow_token_hash = $1
+        AND expires_at > CURRENT_TIMESTAMP`,
+    [hash(sessionToken), JSON.stringify(submission)]
+  );
+  return Boolean(result.rowCount);
 }
 
 export async function sendPublicBookingVerification(

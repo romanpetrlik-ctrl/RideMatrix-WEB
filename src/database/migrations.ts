@@ -2944,6 +2944,14 @@ export const MIGRATIONS: Migration[] = [
           'payer', 'lead_passenger', 'booking_manager', 'driver', 'staff_alert'
         ));
     `
+  },
+  {
+    id: "0075_public_booking_pending_submission",
+    sql: `
+      ALTER TABLE public_booking_widget_drafts
+        ADD COLUMN IF NOT EXISTS pending_submission JSONB
+          CHECK (pending_submission IS NULL OR jsonb_typeof(pending_submission) = 'object');
+    `
   }
 ];
 
