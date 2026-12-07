@@ -310,6 +310,7 @@ test("public guest booking stores its verified contact on the customer record an
   assert.ok(validated.booking);
   const booking = validated.booking;
   const quote = await quoteJourney(booking, reference, route);
+  await query("UPDATE booking_integration_settings SET online_request_alert_email = $1 WHERE id = 1", ["dispatch.alerts@example.test"]);
   const saved = await createNewBooking(
     booking,
     quote,
@@ -336,13 +337,24 @@ test("public guest booking stores its verified contact on the customer record an
   const deliveries = await query<{ event_type: string; recipient_contact: string; payload: Record<string, unknown> }>(
     `SELECT event_type, recipient_contact, payload
        FROM booking_delivery_outbox
-      WHERE booking_id = $1 AND channel = 'email'
+      WHERE booking_id = $1 AND channel = 'email' AND recipient_type <> 'staff_alert'
       ORDER BY event_type`,
     [saved.id]
   );
   assert.deepEqual(deliveries.rows.map((row) => row.event_type), ["booking_received"]);
   assert.ok(deliveries.rows.every((row) => row.recipient_contact === "public.passenger@example.test"));
   assert.equal(deliveries.rows.find((row) => row.event_type === "booking_received")?.payload.bookingStatus, "New (awaiting availability check)");
+  const alertRows = await query<{ recipient_type: string; recipient_contact: string; payload: Record<string, unknown> }>(
+    `SELECT recipient_type, recipient_contact, payload FROM booking_delivery_outbox
+      WHERE booking_id = $1 AND event_type = 'online_request_alert'`,
+    [saved.id]
+  );
+  await query("UPDATE booking_integration_settings SET online_request_alert_email = NULL WHERE id = 1");
+  assert.equal(alertRows.rowCount, 1);
+  assert.equal(alertRows.rows[0].recipient_type, "staff_alert");
+  assert.equal(alertRows.rows[0].recipient_contact, "dispatch.alerts@example.test");
+  assert.equal(alertRows.rows[0].payload.reference, saved.reference);
+  assert.equal(alertRows.rows[0].payload.customerEmail, "public.passenger@example.test");
 });
 
 test("an unresolved price is stored as incomplete without a total only when acknowledged", async () => {

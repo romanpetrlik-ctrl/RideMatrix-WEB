@@ -1,7 +1,3 @@
-import { getBookingIntegrationSettings } from "./booking-integration-settings";
-import { createSmtpTransport } from "./booking-delivery";
-import { getEmailMessagingSettings, getStoredEmailDeliveryConfig } from "./email-templates";
-
 export type OnlineBookingRequestAlert = {
   reference: string;
   returnReference: string | null;
@@ -42,29 +38,4 @@ export function buildOnlineRequestAlertMessage(alert: OnlineBookingRequestAlert)
     "Review and accept the request in the booking dashboard."
   ].join("\n");
   return { subject, text };
-}
-
-/**
- * Sends the online-request alert to the address saved in Booking integrations. Returns "not-configured" when no
- * address is saved. Throws when the address is saved but e-mail delivery is not configured and tested.
- */
-export async function sendOnlineBookingRequestAlert(alert: OnlineBookingRequestAlert): Promise<"sent" | "not-configured"> {
-  const { onlineRequestAlertEmail } = await getBookingIntegrationSettings();
-  if (!onlineRequestAlertEmail) return "not-configured";
-
-  const delivery = await getEmailMessagingSettings();
-  if (!delivery.deliveryConfigured || !delivery.deliveryTested || delivery.verifiedDeliveryMode !== delivery.deliveryMode) {
-    throw new Error("Online booking alert not sent: e-mail delivery is not configured and tested.");
-  }
-  const config = await getStoredEmailDeliveryConfig(delivery.deliveryMode);
-  if (!config) throw new Error("Online booking alert not sent: the e-mail delivery connection is missing.");
-
-  const { subject, text } = buildOnlineRequestAlertMessage(alert);
-  const transporter = createSmtpTransport(config);
-  try {
-    await transporter.sendMail({ from: config.from, to: onlineRequestAlertEmail, subject, text });
-  } finally {
-    transporter.close();
-  }
-  return "sent";
 }

@@ -63,7 +63,6 @@ async function withApp(
     reference?: () => PricingReferenceData;
     csrf?: boolean;
     booking?: SavedNewBooking;
-    sendOnlineRequestAlert?: NonNullable<BookingsRouterOptions["sendOnlineRequestAlert"]>;
     listDashboardBookings?: (view: BookingDashboardView, search: string) => Promise<BookingDashboardRecord[]>;
     archiveBooking?: (input: { bookingId: string; reason: string; actorId: string; actorEmail: string }) => Promise<"archived" | "not-found" | "already-archived">;
     changeBookingStatus?: (input: {
@@ -130,7 +129,6 @@ async function withApp(
     listEnabledPaymentMethods: options.listEnabledPaymentMethods ?? (async () => BOOKING_PAYMENT_METHODS.map(({ value }) => value)),
     mapConfiguration: () => ({}),
     onlineBookingAllowed: options.onlineBookingAllowed ?? (async () => true),
-    sendOnlineRequestAlert: options.sendOnlineRequestAlert ?? (async () => "not-configured"),
     ...(options.publicBookingFlow ? { publicBookingFlow: options.publicBookingFlow } : {})
   }));
   const server = app.listen(0);
@@ -439,11 +437,9 @@ test("native widget fragment posts Book Now to the app origin, not the host page
 
 test("verified email opens the full booking form with a matched customer prefilled", async () => {
   const flows = publicFlowMocks();
-  const alerts: unknown[] = [];
   await withApp({
     roles: null,
     csrf: true,
-    sendOnlineRequestAlert: async (alert) => { alerts.push(alert); return "sent"; },
     loadSession: async () => { throw new Error("Public booking must not require a staff session."); },
     listEnabledPaymentMethods: async () => ["invoice"],
     publicBookingFlow: flows
@@ -504,8 +500,6 @@ test("verified email opens the full booking form with a matched customer prefill
     assert.equal(savedResponse.status, 200);
     assert.match(await savedResponse.text(), /Booking received/);
     assert.equal(saved.length, 1);
-    assert.equal(alerts.length, 1);
-    assert.equal((alerts[0] as { reference: string }).reference, "RMB-000042");
     assert.equal(saved[0][0].customerId, "cust-a");
     assert.equal(saved[0][0].newCustomer, null);
     assert.equal(saved[0][0].managerEmail, "alex@example.test");

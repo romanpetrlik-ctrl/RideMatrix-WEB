@@ -24,13 +24,14 @@ import { getOperatorBrandingSettings } from "./operator-branding";
 import { sendBookingSmsForStatus } from "./firetext-sms";
 import { buildDriverIcs } from "./driver-ics";
 import { googleReviewEmail } from "./google-review-request";
+import { buildOnlineRequestAlertMessage, type OnlineBookingRequestAlert } from "./online-booking-alert";
 import {
   createPaidBookingReceiptAttachment,
   type PaymentReceiptAttachment
 } from "./payment-receipt-pdf";
 
 type DeliveryEvent = "payment_link" | "payment_paid" | "payment_cancelled" | "customer_reminder_24h" | "driver_reminder_24h" | "live_status"
-  | "customer_welcome" | "booking_changed" | "google_review_request" | "driver_ics"
+  | "customer_welcome" | "booking_changed" | "google_review_request" | "driver_ics" | "online_request_alert"
   | WhatsAppBookingEventType;
 type DeliveryChannel = "email" | "whatsapp" | "sms";
 
@@ -201,6 +202,16 @@ export async function sendBookingEmail(row: DeliveryRow): Promise<void> {
     throw new Error(row.email_delivery_mode === "mailpit"
       ? "Mailpit SMTP is not configured. Configure its host and sender in Settings → Messaging → Email."
       : "SES SMTP is not configured. Configure its host, credentials, and sender in Settings → Messaging → Email.");
+  }
+  if (row.event_type === "online_request_alert") {
+    const { subject, text } = buildOnlineRequestAlertMessage(row.payload as unknown as OnlineBookingRequestAlert);
+    const transporter = createSmtpTransport(config);
+    try {
+      await transporter.sendMail({ from: config.from, to: row.recipient_contact, subject, text, messageId: `<${row.id}@ridematrix.local>` });
+    } finally {
+      transporter.close();
+    }
+    return;
   }
   const emailTemplate = row.event_type === "booking_received" || row.event_type === "booking_changed" ||
       row.event_type === "customer_welcome" || row.event_type === "payment_link" ||
