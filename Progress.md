@@ -737,3 +737,11 @@ Ověření: 671 testů prošlo, 7 přeskočeno kvůli chybějícímu Chromiu; ty
 Widget token už není vázaný na IP (`beginPublicBookingFlow(widgetToken)`). Token je jednorázový a platí hodinu; anonymní draft neobsahuje citlivá data. IP kontrola nechránila a způsobovala selhání startu při změně IP.
 
 **Ověření:** typecheck, unit testy (715 OK), integrační test widgetu (3 OK).
+
+## 2026-12-07 — Customer account booking route
+
+**Změna:** Přihlášený zákazník s portálovým účtem vytváří booking na `/account/bookings/new` (dashboard). Bez e-mailového ověření. Manager (jméno, telefon, e-mail) je pouze pro čtení z CRM; passenger se dá měnit. Odeslání: `POST /account/bookings`, kalkulace: `POST /account/bookings/quote`. Veřejný quote handler vyextrahován do `respondPublicQuote`.
+- `src/services/customer-portal.ts`: `getPortalCustomerIdForUser`.
+- Nadpis „Your details“ odstraněn u veřejného formuláře.
+
+**Ověření:** typecheck, unit testy, browser testy formuláře a widgetu, route testy účtu.

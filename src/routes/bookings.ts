@@ -99,10 +99,12 @@ import {
   isOnlineBookingAllowed
 } from "../services/booking-integration-settings";
 import { getEnabledBookingPaymentMethods } from "../services/booking-payment-method-settings";
+import { getPortalCustomerIdForUser } from "../services/customer-portal";
 
 export type BookingsRouterOptions = {
   appTitle: string;
   loadSession?: (cookieHeader?: string) => Promise<SessionAccount>;
+  loadPortalCustomerId?: (userId: string) => Promise<string | null>;
   dependencies?: Partial<NewBookingDependencies>;
   listManagers?: () => Promise<BookingManagerCandidate[]>;
   getManager?: (customerId: string) => Promise<BookingManagerCandidate | null>;
@@ -356,6 +358,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
     }
   ) {
     const publicContext = res.locals.publicBooking as { email: string; customer?: BookingManagerCandidate | null } | undefined;
+    const customerContext = Boolean(res.locals.customerBooking);
     const publicBranding: OperatorBrandingSettings | null = publicContext
       ? await (options.loadOperatorBranding ?? getOperatorBrandingSettings)()
       : null;
@@ -400,7 +403,9 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       publicBranding,
       publicEmail: publicContext?.email ?? "",
       publicBookingError: res.locals.publicBookingError ?? "",
-      quoteEndpoint: publicContext ? "/public-booking/quote" : "/bookings/quote",
+      quoteEndpoint: customerContext ? "/account/bookings/quote" : publicContext ? "/public-booking/quote" : "/bookings/quote",
+      formAction: customerContext ? "/account/bookings" : publicContext ? "/public-booking" : "/bookings",
+      customerBooking: customerContext,
       mapsBrowserApiKey: maps.browserApiKey ?? "",
       mapsMapId: maps.mapId ?? "",
       quote: extras.quote
@@ -753,36 +758,40 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
     try {
       const flow = await publicFlowFromRequest(req);
       if (!flow) return res.status(403).json({ ok: false, errors: [{ field: "journey", message: "Start your booking again from the booking widget." }] });
-      res.locals.publicBookingFlow = flow;
-      const draft = publicBookingDraft(req.body, dependencies.now(), flow);
-      if (!await onlineBookingAllowed({ serviceDate: draft.serviceDate, serviceTime: draft.serviceTime, now: dependencies.now() })) {
-        return res.status(422).json({ ok: false, errors: [{ field: "serviceTime", message: "Choose a pickup time at least the required online-booking notice period from now." }] });
-      }
-      if (draft.returnJourney && !await onlineBookingAllowed({ serviceDate: draft.returnServiceDate, serviceTime: draft.returnServiceTime, now: dependencies.now() })) {
-        return res.status(422).json({ ok: false, errors: [{ field: "returnServiceTime", message: "Choose a return pickup time at least the required online-booking notice period from now." }] });
-      }
-      const reference = await loadPublicReferenceData();
-      const { errors, booking } = await validateNewBooking(draft, reference, dependencies, async (id) =>
-        flow.customer?.customerId === id ? flow.customer : null
-      );
-      if (!booking) return res.status(422).json({ ok: false, errors });
-      const quote = await quoteNewBooking(booking, reference, dependencies.computeRoute);
-      return res.json({
-        ok: true,
-        errors: [],
-        stops: serializeStops(booking.stops),
-        route: serializeRoute(quote.route),
-        price: serializePublicPrice(quote.price),
-        returnRoute: quote.returnQuote ? serializeRoute(quote.returnQuote.route) : null,
-        returnPrice: quote.returnQuote ? serializePublicPrice(quote.returnQuote.price) : null,
-        status: quote.status ?? quote.price.status,
-        total: quote.total !== undefined ? quote.total : quote.price.total,
-        fingerprint: quote.fingerprint
-      });
+      return await respondPublicQuote(res, flow, req.body);
     } catch (error) {
       return next(error);
     }
   });
+
+  async function respondPublicQuote(res: Response, flow: PublicBookingFlow, body: unknown) {
+    res.locals.publicBookingFlow = flow;
+    const draft = publicBookingDraft(body, dependencies.now(), flow);
+    if (!await onlineBookingAllowed({ serviceDate: draft.serviceDate, serviceTime: draft.serviceTime, now: dependencies.now() })) {
+      return res.status(422).json({ ok: false, errors: [{ field: "serviceTime", message: "Choose a pickup time at least the required online-booking notice period from now." }] });
+    }
+    if (draft.returnJourney && !await onlineBookingAllowed({ serviceDate: draft.returnServiceDate, serviceTime: draft.returnServiceTime, now: dependencies.now() })) {
+      return res.status(422).json({ ok: false, errors: [{ field: "returnServiceTime", message: "Choose a return pickup time at least the required online-booking notice period from now." }] });
+    }
+    const reference = await loadPublicReferenceData();
+    const { errors, booking } = await validateNewBooking(draft, reference, dependencies, async (id) =>
+      flow.customer?.customerId === id ? flow.customer : null
+    );
+    if (!booking) return res.status(422).json({ ok: false, errors });
+    const quote = await quoteNewBooking(booking, reference, dependencies.computeRoute);
+    return res.json({
+      ok: true,
+      errors: [],
+      stops: serializeStops(booking.stops),
+      route: serializeRoute(quote.route),
+      price: serializePublicPrice(quote.price),
+      returnRoute: quote.returnQuote ? serializeRoute(quote.returnQuote.route) : null,
+      returnPrice: quote.returnQuote ? serializePublicPrice(quote.returnQuote.price) : null,
+      status: quote.status ?? quote.price.status,
+      total: quote.total !== undefined ? quote.total : quote.price.total,
+      fingerprint: quote.fingerprint
+    });
+  }
 
   async function validatePublicSubmission(res: Response, flow: PublicBookingFlow, body: unknown) {
     res.locals.publicBookingFlow = flow;
@@ -926,6 +935,91 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
             errors: error instanceof UnresolvedPriceNotAcknowledgedError
               ? [{ field: "saveWithUnresolvedPrice", message: error.message }]
               : [],
+            quote: { ...quote, stops: booking.stops }
+          });
+        }
+        throw error;
+      }
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  // Signed-in customers with a portal account book without e-mail verification: their identity is the session,
+  // and the booking manager is read from their CRM profile. Only the passenger details are editable.
+  async function customerBookingFlow(req: Request): Promise<PublicBookingFlow | null> {
+    const session = await loadSession(req.headers.cookie).catch(() => null);
+    if (!session?.authenticated || !session.user?.roles.includes("customer")) return null;
+    const customerId = await (options.loadPortalCustomerId ?? getPortalCustomerIdForUser)(session.user.id);
+    if (!customerId) return null;
+    const customer = await getManager(customerId);
+    if (!customer) return null;
+    return {
+      id: "",
+      journey: { serviceDate: "", serviceTime: "", stops: { pickup: { kind: "", managedId: "", placeId: "", label: "", houseNameNumber: "" }, dropoff: { kind: "", managedId: "", placeId: "", label: "", houseNameNumber: "" } }, estimate: { minimum: "", maximum: "" } },
+      email: customer.email,
+      customer,
+      pendingSubmission: null
+    };
+  }
+
+  router.use("/account/bookings/new", noStoreProtectedResponse);
+  router.get("/account/bookings/new", async (req, res, next) => {
+    try {
+      const flow = await customerBookingFlow(req);
+      if (!flow) return res.redirect(303, "/access");
+      res.locals.customerBooking = true;
+      const draft = publicBookingDraft(undefined, dependencies.now(), flow);
+      const defaultJourneyDateTime = defaultOnlineBookingDateTime(dependencies.now(), await loadMinimumOnlineBookingNoticeHours());
+      draft.serviceDate = defaultJourneyDateTime.date;
+      draft.serviceTime = defaultJourneyDateTime.time;
+      draft.vehicleClassKey = (await loadPublicVehicleClasses())[0]?.key ?? "";
+      return await renderPublicBookingForm(res, 200, draft, await loadPublicReferenceData(), {});
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post("/account/bookings/quote", publicQuoteRateLimit, async (req, res, next) => {
+    try {
+      const flow = await customerBookingFlow(req);
+      if (!flow) return res.status(403).json({ ok: false, errors: [{ field: "journey", message: "Sign in to continue." }] });
+      res.locals.customerBooking = true;
+      return await respondPublicQuote(res, flow, req.body);
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post("/account/bookings", publicSaveRateLimit, csrfGuard, async (req, res, next) => {
+    try {
+      const flow = await customerBookingFlow(req);
+      if (!flow) return res.status(403).render("pages/unavailable", { title: "Unavailable", appTitle: options.appTitle });
+      res.locals.customerBooking = true;
+      const submitted = await validatePublicSubmission(res, flow, req.body && typeof req.body === "object" ? req.body : {});
+      if (!submitted) return;
+      const { draft, reference, booking } = submitted;
+      const quote = await quoteNewBooking(booking, reference, dependencies.computeRoute);
+      try {
+        const saved = await saveBooking(booking, quote, draft, { publicBooking: true, email: booking.managerEmail }, dependencies.now());
+        return res.status(200).render("pages/public-booking/received", {
+          title: "Booking received",
+          appTitle: options.appTitle,
+          reference: saved.reference,
+          returnReference: saved.returnReference ?? null,
+          customerName: draft.managerName
+        });
+      } catch (error) {
+        if (error instanceof BookingPriceChangedError || error instanceof UnresolvedPriceNotAcknowledgedError) {
+          const refreshed: NewBookingDraft = {
+            ...draft,
+            quotedStatus: quote.status ?? quote.price.status,
+            quotedTotal: (quote.total !== undefined ? quote.total : quote.price.total) ?? "",
+            quotedFingerprint: quote.fingerprint
+          };
+          return await renderPublicBookingForm(res, 409, refreshed, reference, {
+            formError: error.message,
+            errors: error instanceof UnresolvedPriceNotAcknowledgedError ? [{ field: "saveWithUnresolvedPrice", message: error.message }] : [],
             quote: { ...quote, stops: booking.stops }
           });
         }

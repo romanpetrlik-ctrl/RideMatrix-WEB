@@ -487,3 +487,21 @@ export async function getCustomerPortalBookingForUser(
     booking
   };
 }
+
+/** The CRM customer linked to a signed-in portal user, or null when the account has no active portal link. */
+export async function getPortalCustomerIdForUser(userId: string): Promise<string | null> {
+  const result = await query<{ customer_id: string }>(
+    `SELECT p.customer_id
+       FROM customer_portal_accounts p
+       JOIN users u ON u.id = p.user_id
+       JOIN customers c ON c.id = p.customer_id
+       LEFT JOIN business_customers b ON b.customer_id = c.id
+      WHERE p.user_id = $1
+        AND p.revoked_at IS NULL
+        AND ${ACTIVE_CUSTOMER_FILTER}
+        AND ${CUSTOMER_CONTACT_EMAIL} = lower(btrim(u.email))
+      LIMIT 1`,
+    [userId]
+  );
+  return result.rows[0]?.customer_id ?? null;
+}
