@@ -1,6 +1,6 @@
 # Partner handover (design draft)
 
-Status: design draft, no code. Sign-in uses the same form as staff and customers (decided). Decisions below come from the product owner; open points are listed at the end.
+Status: design draft, no code. Open points resolved (see section 12). Sign-in uses the same form as staff and customers (decided). Decisions below come from the product owner; open points are listed at the end.
 
 ## 1. Purpose
 
@@ -30,7 +30,7 @@ The handover is agreed by phone before it is recorded. The system only records t
 
 ## 4. What the partner sees
 
-Shown: booking reference, pickup and drop-off, service date and time, flight number, passenger name and phone, passenger and luggage counts, booking notes, agreed amount payable to the partner.
+Shown: booking reference, pickup and drop-off, service date and time, flight number, passenger name and phone, passenger and luggage counts, booking notes, and the amount payable to the partner (decided).
 
 Not shown: driver name, vehicle details, operator's internal fees and fare breakdown, other bookings.
 
@@ -38,10 +38,9 @@ Passenger data is real data. Access is limited to partner users with an active h
 
 ## 5. Partner actions
 
-- **Acknowledge receipt**: records that the partner has the booking.
 - **Return to operator** with a reason: the handover ends, the booking returns to the operator with status `returned`, and the operator is notified.
 
-The partner cannot change the booking, its price or its status.
+The partner cannot change the booking, its price or its status. Handover is agreed by phone, so there is no acknowledge step in the system.
 
 ## 6. Operator view
 
@@ -60,11 +59,13 @@ The partner cannot change the booking, its price or its status.
 - Payment is optional until handover. The operator can set an amount and send a payment link before handover, as today.
 - At handover, the amount payable to the partner is fixed. It is stored on the handover record and shown to the partner.
 - After handover, the fare, service time and payment method are locked. Payment collection and any settlement between operators are handled by the partner, as agreed.
-- Open payment links are expired at handover so that the customer cannot pay the operator for a journey that is no longer theirs. Confirm this rule (see open points).
+- Before handover, the operator switches the payment method of the booking to **By card in vehicle** using the existing payment method change. Handover is always known in advance, so the open payment link is replaced before the booking is sent.
+- The default payment method for handed-over bookings is **By card in vehicle** (decided).
+- Open payment links are not expired by the system. The payment method change already expires the open Stripe session (existing behaviour).
 
 ## 9. Automatic archiving
 
-- At pickup time, a scheduled job archives the booking on the operator side and closes the active handover with status `archived`.
+- At the pickup time, a scheduled job archives the booking on the operator side and closes the active handover with status `archived` (decided: exactly at pickup time, no grace period).
 - The partner keeps read-only history of archived handed-over bookings.
 - Archiving uses the existing archive mechanism, so reports and the customer's archived view stay consistent.
 
@@ -80,10 +81,10 @@ The partner cannot change the booking, its price or its status.
 - Partner-side driver and vehicle management.
 - Partner-side messaging to the passenger.
 
-## 12. Open points
+## 12. Decisions taken
 
-1. Should the partner see the agreed amount payable, or only the passenger details?
-2. Is the returned booking allowed to be handed over again to another partner?
-3. Should open payment links be expired automatically at handover (proposed) or left to staff?
-4. Auto-archive time: exactly at pickup time, or after a grace period?
-5. Does the partner need to acknowledge receipt, or is the phone agreement enough?
+1. The partner sees the amount payable, and the default payment method is By card in vehicle.
+2. A returned booking can be handed over again to another partner at the operator's decision.
+3. The payment method is switched to By card in vehicle before handover, by the operator, using the existing payment method change. Open payment links are not expired by a separate rule.
+4. Auto-archive happens exactly at the pickup time.
+5. Handover is agreed by phone. There is no partner acknowledge step in the system.
