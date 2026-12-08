@@ -77,6 +77,13 @@ function headerKey(value: string): string {
  * A phone column is optional. Phone numbers are stored in E.164 form; an unreadable number is dropped with a
  * problem note, and the row still imports when its e-mail is valid.
  */
+/** Spreadsheet exports wrap text as ="value" to protect it from formulas; the wrapper is removed. */
+export function cleanCell(value: string | undefined): string {
+  const trimmed = (value ?? "").trim();
+  const unwrapped = /^="(.*)"$/s.exec(trimmed);
+  return (unwrapped ? unwrapped[1] : trimmed.replace(/^="?|"?$/g, "")).trim();
+}
+
 export function parseContactsCsv(content: string): { rows: ContactCsvRow[]; problems: string[]; missingColumns: string[] } {
   const [header = [], ...body] = parseCsvRows(content.replace(/^\uFEFF/, ""));
   const keys = header.map(headerKey);
@@ -85,7 +92,7 @@ export function parseContactsCsv(content: string): { rows: ContactCsvRow[]; prob
   const nameIndex = find("name", "fullname");
   const givenIndex = find("firstname", "givenname", "forename");
   const surnameIndex = find("surname", "lastname", "familyname");
-  const phoneIndex = find("phone", "mobile", "telephone", "phonenumber", "mobilenumber");
+  const phoneIndex = find("phone", "mobile", "telephone", "phonenumber", "mobilenumber", "contact");
   const missingColumns: string[] = [];
   if (emailIndex < 0) missingColumns.push("Email");
   if (nameIndex < 0 && givenIndex < 0) missingColumns.push("Name");
@@ -95,7 +102,7 @@ export function parseContactsCsv(content: string): { rows: ContactCsvRow[]; prob
   const problems: string[] = [];
   body.forEach((cells, index) => {
     const line = index + 2;
-    const email = (cells[emailIndex] ?? "").trim().toLowerCase();
+    const email = cleanCell(cells[emailIndex]).toLowerCase();
     if (!EMAIL_PATTERN.test(email) || email.length > 254) {
       problems.push(`Line ${line}: invalid e-mail "${email}".`);
       return;
@@ -103,10 +110,10 @@ export function parseContactsCsv(content: string): { rows: ContactCsvRow[]; prob
     let givenName = "";
     let surname = "";
     if (givenIndex >= 0) {
-      givenName = (cells[givenIndex] ?? "").trim();
-      surname = surnameIndex >= 0 ? (cells[surnameIndex] ?? "").trim() : "";
+      givenName = cleanCell(cells[givenIndex]);
+      surname = surnameIndex >= 0 ? cleanCell(cells[surnameIndex]) : "";
     } else {
-      const parts = (cells[nameIndex] ?? "").trim().split(/\s+/);
+      const parts = cleanCell(cells[nameIndex]).split(/\s+/);
       givenName = parts.shift() ?? "";
       surname = parts.join(" ");
     }
@@ -115,7 +122,7 @@ export function parseContactsCsv(content: string): { rows: ContactCsvRow[]; prob
       return;
     }
     let phone: string | null = null;
-    const rawPhone = phoneIndex >= 0 ? (cells[phoneIndex] ?? "").trim() : "";
+    const rawPhone = phoneIndex >= 0 ? cleanCell(cells[phoneIndex]) : "";
     if (rawPhone) {
       phone = normalizePhoneToE164(rawPhone);
       if (!phone) problems.push(`Line ${line}: phone "${rawPhone}" is not a valid number and was not stored.`);

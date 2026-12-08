@@ -37,3 +37,14 @@ test("a file without an e-mail or name column is rejected with the missing colum
   assert.deepEqual(parseContactsCsv("Name,Phone\nJo,07911123456").missingColumns, ["Email"]);
   assert.deepEqual(parseContactsCsv("Email\nx@example.test").missingColumns, ["Name"]);
 });
+
+test("a spreadsheet export with wrapped cells and a Contact column imports clean name, e-mail and phone", () => {
+  const csv = `"Name","Email","Contact","Created","Last Login","Status"
+"=""julie matthews""","=""juliedawn2@gmail.com""","=""+447531515431""","=""03-12-2026 12:00""","","=""Active"""`;
+  const parsed = parseContactsCsv(csv);
+  assert.deepEqual(parsed.missingColumns, []);
+  assert.deepEqual(parsed.problems, []);
+  assert.deepEqual(parsed.rows, [
+    { givenName: "julie", surname: "matthews", email: "juliedawn2@gmail.com", phone: "+447531515431" }
+  ]);
+});
