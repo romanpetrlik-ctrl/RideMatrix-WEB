@@ -1,6 +1,6 @@
 # Partner handover (design draft)
 
-Status: design draft, no code. Open points resolved (see section 12). Sign-in uses the same form as staff and customers (decided). Decisions below come from the product owner; open points are listed at the end.
+Status: design, no code yet. Scope extended on 2026-12-08 to cover partner management, partner login and partner dashboard. Open points resolved (see section 12). Sign-in uses the same form as staff and customers (decided). Decisions below come from the product owner; open points are listed at the end.
 
 ## 1. Purpose
 
@@ -9,6 +9,14 @@ The operator hands a whole booking to another licensed operator (partner). The p
 The handover is agreed by phone before it is recorded. The system only records the agreed transfer.
 
 ## 2. Partner accounts
+
+### Adding a partner (Settings → Partners, superuser only)
+
+- Create, edit and deactivate a partner operator: name, operator licence number, contact phone, contact e-mail, active flag.
+- Invite a partner user: the invitation creates or links a user with the `partner` role bound to that partner operator. The invitation is a magic link, as for customers.
+- A partner user belongs to exactly one partner operator.
+- Deactivating a partner ends its active handovers (status `returned`) and blocks sign-in for its users.
+- Every change is written to an audit log (who, what, when).
 
 - A partner is a record in `partner_operators`: name, operator licence number, contact phone, contact email, active flag.
 - Partner users sign in with a magic link, as customers do. Their role is `partner` and each user is linked to one partner operator.
@@ -75,8 +83,17 @@ The partner cannot change the booking, its price or its status. Handover is agre
 - Each partner operator needs a written data-sharing agreement before its first handover.
 - Access is logged (who viewed which booking, when).
 
+## 11. Delivery phases
+
+1. **Partner management:** partner operators, partner users, Settings → Partners, audit.
+2. **Handover:** handover record and events, handover action on the booking, customer message, grey display, return and automatic archiving at pickup time.
+3. **Partner dashboard:** `/partner` with the list and detail of handed-over bookings, amount payable, and return action.
+
+Each phase has its own migration, permission checks on every route, and tests for permissions, validation and audit.
+
 ## 11. Out of scope
 
+- Partner-run sub-tenants or a partner marketplace inside RideMatrix.
 - Partner invoicing, commission and settlement.
 - Partner-side driver and vehicle management.
 - Partner-side messaging to the passenger.
