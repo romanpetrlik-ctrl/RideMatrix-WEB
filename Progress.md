@@ -766,3 +766,18 @@ Widget token už není vázaný na IP (`beginPublicBookingFlow(widgetToken)`). T
 
 **Ověření:** typecheck, unit testy, route testy partnerů, integrační test služby proti Postgresu (5/5).
 **Otevřené:** partnerský login a dashboard (fáze 3), předání zakázky (fáze 2).
+
+## 2026-12-08 — Dispatcher override when the driver cannot update the booking status (open)
+
+**Problém:** Stav zakázky mění jen aplikace řidiče. Když řidič nemůže stav aktualizovat (např. vybitý telefon), dispečer ho nemůže opravit:
+- `live_status` zapisuje jen řidičský tok (`src/services/driver-bookings.ts:325`). Dispečer ho nemůže nastavit ani vrátit.
+- `Completed` v `changeBookingStatus` vyžaduje `live_status = 'Ride finished'` a zaplacené extras (`src/services/booking-dashboard.ts:485`). Tlačítko „Complete booking“ se zobrazí jen v tomto stavu (`src/views/partials/booking-dashboard-table.ejs:111`).
+- Zakázka tak zůstane aktivní se zaseklým stavem, například „En route“. Změna času z PR #318 se od prvního live statusu také zablokuje.
+
+**Požadavek (musíme vyřešit):** Dispečer musí mít možnost ručně změnit stav zakázky, pokud selže změna stavu u řidiče. Změna musí být auditovaná (kdo, kdy, proč).
+
+**Otevřené:**
+- Co přesně smí dispečer: nastavit `live_status`, nebo jen dokončit zakázku s povinným důvodem?
+- Vliv na extras a platbu u ručně dokončené zakázky.
+- Zda informovat zákazníka a řidiče.
+- Zda povolit změnu i u zaplacené zakázky.
