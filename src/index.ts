@@ -12,6 +12,7 @@ import { createPoiManagementRouter } from "./routes/poi-management";
 import { createRecoveryRouter } from "./routes/recovery";
 import { createDashboardRouter } from "./routes/dashboard";
 import { createCustomersRouter } from "./routes/customers";
+import { createCrmContactsRouter } from "./routes/crm-contacts";
 import { createBookingsRouter } from "./routes/bookings";
 import { createBookingCalendarRouter } from "./routes/booking-calendar";
 import { createOtsBookingImportRouter } from "./routes/ots-booking-import";
@@ -90,6 +91,7 @@ async function startServer() {
   app.use(createSetupRouter({ appTitle }));
   app.use(createDashboardRouter({ appTitle }));
   app.use(createCustomersRouter({ appTitle }));
+  app.use(createCrmContactsRouter({ appTitle }));
   app.use(createOtsBookingImportRouter({ appTitle }));
   app.use(createBookingsRouter({ appTitle }));
   app.use(createBookingCalendarRouter({ appTitle }));

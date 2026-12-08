@@ -2990,6 +2990,44 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX IF NOT EXISTS idx_partner_operator_events_partner
         ON partner_operator_events (partner_id, id);
     `
+  },
+  {
+    id: "0077_crm_contacts_and_campaigns",
+    sql: `
+      CREATE TABLE IF NOT EXISTS crm_contacts (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        given_name TEXT NOT NULL CHECK (length(btrim(given_name)) BETWEEN 1 AND 100),
+        surname TEXT NOT NULL DEFAULT '' CHECK (length(surname) <= 100),
+        email TEXT NOT NULL UNIQUE CHECK (email = lower(btrim(email)) AND length(email) <= 254),
+        phone TEXT CHECK (phone IS NULL OR length(phone) <= 30),
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'unsubscribed', 'transferred')),
+        transferred_customer_id TEXT REFERENCES customers(id) ON DELETE SET NULL,
+        unsubscribe_token TEXT NOT NULL UNIQUE,
+        import_filename TEXT,
+        created_by_email TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE TABLE IF NOT EXISTS crm_campaigns (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        subject TEXT NOT NULL CHECK (length(btrim(subject)) BETWEEN 1 AND 180),
+        body TEXT NOT NULL CHECK (length(btrim(body)) BETWEEN 1 AND 10000),
+        sent_count INTEGER NOT NULL DEFAULT 0 CHECK (sent_count >= 0),
+        failed_count INTEGER NOT NULL DEFAULT 0 CHECK (failed_count >= 0),
+        created_by_email TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE TABLE IF NOT EXISTS crm_campaign_recipients (
+        campaign_id UUID NOT NULL REFERENCES crm_campaigns(id) ON DELETE CASCADE,
+        contact_id UUID NOT NULL REFERENCES crm_contacts(id) ON DELETE CASCADE,
+        status TEXT NOT NULL CHECK (status IN ('sent', 'failed')),
+        error TEXT,
+        sent_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (campaign_id, contact_id)
+      );
+    `
   }
 ];
 
