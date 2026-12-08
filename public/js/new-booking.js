@@ -106,8 +106,8 @@
   function formatFareAmount(amount) {
     if (amount === null || amount === undefined) return "—";
     const text = String(amount);
-    const oneDecimal = text.replace(/(\.\d)0$/, "$1");
-    return text.startsWith("-") ? `−£${oneDecimal.slice(1)}` : `£${oneDecimal}`;
+    const trimmed = text.replace(/\.00$/, "");
+    return text.startsWith("-") ? `−£${trimmed.slice(1)}` : `£${trimmed}`;
   }
 
   /**

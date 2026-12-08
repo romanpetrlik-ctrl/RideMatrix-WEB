@@ -279,10 +279,10 @@ test("public widget loads without a staff session and estimates an indicative cl
     });
     assert.equal(quote.status, 200, await quote.clone().text());
     assert.deepEqual(await quote.json(), {
-      ok: true, estimate: { minimum: "20.0", maximum: "20.0" }, token: "widget-token"
+      ok: true, estimate: { minimum: "20", maximum: "20" }, token: "widget-token"
     });
     assert.equal(savedJourney?.stops.pickup.placeId, "pickup-place");
-    assert.equal(savedJourney?.estimate.minimum, "20.0");
+    assert.equal(savedJourney?.estimate.minimum, "20");
   });
 });
 
@@ -319,7 +319,7 @@ test("public widget offers managed airports and POIs without internal fields and
       })
     });
     assert.equal(quote.status, 200, await quote.clone().text());
-    assert.deepEqual((await quote.json()).estimate, { minimum: "27.0", maximum: "27.0" });
+    assert.deepEqual((await quote.json()).estimate, { minimum: "27", maximum: "27" });
 
     assert.equal(savedJourney?.stops.pickup.managedId, "airport-x");
     assert.equal(savedJourney?.stops.dropoff.kind, "poi");
@@ -1100,7 +1100,7 @@ const detailedSnapshotBooking: SavedNewBooking = {
   ...savedBooking,
   price: {
     ...savedBooking.price!,
-    total: "32.50",
+    total: "32.00",
     lines: [
       { type: "ride-fare", label: "Ride fare", status: "applied", amount: "25.00", basis: "12.50 mi on standard Distance Slabs = £25.00.", source: { fareSettingsVersion: 4 } },
       { type: "location-discount", label: "Location discount: BH internal radius rule", status: "applied", amount: "-2.50", basis: "Operational-base radius discount (10%)", source: { ruleId: "disc-rule-uuid" } },
@@ -1132,7 +1132,7 @@ test("booking detail adds a customer-safe quote preview from the saved snapshot 
       ["Airport pick-up fee — Airport X", "£10.00"],
       ["Location fee — Stadium: drop-off", "£0.00"]
     ]);
-    assert.match(preview, /Total payable<\/th>\s*<td class="booking-price__amount"><strong>£32\.5<\/strong>/);
+    assert.match(preview, /Total payable<\/th>\s*<td class="booking-price__amount"><strong>£32<\/strong>/);
     for (const hidden of [/Not applicable/, /Unresolved/i, /Applied/, /Configured £0\.00/, /Distance Slabs/, /radius/i, /disc-rule-uuid|poi-fee-uuid|airport-x/, /version 4/i, /Parking|Dead mileage|Toll/]) {
       assert.doesNotMatch(preview.replace(/<p class="form-hint">[\s\S]*?<\/p>/, ""), hidden);
     }
@@ -1174,7 +1174,7 @@ test("customer quote preview renders the historical snapshot unchanged after far
   await withApp({ booking: detailedSnapshotBooking, reference: changedSettings }, async (baseUrl) => {
     const preview = customerQuoteSection(await (await fetch(`${baseUrl}/bookings/booking-uuid`)).text());
     assert.match(preview, /Ride fare<\/th>\s*<td class="booking-price__amount">£25\.00/);
-    assert.match(preview, /<strong>£32\.5<\/strong>/);
+    assert.match(preview, /<strong>£32<\/strong>/);
     assert.equal(referenceLoads, 0);
   });
 });

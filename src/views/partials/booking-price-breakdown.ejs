@@ -12,7 +12,7 @@
   };
   const formatFareTotal = (amount) => {
     if (amount === null || amount === undefined) return "—";
-    const text = String(amount).replace(/(\.\d)0$/, "$1");
+    const text = String(amount).replace(/\.00$/, "");
     const negative = text.startsWith("-");
     return `${negative ? "−" : ""}£${negative ? text.slice(1) : text}`;
   };
