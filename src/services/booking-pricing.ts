@@ -159,8 +159,8 @@ export function formatFareTotal(amount: string | null): string {
   const pennies = toPennies(amount ?? "");
   if (pennies === null) return "—";
   const absolute = pennies < 0n ? -pennies : pennies;
-  if (absolute % 10n !== 0n) return formatPennies(pennies);
-  return `${pennies < 0n ? "-" : ""}${absolute / 100n}.${String((absolute % 100n) / 10n)}`;
+  if (absolute % 100n !== 0n) return formatPennies(pennies);
+  return `${pennies < 0n ? "-" : ""}${absolute / 100n}`;
 }
 
 function percentageOfPennies(pennies: bigint, percentage: string): bigint {
@@ -617,7 +617,7 @@ export function priceBooking(inputs: BookingPricingInputs, context: BookingPrici
   if (unroundedTotal !== null && unroundedTotal < 0n) {
     throw new Error("Booking total cannot be negative.");
   }
-  const total = unroundedTotal === null ? null : formatPennies((unroundedTotal / 10n) * 10n);
+  const total = unroundedTotal === null ? null : formatPennies((unroundedTotal / 100n) * 100n);
   return { status: unresolvedCount ? "incomplete" : "complete", total, lines, unresolvedCount, fareSettingsVersion: context.fareSettingsVersion };
 }
 

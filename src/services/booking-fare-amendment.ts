@@ -25,15 +25,15 @@ const NON_AMENDABLE_STATUSES = new Set(["Completed", "Cancelled", "No Show"]);
 const NON_AMENDABLE_PAYMENT_STATUSES = new Set(["paid", "refunded"]);
 
 /**
- * Accepts a GBP total in £0.10 steps, matching the downward-rounded tenths produced by fare pricing. Returns the
+ * Accepts a GBP total in whole pounds, matching the downward-rounded totals produced by fare pricing. Returns the
  * normalised two-decimal amount, or null when the input is not a payable amount.
  */
 export function parseFareTotal(input: string): string | null {
   const text = input.trim();
-  if (!/^\d{1,5}(\.\d{1,2})?$/.test(text)) return null;
-  const pence = Math.round(Number(text) * 100);
-  if (pence <= 0 || pence % 10 !== 0) return null;
-  return (pence / 100).toFixed(2);
+  if (!/^\d{1,5}(\.0{1,2})?$/.test(text)) return null;
+  const pounds = Number(text);
+  if (pounds <= 0) return null;
+  return pounds.toFixed(2);
 }
 
 function formatTotal(value: string | number | null): string | null {
