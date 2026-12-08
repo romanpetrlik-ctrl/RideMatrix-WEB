@@ -1082,6 +1082,14 @@ test("booking detail shows the saved reference, actor and snapshot lines with To
   });
 });
 
+test("send ICS to driver is offered once, not once per resend message", async () => {
+  const assigned = { ...savedBooking, driverName: "Roman P" } as SavedNewBooking & { driverName: string };
+  await withApp({ booking: assigned }, async (baseUrl) => {
+    const html = await (await fetch(`${baseUrl}/bookings/booking-uuid`)).text();
+    assert.equal(html.match(/Send ICS to driver/g)?.length ?? 0, 1);
+  });
+});
+
 function customerQuoteSection(html: string): string {
   const start = html.indexOf('aria-labelledby="detail-customer-quote-title"');
   assert.ok(start > 0, "customer quote preview section is rendered");

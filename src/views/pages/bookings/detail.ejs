@@ -139,6 +139,7 @@
                 <button class="button button--secondary" type="submit" aria-label="Resend <%= label.toLowerCase() %> by WhatsApp">Resend by WhatsApp</button>
               </form>
             </div>
+          <% }) %>
           <% if (booking.driverName) { %>
             <div class="booking-notification-actions">
               <strong>Calendar file<small> to driver</small></strong>
@@ -148,7 +149,6 @@
               </form>
             </div>
           <% } %>
-          <% }) %>
         </section>
       <% } %>
 
