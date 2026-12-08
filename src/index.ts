@@ -23,6 +23,7 @@ import { createDriverBookingsRouter } from "./routes/driver-bookings";
 import { createBookingIntegrationSettingsRouter } from "./routes/booking-integration-settings";
 import { createStripeSettingsRouter } from "./routes/stripe-settings";
 import { createBookingPaymentMethodSettingsRouter } from "./routes/booking-payment-method-settings";
+import { createPartnerOperatorsRouter } from "./routes/partner-operators";
 import { createEmailSettingsRouter } from "./routes/email-settings";
 import { createWhatsAppBookingNotificationsRouter } from "./routes/whatsapp-booking-notifications";
 import { createOperatorSettingsRouter } from "./routes/operator-settings";
@@ -95,6 +96,7 @@ async function startServer() {
   app.use(createDriverBookingsRouter({ appTitle }));
   app.use(createBookingIntegrationSettingsRouter({ appTitle }));
   app.use(createBookingPaymentMethodSettingsRouter({ appTitle }));
+  app.use(createPartnerOperatorsRouter({ appTitle }));
   app.use(createStripeSettingsRouter({ appTitle }));
   app.use(createEmailSettingsRouter({ appTitle }));
   app.use(createWhatsAppBookingNotificationsRouter({ appTitle }));

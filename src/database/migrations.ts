@@ -2952,6 +2952,44 @@ export const MIGRATIONS: Migration[] = [
         ADD COLUMN IF NOT EXISTS pending_submission JSONB
           CHECK (pending_submission IS NULL OR jsonb_typeof(pending_submission) = 'object');
     `
+  },
+  {
+    id: "0076_partner_operators",
+    sql: `
+      CREATE TABLE IF NOT EXISTS partner_operators (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        name TEXT NOT NULL CHECK (length(btrim(name)) BETWEEN 1 AND 200),
+        licence_number TEXT NOT NULL CHECK (length(btrim(licence_number)) BETWEEN 1 AND 100),
+        contact_phone TEXT CHECK (contact_phone IS NULL OR length(contact_phone) <= 50),
+        contact_email TEXT NOT NULL CHECK (contact_email = lower(btrim(contact_email)) AND length(contact_email) <= 254),
+        active BOOLEAN NOT NULL DEFAULT TRUE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE TABLE IF NOT EXISTS partner_user_links (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        partner_id UUID NOT NULL REFERENCES partner_operators(id) ON DELETE CASCADE,
+        user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        granted_by_email TEXT NOT NULL,
+        granted_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        revoked_at TIMESTAMPTZ
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_partner_user_links_active_user
+        ON partner_user_links (user_id) WHERE revoked_at IS NULL;
+
+      CREATE TABLE IF NOT EXISTS partner_operator_events (
+        id BIGSERIAL PRIMARY KEY,
+        partner_id UUID NOT NULL REFERENCES partner_operators(id) ON DELETE CASCADE,
+        action TEXT NOT NULL,
+        actor_account_id TEXT,
+        actor_email TEXT NOT NULL,
+        details JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(details) = 'object'),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_partner_operator_events_partner
+        ON partner_operator_events (partner_id, id);
+    `
   }
 ];
 
