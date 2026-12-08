@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+  <%- include("../partials/head", { title, appTitle }) %>
+  <body>
+    <%- include("../partials/system-status-bar", {
+      appTitle,
+      systemStatus: "System settings",
+      currentUserEmail: email,
+      currentUserHref: "/account"
+    }) %>
+    <%- include("../partials/header", { appTitle }) %>
+    <main class="container rm-page-shell">
+      <header class="new-booking-page__title">
+        <h1>Partners</h1>
+        <nav aria-label="Breadcrumb"><a href="/settings">Settings</a> <span aria-hidden="true">›</span> Operations <span aria-hidden="true">›</span> Partners</nav>
+      </header>
+      <% const notices = {
+        "created": ["Partner operator added.", ""],
+        "updated": ["Partner operator saved.", ""],
+        "activated": ["Partner operator activated.", ""],
+        "deactivated": ["Partner operator deactivated. Its users no longer have partner access.", ""],
+        "user-invited": ["Partner user added.", ""],
+        "invalid-name": ["Enter a partner name (up to 200 characters).", "critical"],
+        "invalid-licence": ["Enter the operator licence number (up to 100 characters).", "critical"],
+        "invalid-phone": ["The contact phone is too long.", "critical"],
+        "invalid-email": ["Enter a valid contact or user e-mail address.", "critical"],
+        "not-found": ["That partner operator no longer exists.", "critical"],
+        "inactive": ["Activate the partner operator before adding users.", "critical"],
+        "user-already-linked": ["That user already belongs to another partner operator.", "critical"],
+        "user-has-internal-role": ["That account has staff or customer roles. Partner users must be separate accounts.", "critical"]
+      }; %>
+      <% if (notice && notices[notice]) { %>
+        <section class="notice<%= notices[notice][1] ? " notice--" + notices[notice][1] : "" %>" role="<%= notices[notice][1] ? "alert" : "status" %>"><%= notices[notice][0] %></section>
+      <% } %>
+      <section class="panel rm-card">
+        <h2>Add a partner operator</h2>
+        <p>A partner operator is a licensed operator that can take over whole bookings. Partner users sign in at the normal sign-in page and see only the bookings handed over to them.</p>
+        <form method="post" action="/settings/partners">
+          <%- locals.csrfField || "" %>
+          <div class="form-field">
+            <label for="new-name">Name</label>
+            <input id="new-name" name="name" type="text" maxlength="200" required>
+          </div>
+          <div class="form-field">
+            <label for="new-licence">Operator licence number</label>
+            <input id="new-licence" name="licenceNumber" type="text" maxlength="100" required>
+          </div>
+          <div class="form-field">
+            <label for="new-phone">Contact phone</label>
+            <input id="new-phone" name="contactPhone" type="tel" maxlength="50" autocomplete="off">
+          </div>
+          <div class="form-field">
+            <label for="new-email">Contact e-mail</label>
+            <input id="new-email" name="contactEmail" type="email" maxlength="254" required>
+          </div>
+          <button class="button" type="submit">Add partner operator</button>
+        </form>
+      </section>
+      <% partners.forEach((partner) => { %>
+        <section class="panel rm-card" aria-labelledby="partner-<%= partner.id %>">
+          <h2 id="partner-<%= partner.id %>"><%= partner.name %> <small>(<%= partner.active ? "active" : "inactive" %>)</small></h2>
+          <form method="post" action="/settings/partners/<%= encodeURIComponent(partner.id) %>">
+            <%- locals.csrfField || "" %>
+            <div class="form-field">
+              <label for="name-<%= partner.id %>">Name</label>
+              <input id="name-<%= partner.id %>" name="name" type="text" maxlength="200" value="<%= partner.name %>" required>
+            </div>
+            <div class="form-field">
+              <label for="licence-<%= partner.id %>">Operator licence number</label>
+              <input id="licence-<%= partner.id %>" name="licenceNumber" type="text" maxlength="100" value="<%= partner.licenceNumber %>" required>
+            </div>
+            <div class="form-field">
+              <label for="phone-<%= partner.id %>">Contact phone</label>
+              <input id="phone-<%= partner.id %>" name="contactPhone" type="tel" maxlength="50" value="<%= partner.contactPhone || "" %>">
+            </div>
+            <div class="form-field">
+              <label for="email-<%= partner.id %>">Contact e-mail</label>
+              <input id="email-<%= partner.id %>" name="contactEmail" type="email" maxlength="254" value="<%= partner.contactEmail %>" required>
+            </div>
+            <button class="button" type="submit">Save</button>
+          </form>
+          <form method="post" action="/settings/partners/<%= encodeURIComponent(partner.id) %>/active">
+            <%- locals.csrfField || "" %>
+            <input type="hidden" name="active" value="<%= partner.active ? "no" : "yes" %>">
+            <button class="button button--secondary" type="submit"><%= partner.active ? "Deactivate" : "Activate" %></button>
+          </form>
+          <h3>Partner users</h3>
+          <p><%= partner.userCount %> active user<%= partner.userCount === 1 ? "" : "s" %>.</p>
+          <form method="post" action="/settings/partners/<%= encodeURIComponent(partner.id) %>/users">
+            <%- locals.csrfField || "" %>
+            <div class="form-field">
+              <label for="user-<%= partner.id %>">Partner user e-mail</label>
+              <input id="user-<%= partner.id %>" name="email" type="email" maxlength="254" required <%= partner.active ? "" : "disabled" %>>
+            </div>
+            <button class="button button--secondary" type="submit" <%= partner.active ? "" : "disabled" %>>Add partner user</button>
+          </form>
+        </section>
+      <% }) %>
+      <% if (!partners.length) { %>
+        <p>No partner operators yet.</p>
+      <% } %>
+    </main>
+    <%- include("../partials/footer") %>
+  </body>
+</html>

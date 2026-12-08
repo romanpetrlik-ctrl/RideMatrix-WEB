@@ -757,3 +757,12 @@ Widget token už není vázaný na IP (`beginPublicBookingFlow(widgetToken)`). T
 
 **Ověření:** typecheck a unit testy (718 OK) na každém PR. Ruční test provedl uživatel: veřejný booking flow po opravě e-mailového ověření a účet po opravě routingu. Doručení alert e-mailu na produkci nebylo potvrzeno.
 **Otevřené:** popis prvotního nastavení VPS není v tomto repozitáři (viz README, `RideMatrix-VPS`). Migrace `0074` a `0075` se spouštějí při startu aplikace.
+
+## 2026-12-08 — Partner management (phase 1 of partner handover)
+
+**Změna:** Settings → Partners (jen `superuser`): přidání, úprava a deaktivace partnera (název, číslo licence, telefon, e-mail), pozvání uživatele partnera s rolí `partner` (magic link, jeden partner na uživatele, uživatel nesmí mít interní ani zákaznickou roli). Deaktivace odebere všechna partnerská propojení. Každá akce se zapisuje do `partner_operator_events`.
+- Migrace `0076_partner_operators`: `partner_operators`, `partner_user_links`, `partner_operator_events`.
+- `src/services/partner-operators.ts`, `src/routes/partner-operators.ts`, `src/views/pages/partner-operators.ejs`, odkaz v hubu Settings.
+
+**Ověření:** typecheck, unit testy, route testy partnerů, integrační test služby proti Postgresu (5/5).
+**Otevřené:** partnerský login a dashboard (fáze 3), předání zakázky (fáze 2).
