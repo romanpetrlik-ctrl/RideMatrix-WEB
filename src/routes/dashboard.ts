@@ -37,7 +37,8 @@ export const operationalMenuRows: OperationalMenuRow[] = [
     category: "Customers",
     actions: [
       { label: "All customers", href: "/customers" },
-      { label: "New customer", href: "/customers/register" }
+      { label: "New customer", href: "/customers/register" },
+      { label: "Contacts", href: "/crm/contacts" }
     ]
   },
   {

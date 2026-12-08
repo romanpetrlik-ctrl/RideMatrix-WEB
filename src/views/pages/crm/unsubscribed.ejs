@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+  <%- include("../../partials/head", { title, appTitle }) %>
+  <body>
+    <main class="container rm-page-shell stack">
+      <section class="panel panel--compact">
+        <% if (known) { %>
+          <h1>You have been unsubscribed</h1>
+          <p>You will not receive further e-mails from us through this list.</p>
+        <% } else { %>
+          <h1>Link not recognised</h1>
+          <p>This unsubscribe link is not valid. If you still receive messages, reply to the e-mail and ask to be removed.</p>
+        <% } %>
+      </section>
+    </main>
+  </body>
+</html>

@@ -782,6 +782,15 @@ Widget token už není vázaný na IP (`beginPublicBookingFlow(widgetToken)`). T
 - Zda informovat zákazníka a řidiče.
 - Zda povolit změnu i u zaplacené zakázky.
 
+## 2026-12-08 — CRM contacts: import, transfer to customer, e-mail campaigns
+
+**Změna:** Dashboard → Customers → **Contacts** (`/crm/contacts`, jen admin). Import CSV (jméno, e-mail, telefon), duplicity se přeskakují, přenos kontaktu na registrovaného zákazníka (existující aktivní zákazník se stejným e-mailem se propojí, duplicita se nevytvoří), hromadný e-mail vybraným kontaktům s odhlašovacím odkazem.
+- Migrace `0077_crm_contacts_and_campaigns`: `crm_contacts`, `crm_campaigns`, `crm_campaign_recipients`.
+- `src/services/crm-contacts.ts`, `src/routes/crm-contacts.ts`, `src/views/pages/crm/`, `docs/crm-contacts.md`.
+
+**Ověření:** typecheck, unit testy (727 OK), integrační test proti Postgresu (5/5), route test oprávnění.
+**Otevřené:** skutečné odeslání e-mailu přes SMTP nebylo ověřeno. Právní základ pro marketing (souhlas nebo oprávněný zájem s odhlášením) musí potvrdit provozovatel před prvním odesláním.
+
 ## 2026-12-08 — Future tasks (backlog, not started)
 
 - **Driver calendar: create entries.** Driver calendar should let the driver create their own entries (tasks and events), so they see their whole itinerary in one place next to assigned journeys. Open: storage (RideMatrix or the connected calendar provider), visibility to dispatchers, and whether personal entries sync back to the provider.

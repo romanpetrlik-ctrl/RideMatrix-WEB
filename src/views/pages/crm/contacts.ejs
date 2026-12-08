@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+  <%- include("../../partials/head", { title, appTitle }) %>
+  <body>
+    <%- include("../../partials/system-status-bar", {
+      appTitle,
+      systemStatus: "System status: Healthy",
+      currentUserEmail: email,
+      currentUserHref: "/account"
+    }) %>
+
+    <%- include("../../partials/header", { appTitle }) %>
+
+    <main class="container rm-page-shell stack">
+      <section class="panel panel--compact">
+        <h1>CRM contacts</h1>
+        <p>Contacts are kept separately from registered customers until you transfer them. Campaigns are sent by e-mail only, and every message carries an unsubscribe link.</p>
+        <% if (notice) { %><section class="notice" role="status"><%= notice %></section><% } %>
+        <% if (message) { %><section class="notice" role="status"><%= message %></section><% } %>
+      </section>
+
+      <% if (summary) { %>
+        <section class="panel panel--compact" aria-labelledby="contacts-import-summary">
+          <h2 id="contacts-import-summary">Import result</h2>
+          <% if (summary.missingColumns.length) { %>
+            <section class="notice notice--critical" role="alert">The file needs these columns: <%= summary.missingColumns.join(", ") %>.</section>
+          <% } else { %>
+            <p>Imported <strong><%= summary.imported %></strong>, already present <strong><%= summary.duplicates %></strong>, rows with problems <strong><%= summary.invalid %></strong>.</p>
+          <% } %>
+          <% if (summary.problems.length) { %>
+            <ul class="action-list">
+              <% summary.problems.slice(0, 50).forEach((problem) => { %><li><%= problem %></li><% }) %>
+            </ul>
+          <% } %>
+        </section>
+      <% } %>
+
+      <section class="panel panel--compact" aria-labelledby="contacts-import-title">
+        <h2 id="contacts-import-title">Import contacts</h2>
+        <p class="form-hint">Columns: <strong>Name</strong> (or <strong>First name</strong> and <strong>Surname</strong>), <strong>Email</strong> and optionally <strong>Phone</strong>. Existing e-mail addresses are not overwritten.</p>
+        <form method="post" action="/crm/contacts/import" enctype="multipart/form-data" class="stack">
+          <%- locals.csrfField || "" %>
+          <label for="contacts-csv">CSV file</label>
+          <input id="contacts-csv" type="file" name="contactsCsv" accept=".csv,text/csv" required />
+          <div class="action-row"><button type="submit">Upload and import</button></div>
+        </form>
+      </section>
+
+      <section class="panel" aria-labelledby="contacts-list-title">
+        <h2 id="contacts-list-title">Contacts (<%= contacts.length %>, max 500 shown)</h2>
+        <form method="get" action="/crm/contacts" class="action-row">
+          <label for="contacts-search">Search</label>
+          <input id="contacts-search" type="search" name="search" value="<%= search %>" maxlength="100">
+          <button type="submit" class="button button--secondary">Search</button>
+        </form>
+
+        <form method="post" action="/crm/campaigns" class="stack">
+          <%- locals.csrfField || "" %>
+          <table class="booking-dashboard-table">
+            <thead>
+              <tr><th scope="col">Select</th><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Phone</th><th scope="col">Status</th><th scope="col">Action</th></tr>
+            </thead>
+            <tbody>
+              <% contacts.forEach((contact) => { %>
+                <tr>
+                  <td><input type="checkbox" name="contactIds" value="<%= contact.id %>" aria-label="Select <%= contact.givenName %> <%= contact.surname %>" <%= contact.status === "active" ? "" : "disabled" %>></td>
+                  <td><%= contact.givenName %> <%= contact.surname %></td>
+                  <td><%= contact.email %></td>
+                  <td><%= contact.phone || "—" %></td>
+                  <td><%= { active: "Active", unsubscribed: "Unsubscribed", transferred: "Customer" }[contact.status] %></td>
+                  <td>
+                    <% if (contact.status === "active") { %>
+                      <button type="submit" formaction="/crm/contacts/<%= encodeURIComponent(contact.id) %>/transfer" formmethod="post" formnovalidate class="button button--secondary">Transfer contact into registered customer</button>
+                    <% } else if (contact.transferredCustomerId) { %>
+                      <a href="/customers/<%= encodeURIComponent(contact.transferredCustomerId) %>">Open customer</a>
+                    <% } %>
+                  </td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+
+          <h3>Send e-mail to the selected contacts</h3>
+          <label for="campaign-subject">Subject</label>
+          <input id="campaign-subject" type="text" name="subject" maxlength="180" required>
+          <label for="campaign-body">Message (a greeting with the first name and an unsubscribe link are added automatically)</label>
+          <textarea id="campaign-body" name="body" rows="8" maxlength="10000" required></textarea>
+          <div class="action-row"><button type="submit">Send to selected</button></div>
+        </form>
+      </section>
+    </main>
+  </body>
+</html>
