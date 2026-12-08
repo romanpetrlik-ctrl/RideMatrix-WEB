@@ -13,7 +13,7 @@
   };
   const formatFareTotal = (amount) => amount === null || amount === undefined
     ? "Not confirmed"
-    : String(amount).replace(/(\.\d)0$/, "$1");
+    : String(amount).replace(/\.00$/, "");
 %>
 <!DOCTYPE html>
 <html lang="en-GB">

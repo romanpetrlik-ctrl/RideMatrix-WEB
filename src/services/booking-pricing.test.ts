@@ -255,7 +255,7 @@ test("POI fees match only the selected POI ID; confirmation fees require explici
   const valet = lineOf(confirmed.lines, "poi-fee").find((line) => line.source.poiFeeId === "fee-valet")!;
   assert.equal(valet.status, "applied");
   assert.equal(valet.amount, "12.00");
-  assert.equal(confirmed.total, "39.50");
+  assert.equal(confirmed.total, "39.00");
 
   const noFees = priceBooking(inputs({ stops: { pickup: poiStop("poi-b"), vias: [], dropoff: addressStop(51.2, null) } }), context());
   assert.equal(one(noFees.lines, "poi-fee").status, "not-applicable");
@@ -383,25 +383,25 @@ test("every component is its own line and the total equals the sum of resolved l
   assert.ok(!types.includes("parking" as never), "parking is never a dispatcher price line");
   assert.ok(!types.includes("extra-waiting" as never), "extra waiting is never a dispatcher price line");
   const sum = price.lines.reduce((total, line) => total + (line.amount === null ? 0 : pennies(line.amount)), 0);
-  assert.equal(pennies(price.total!), sum);
-  assert.equal(price.total, "34.50");
+  assert.equal(pennies(price.total!), Math.floor(sum / 100) * 100, "the total is the line sum floored to whole pounds");
+  assert.equal(price.total, "34.00");
   assert.equal(price.fareSettingsVersion, 7);
 });
 
-test("the payable total is floored to a tenth without rounding individual price lines", () => {
+test("the payable total is floored to whole pounds without rounding individual price lines", () => {
   const price = priceBooking(
     inputs({
       stops: { pickup: addressStop(51.2, null), vias: [poiStop("poi-a")], dropoff: addressStop(51.3, null) }
     }),
-    context({ poiFees: [poiFee("fee-a", "poi-a", { amount: "1.03" })], route: route("12") })
+    context({ poiFees: [poiFee("fee-a", "poi-a", { amount: "1.97" })], route: route("12") })
   );
   const linesTotal = price.lines.reduce((sum, line) => sum + (line.amount === null ? 0 : pennies(line.amount)), 0);
-  assert.equal(one(price.lines, "poi-fee").amount, "1.03");
-  assert.equal(linesTotal, 2403);
+  assert.equal(one(price.lines, "poi-fee").amount, "1.97");
+  assert.equal(linesTotal, 2497);
   assert.equal(price.total, "24.00");
   assert.equal(pennies(price.total!), 2400);
-  assert.equal(formatFareTotal(price.total), "24.0");
-  assert.equal(formatFareTotal("24.03"), "24.03");
+  assert.equal(formatFareTotal(price.total), "24");
+  assert.equal(formatFareTotal("24.50"), "24.50", "a non-whole stored total keeps its pence");
 });
 
 test("unresolved route, tolls, zones, parking and waiting make the price incomplete without a total", () => {
@@ -542,7 +542,7 @@ test("an active LEZ does not charge the default standard car, and fare discounts
   assert.equal(charge.status, "not-applicable", "the default standard car is not charged by LEZ");
   assert.equal(charge.amount, null);
   assert.equal(price.status, "complete");
-  assert.equal(price.total, "17.50", "23.00 ride fare less the 50% discount, plus the £6.00 airport drop-off fee; the £0.00 ULEZ line adds nothing");
+  assert.equal(price.total, "17.00", "23.00 ride fare less the 50% discount, plus the £6.00 airport drop-off fee; the £0.00 ULEZ line adds nothing");
 
   const inactive = priceBooking(inputs(journey), context({ route: lezRoute }));
   assert.equal(roadCharge(inactive.lines, "london-lez").status, "not-applicable", "the default car exemption does not need a loaded schedule");

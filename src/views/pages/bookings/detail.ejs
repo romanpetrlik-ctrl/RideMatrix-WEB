@@ -74,7 +74,7 @@
       <% } %>
       <% if (notice.startsWith("fare-amend-") && notice !== "fare-amended" && notice !== "fare-amended-link-sent") { %>
         <section class="notice notice--critical" role="alert"><%= {
-          "fare-amend-invalid-total": "Enter a total in £0.10 steps, for example 44.20.",
+          "fare-amend-invalid-total": "Enter a whole-pound total, for example 45.",
           "fare-amend-reason-required": "Enter a reason for the fare change (up to 500 characters).",
           "fare-amend-unchanged": "The new total is the same as the current total. Nothing was changed.",
           "fare-amend-not-amendable": "This fare cannot be amended: the booking is closed or already paid, or its price is incomplete.",
@@ -267,8 +267,8 @@
               <%- locals.csrfField || "" %>
               <h3>Amend booking</h3>
               <p class="form-hint">Current total £<%= booking.price.total %>. The price snapshot above is kept unchanged; the difference is recorded as a fare adjustment. If the payment window has opened, the unpaid Stripe link is expired and a new link for the amended total is sent to the payer.</p>
-              <label>New total (GBP, £0.10 steps)
-                <input type="text" name="total" inputmode="decimal" pattern="\d{1,5}(\.\d{1,2})?" required>
+              <label>New total (GBP, whole pounds)
+                <input type="text" name="total" inputmode="decimal" pattern="\d{1,5}(\.0{1,2})?" required>
               </label>
               <label>Reason for change
                 <input type="text" name="reason" maxlength="500" required>

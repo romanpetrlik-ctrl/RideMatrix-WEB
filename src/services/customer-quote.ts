@@ -88,7 +88,7 @@ function customerLabel(line: PriceLine): string {
 /**
  * Builds the customer-safe presentation of a saved booking price snapshot. It never recalculates the price:
  * only applicable payable lines from the immutable snapshot are shown, each separately, and a total is
- * returned only when the snapshot is complete and its saved total equals the downward-rounded tenth of the
+ * returned only when the snapshot is complete and its saved total equals the downward-rounded whole pound of the
  * displayed lines.
  */
 export function buildCustomerQuote(snapshot: SavedPriceSnapshot): CustomerQuote {
@@ -111,7 +111,7 @@ export function buildCustomerQuote(snapshot: SavedPriceSnapshot): CustomerQuote 
     lines.push({ label: customerLabel(line), amount: line.amount! });
   }
   const savedTotal = toPennies(snapshot.total);
-  if (confirmable && savedTotal !== null && savedTotal === (sum / 10n) * 10n && savedTotal >= 0n && lines.length) {
+  if (confirmable && savedTotal !== null && savedTotal === (sum / 100n) * 100n && savedTotal >= 0n && lines.length) {
     return { status: "confirmed", lines, total: snapshot.total! };
   }
   return { status: "not-confirmed", lines, total: null };
