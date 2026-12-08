@@ -1,6 +1,6 @@
 # Partner handover (design draft)
 
-Status: design draft, no code. Decisions below come from the product owner; open points are listed at the end.
+Status: design draft, no code. Sign-in uses the same form as staff and customers (decided). Decisions below come from the product owner; open points are listed at the end.
 
 ## 1. Purpose
 
@@ -13,6 +13,14 @@ The handover is agreed by phone before it is recorded. The system only records t
 - A partner is a record in `partner_operators`: name, operator licence number, contact phone, contact email, active flag.
 - Partner users sign in with a magic link, as customers do. Their role is `partner` and each user is linked to one partner operator.
 - A partner user sees only bookings with an active handover to their partner operator. History and future handed-over bookings are visible.
+
+### Sign-in and landing page
+
+- Partner users use the same sign-in form at `/access` as staff and customers. There is no separate partner tile.
+- The magic link flow is unchanged. After verification, `getLandingRoute` (`src/routes/auth-callback.ts`) sends a user with the `partner` role to the partner portal (`/partner`).
+- Role checks run before the existing customer fallback, so a partner user without a customer link still lands in the partner portal.
+- A user with both `partner` and another role uses the existing role chooser (`/choose-role`).
+- Partner pages reject users without the `partner` role, the same way customer pages reject users without the `customer` role.
 
 ## 3. Handover record
 
