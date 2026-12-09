@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { allowedDriverStatuses, isAllowedDriverStatusTransition } from "./driver-bookings";
+import { allowedDriverStatuses, isAllowedDriverStatusTransition, reportDriverNoShow } from "./driver-bookings";
 
 test("driver live statuses follow the ordered journey workflow", () => {
   assert.equal(isAllowedDriverStatusTransition(null, "En route"), true);
@@ -28,4 +28,9 @@ test("driver status choices offer only the next allowed statuses", () => {
   assert.deepEqual(allowedDriverStatuses("Arrived at destination"), ["Extras payable", "Ride finished"]);
   assert.deepEqual(allowedDriverStatuses("Ride finished"), []);
   assert.deepEqual(allowedDriverStatuses("unknown"), []);
+});
+
+test("a driver no show needs a note, and is refused before any database work when the note is blank", async () => {
+  assert.equal(await reportDriverNoShow({ bookingId: "b", driverId: "d", actorEmail: "d@example.test", note: "   " }), "note-required");
+  assert.equal(await reportDriverNoShow({ bookingId: "b", driverId: "d", actorEmail: "d@example.test", note: "x".repeat(2001) }), "note-required");
 });

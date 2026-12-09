@@ -9,6 +9,7 @@ import {
   isDriverOnline,
   saveDriverWhatsAppSettings,
   setDriverOffline,
+  reportDriverNoShow,
   setDriverOnline,
   updateDriverBookingStatus
 } from "../services/driver-bookings";
@@ -22,6 +23,22 @@ import {
   disconnectDriverCalendar,
   getDriverCalendarConnection
 } from "../services/booking-calendars";
+
+/** Button colours for the journey statuses; dark enough for white text on a small screen. */
+export const DRIVER_STATUS_COLORS: Record<string, string> = {
+  "En route": "#2677B8",
+  "Waiting near pickup": "#7A5C2E",
+  "Arrived at pickup": "#B45309",
+  "Passenger on board": "#0F766E",
+  "Journey started": "#4F46E5",
+  "On break": "#6B7280",
+  "Resume journey": "#4F46E5",
+  "Arrived at destination": "#7E22CE",
+  "Extras payable": "#B45309",
+  "Extras paid": "#0F766E",
+  "Ride finished": "#16806B",
+  "No Show": "#B91C1C"
+};
 
 export type DriverBookingsRouterOptions = {
   appTitle: string;
@@ -50,8 +67,32 @@ export function createDriverBookingsRouter(options: DriverBookingsRouterOptions)
       const session = await loadSession(req.headers.cookie);
       if (!session.authenticated || !session.user) return res.redirect(303, "/access");
       if (!isDriver(session)) return res.status(403).render("pages/unavailable", { title: "Access", appTitle: options.appTitle });
+      const journeyCount = (await listDriverBookings(session.user.id)).length;
       return res.render("pages/driver-bookings", {
-        title: "Driver journey board",
+        title: "Driver profile",
+        appTitle: options.appTitle,
+        journeyCount,
+        driverOnline: await isDriverOnline(session.user.id),
+        whatsappSettings: await getDriverWhatsAppSettings(session.user.id),
+        calendarConnection: await getDriverCalendarConnection(session.user.id),
+        notice: req.query.notice === "online" || req.query.notice === "offline" ||
+          req.query.notice === "calendar-connected" || req.query.notice === "calendar-disconnected" ||
+          req.query.notice === "whatsapp-saved" || req.query.notice === "calendar-error"
+          ? req.query.notice : "",
+        email: session.user.email
+      });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.get("/driver/journeys", async (req, res, next) => {
+    try {
+      const session = await loadSession(req.headers.cookie);
+      if (!session.authenticated || !session.user) return res.redirect(303, "/access");
+      if (!isDriver(session)) return res.status(403).render("pages/unavailable", { title: "Access", appTitle: options.appTitle });
+      return res.render("pages/driver-journeys", {
+        title: "My journeys",
         appTitle: options.appTitle,
         bookings: (await listDriverBookings(session.user.id)).map((booking) => ({
           ...booking,
@@ -59,17 +100,11 @@ export function createDriverBookingsRouter(options: DriverBookingsRouterOptions)
           serviceTime: booking.serviceTime ? format24HourTime(booking.serviceTime) : null,
           airportWaitStartedAt: booking.airportWaitStartedAt ? formatEuropeanDateTime(booking.airportWaitStartedAt) : null
         })),
-        driverOnline: await isDriverOnline(session.user.id),
-        whatsappSettings: await getDriverWhatsAppSettings(session.user.id),
-        calendarConnection: await getDriverCalendarConnection(session.user.id),
-        notice: req.query.notice === "updated" || req.query.notice === "online" || req.query.notice === "offline" ||
-          req.query.notice === "calendar-connected" || req.query.notice === "calendar-disconnected" ||
-          req.query.notice === "whatsapp-saved" ||
-          req.query.notice === "calendar-error" || req.query.notice === "invalid" || req.query.notice === "not-changeable"
-          ? req.query.notice : "",
+        notice: typeof req.query.notice === "string" ? req.query.notice : "",
         email: session.user.email,
         liveStatuses: BOOKING_LIVE_STATUSES,
-        allowedStatuses: allowedDriverStatuses
+        allowedStatuses: allowedDriverStatuses,
+        statusColors: DRIVER_STATUS_COLORS
       });
     } catch (error) {
       return next(error);
@@ -163,7 +198,7 @@ export function createDriverBookingsRouter(options: DriverBookingsRouterOptions)
       if (!isDriver(session)) return res.status(403).render("pages/unavailable", { title: "Access", appTitle: options.appTitle });
       const statusText = typeof req.body?.status === "string" ? req.body.status : "";
       if (!BOOKING_LIVE_STATUSES.includes(statusText as BookingLiveStatus)) {
-        return res.redirect(303, "/driver?notice=invalid");
+        return res.redirect(303, "/driver/journeys?notice=invalid");
       }
       const result = await updateDriverBookingStatus({
         bookingId: String(req.params.bookingId),
@@ -176,7 +211,26 @@ export function createDriverBookingsRouter(options: DriverBookingsRouterOptions)
         driverLocation: readDriverLocation(req.body)
       });
       if (result === "not-found") return res.status(404).render("pages/unavailable", { title: "Not found", appTitle: options.appTitle });
-      return res.redirect(303, `/driver?notice=${result === "updated" ? "updated" : "not-changeable"}`);
+      return res.redirect(303, `/driver/journeys?notice=${result === "updated" ? "updated" : "not-changeable"}`);
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post("/driver/bookings/:bookingId/no-show", updateLimiter, csrfGuard, async (req, res, next) => {
+    try {
+      const session = await loadSession(req.headers.cookie);
+      if (!session.authenticated || !session.user) return res.redirect(303, "/access");
+      if (!isDriver(session)) return res.status(403).render("pages/unavailable", { title: "Access", appTitle: options.appTitle });
+      const result = await reportDriverNoShow({
+        bookingId: String(req.params.bookingId),
+        driverId: session.user.id,
+        actorEmail: session.user.email,
+        note: typeof req.body?.driverNotes === "string" ? req.body.driverNotes : ""
+      });
+      if (result === "not-found") return res.status(404).render("pages/unavailable", { title: "Not found", appTitle: options.appTitle });
+      const notice = result === "updated" ? "no-show-reported" : result === "note-required" ? "note-required" : "not-changeable";
+      return res.redirect(303, `/driver/journeys?notice=${notice}`);
     } catch (error) {
       return next(error);
     }

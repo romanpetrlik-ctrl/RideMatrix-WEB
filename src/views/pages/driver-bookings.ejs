@@ -11,13 +11,19 @@
     <%- include("../partials/header", { appTitle }) %>
     <main class="container rm-page-shell driver-board">
       <header class="new-booking-page__title">
-        <h1>My journeys</h1>
-        <p>Update journey progress from your phone. Only bookings assigned to your driver account are shown.</p>
+        <h1>My profile</h1>
+        <p>Availability and reminder settings. Your journeys are on a separate page.</p>
       </header>
-      <% if (notice === "updated") { %><section class="notice" role="status">Journey status updated.</section><% } %>
       <% if (notice === "online" || notice === "offline") { %><section class="notice" role="status">Driver presence updated.</section><% } %>
       <% if (notice === "whatsapp-saved") { %><section class="notice" role="status">WhatsApp reminder preferences saved.</section><% } %>
-      <% if (notice === "not-changeable" || notice === "invalid") { %><section class="notice notice--critical" role="alert">That journey update is not valid for the current status. Refresh the page and try again.</section><% } %>
+      <% if (notice === "calendar-connected") { %><section class="notice" role="status">Calendar connected.</section><% } %>
+      <% if (notice === "calendar-disconnected") { %><section class="notice" role="status">Calendar disconnected.</section><% } %>
+      <% if (notice === "calendar-error") { %><section class="notice notice--critical" role="alert">The calendar could not be connected. Try again.</section><% } %>
+      <section class="panel rm-card driver-board__presence" aria-label="My journeys">
+        <h2>My journeys</h2>
+        <p><%= journeyCount %> assigned journey<%= journeyCount === 1 ? "" : "s" %>.</p>
+        <a class="button" href="/driver/journeys">Open my journeys</a>
+      </section>
       <section class="panel rm-card driver-board__presence" aria-label="Driver WhatsApp reminders">
         <h2>WhatsApp reminders</h2>
         <p>Opt in to receive journey reminders by WhatsApp. Dispatch can still contact you through other configured channels.</p>
@@ -47,173 +53,9 @@
           <% } %>
         </form>
       </section>
-      <% if (bookings.length) { %>
-        <section class="driver-board__list" aria-label="Assigned bookings">
-          <% bookings.forEach((booking) => { %>
-            <article class="panel rm-card driver-board__booking">
-              <h2><%= booking.reference %></h2>
-              <p class="driver-board__status">Journey: <strong><%= booking.liveStatus || "Not started" %></strong></p>
-              <% if (booking.liveStatus === "Arrived at pickup" && booking.airportWaitAllowanceMinutes !== null) { %>
-                <p class="form-hint">Airport waiting period started <%= booking.airportWaitStartedAt %>. Configured allowance: <%= booking.airportWaitAllowanceMinutes %> minutes.</p>
-              <% } %>
-              <dl class="driver-board__details">
-                <div><dt>Pickup</dt><dd><%= booking.pickup %></dd></div>
-                <div><dt>Destination</dt><dd><%= booking.dropoff %></dd></div>
-                <div><dt>Service</dt><dd><%= booking.serviceDate %><%= booking.serviceTime ? ` · ${booking.serviceTime}` : "" %></dd></div>
-                <div><dt>Passengers</dt><dd><%= booking.passengers.adults %> adult<%= booking.passengers.adults === 1 ? "" : "s" %><%= booking.passengers.children ? `, ${booking.passengers.children} child${booking.passengers.children === 1 ? "" : "ren"}` : "" %></dd></div>
-                <% const luggageParts = [
-                  booking.luggage.xlBaggage ? `XL ${booking.luggage.xlBaggage}` : "",
-                  booking.luggage.lBaggage ? `L ${booking.luggage.lBaggage}` : "",
-                  booking.luggage.cabinHandBags ? `Cabin ${booking.luggage.cabinHandBags}` : "",
-                  booking.luggage.backpacks ? `Backpacks ${booking.luggage.backpacks}` : "",
-                  booking.luggage.sportsEquipment ? `Sports ${booking.luggage.sportsEquipment}` : ""
-                ].filter(Boolean); %>
-                <div><dt>Luggage</dt><dd><%= luggageParts.length ? luggageParts.join(", ") : "None" %></dd></div>
-                <% if (booking.childSeatRequired || booking.boosterRequired) { %>
-                  <div><dt>Child seat</dt><dd><%= booking.childSeatRequired ? "Child seat" : "" %><%= booking.childSeatRequired && booking.boosterRequired ? " + " : "" %><%= booking.boosterRequired ? "Booster" : "" %></dd></div>
-                <% } %>
-                <% if (booking.flightNumber) { %>
-                  <div><dt>Pickup flight</dt><dd><%= booking.flightNumber %></dd></div>
-                <% } %>
-                <% if (booking.dropoffFlightNumber) { %>
-                  <div><dt>Drop-off flight</dt><dd><%= booking.dropoffFlightNumber %></dd></div>
-                <% } %>
-                <div><dt>Payment</dt><dd><%= booking.paymentLabel || "—" %> · <%= booking.paymentStatus %></dd></div>
-                <% if (booking.passengerName || booking.passengerPhone) { %>
-                  <div><dt>Passenger</dt><dd><%= booking.passengerName || "" %><%= booking.passengerPhone ? ` · ${booking.passengerPhone}` : "" %></dd></div>
-                <% } %>
-                <% if (booking.extrasDescription) { %>
-                  <div><dt>Extras</dt><dd><%= booking.extrasDescription %> — £<%= booking.extrasAmount %><%= booking.extrasPaidAt ? " (paid)" : " (payment confirmation needed)" %></dd></div>
-                <% } %>
-              </dl>
-              <% const bookingKey = encodeURIComponent(booking.id); %>
-              <% const allowed = allowedStatuses(booking.liveStatus); %>
-              <% const dataStatuses = ["Extras payable", "Ride finished"]; %>
-              <% const extrasBlockFinish = Boolean(booking.extrasAmount) && !booking.extrasPaidAt; %>
-              <% const quickStatuses = allowed.filter((status) => !dataStatuses.includes(status)); %>
-              <% if (quickStatuses.length) { %>
-                <div class="driver-status-grid" role="group" aria-label="Next journey statuses">
-                  <% quickStatuses.forEach((status) => { %>
-                    <form method="post" action="/driver/bookings/<%= bookingKey %>/status">
-                      <%- locals.csrfField || "" %>
-                      <button class="driver-status-button" type="submit" name="status" value="<%= status %>" data-hold-confirm>
-                        <span class="driver-status-button__fill" aria-hidden="true"></span>
-                        <span class="driver-status-button__label"><%= status %></span>
-                      </button>
-                    </form>
-                  <% }) %>
-                </div>
-              <% } %>
-              <% if (allowed.some((status) => dataStatuses.includes(status))) { %>
-                <form method="post" action="/driver/bookings/<%= bookingKey %>/status" class="driver-board__form driver-board__extras">
-                  <%- locals.csrfField || "" %>
-                  <div class="form-field">
-                    <label for="extras-description-<%= bookingKey %>">Extras description (when payable)</label>
-                    <input id="extras-description-<%= bookingKey %>" name="extrasDescription" type="text" maxlength="500">
-                  </div>
-                  <div class="form-field">
-                    <label for="extras-amount-<%= bookingKey %>">Extras amount (£)</label>
-                    <input id="extras-amount-<%= bookingKey %>" name="extrasAmount" type="number" min="0.01" max="10000" step="0.01" inputmode="decimal">
-                  </div>
-                  <div class="form-field">
-                    <label for="driver-notes-<%= bookingKey %>">Driver notes (when finished)</label>
-                    <textarea id="driver-notes-<%= bookingKey %>" name="driverNotes" maxlength="2000" rows="2"></textarea>
-                  </div>
-                  <% if (allowed.includes("Extras payable")) { %>
-                    <button class="driver-status-button" type="submit" name="status" value="Extras payable">Request extras payment</button>
-                  <% } %>
-                  <% if (allowed.includes("Ride finished") && !extrasBlockFinish) { %>
-                    <button class="driver-status-button" type="submit" name="status" value="Ride finished">Finish ride</button>
-                  <% } %>
-                </form>
-              <% } %>
-            </article>
-          <% }) %>
-        </section>
-      <% } else { %>
-        <section class="panel rm-card empty-state empty-state--compact">
-          <h2>No assigned journeys</h2>
-          <p>Bookings assigned to you for today or later will appear here.</p>
-        </section>
-      <% } %>
     </main>
     <%- include("../partials/footer") %>
     <script>
-      (() => {
-        document.querySelectorAll("form[action*='/driver/bookings/']").forEach((form) => {
-          form.addEventListener("submit", (event) => {
-            if (form.dataset.locationReady === "yes") return;
-            const submitter = event.submitter;
-            const status = submitter && submitter.name === "status" ? submitter.value : form.querySelector("input[name='status']")?.value;
-            if (status !== "En route") return;
-            event.preventDefault();
-            const submitWithLocation = (location) => {
-              if (location) {
-                for (const [name, value] of [["driverLatitude", location.latitude], ["driverLongitude", location.longitude]]) {
-                  let field = form.querySelector(`input[name='${name}']`);
-                  if (!field) {
-                    field = document.createElement("input");
-                    field.type = "hidden";
-                    field.name = name;
-                    form.appendChild(field);
-                  }
-                  field.value = String(value);
-                }
-              }
-              form.dataset.locationReady = "yes";
-              form.requestSubmit(submitter || undefined);
-            };
-            if (!navigator.geolocation) return submitWithLocation(null);
-            navigator.geolocation.getCurrentPosition(
-              (position) => submitWithLocation({ latitude: position.coords.latitude, longitude: position.coords.longitude }),
-              () => submitWithLocation(null),
-              { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
-            );
-          });
-        });
-        document.querySelectorAll("[data-hold-confirm]").forEach((button) => {
-          const HOLD_MS = 3000;
-          const fill = button.querySelector(".driver-status-button__fill");
-          const label = button.querySelector(".driver-status-button__label");
-          const idleText = label ? label.textContent : "";
-          let timer = null;
-          let startedAt = 0;
-          const tick = () => {
-            if (timer === null || !fill) return;
-            fill.style.width = `${Math.min(100, ((Date.now() - startedAt) / HOLD_MS) * 100)}%`;
-            requestAnimationFrame(tick);
-          };
-          const cancel = () => {
-            if (timer !== null) window.clearTimeout(timer);
-            timer = null;
-            button.classList.remove("is-holding");
-            if (fill) fill.style.width = "0%";
-            if (label) label.textContent = idleText;
-          };
-          // Stop long-press from selecting text or opening the context menu, which would cancel the hold.
-          ["selectstart", "contextmenu", "dragstart"].forEach((type) => {
-            button.addEventListener(type, (event) => event.preventDefault());
-          });
-          button.addEventListener("touchstart", (event) => event.preventDefault(), { passive: false });
-          button.addEventListener("click", (event) => {
-            if (event.detail !== 0) event.preventDefault();
-          });
-          button.addEventListener("pointerdown", (event) => {
-            if (event.button !== 0) return;
-            event.preventDefault();
-            button.classList.add("is-holding");
-            if (label) label.textContent = "Confirming…";
-            startedAt = Date.now();
-            timer = window.setTimeout(() => {
-              timer = null;
-              button.classList.remove("is-holding");
-              button.form.requestSubmit(button);
-            }, HOLD_MS);
-            requestAnimationFrame(tick);
-          });
-          ["pointerup", "pointerleave", "pointercancel"].forEach((type) => button.addEventListener(type, cancel));
-        });
-      })();
       (() => {
         const presence = document.querySelector("[data-driver-presence][data-online='true']");
         const token = document.querySelector("[data-driver-presence] input[name='_csrf']")?.value;

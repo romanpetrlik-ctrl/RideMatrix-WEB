@@ -6809,10 +6809,10 @@ main table thead th {
   width: 100%;
   min-height: 3.5rem;
   padding: 0.75rem 1rem;
-  border: 2px solid var(--rm-walnut, #5b3a1a);
+  border: 2px solid var(--status-color, #5b3a1a);
   border-radius: 8px;
-  background: #fff;
-  color: var(--rm-walnut, #5b3a1a);
+  background: var(--status-color, #5b3a1a);
+  color: #fff;
   font-size: 1.05rem;
   font-weight: 700;
   line-height: 1.2;
@@ -6825,12 +6825,12 @@ main table thead th {
   touch-action: manipulation;
 }
 
-/* Hold-to-confirm: the fill grows while the driver presses for 3 seconds. */
+/* Hold-to-confirm: the fill grows while the driver presses for 2 seconds. */
 .driver-status-button__fill {
   position: absolute;
   inset: 0 auto 0 0;
   width: 0;
-  background: linear-gradient(90deg, rgba(162, 74, 31, 0.35), rgba(162, 74, 31, 0.6));
+  background: rgba(0, 0, 0, 0.28);
   pointer-events: none;
   -webkit-user-select: none;
   user-select: none;
@@ -6844,7 +6844,7 @@ main table thead th {
 }
 
 .driver-status-button.is-holding {
-  border-color: #a24a1f;
+  box-shadow: inset 0 0 0 2px #fff;
 }
 
 .driver-status-button:focus-visible {
