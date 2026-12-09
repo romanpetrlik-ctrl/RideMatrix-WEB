@@ -49,7 +49,7 @@
     <label for="<%= key %>HouseNameNumber">House name / number</label>
     <input id="<%= key %>HouseNameNumber" name="<%= key %>HouseNameNumber" type="text" maxlength="120" autocomplete="address-line2" placeholder="For example, 12 or The Old Rectory" value="<%= stop.houseNameNumber %>" data-address-house-name-number data-quote-input <%- invalid(`${key}HouseNameNumber`) %>>
     <% if (fieldError(`${key}HouseNameNumber`)) { %><p class="field-error" id="<%= key %>HouseNameNumber-error"><%= fieldError(`${key}HouseNameNumber`) %></p><% } %>
-    <p class="form-hint">Required for address stops; Google may fill it when available.</p>
+    <p class="form-hint">Required only when the address cannot be verified; otherwise optional.</p>
   </div>
   <% if (via) { %>
     <button type="button" class="button button--secondary" data-remove-via="<%= key %>">Remove <%= legend.replace(" (optional)", "") %></button>

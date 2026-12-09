@@ -308,7 +308,7 @@ export async function updateDriverBookingStatus(input: {
       details.extrasDescription = description;
       details.extrasAmount = amount;
     }
-    if (input.status === "Ride finished" && notes) details.driverNotes = notes;
+    if ((input.status === "Ride finished" || input.status === "Passenger on board") && notes) details.driverNotes = notes;
     if (input.driverLocation) details.driverLocation = input.driverLocation;
     if (pickupEta) details.pickupEta = pickupEta;
 
@@ -326,7 +326,7 @@ export async function updateDriverBookingStatus(input: {
               extras_description = CASE WHEN $2 = 'Extras payable' THEN $3 ELSE extras_description END,
               extras_amount = CASE WHEN $2 = 'Extras payable' THEN $4 ELSE extras_amount END,
               extras_paid_at = CASE WHEN $2 = 'Extras paid' THEN $5 ELSE extras_paid_at END,
-              driver_notes = CASE WHEN $2 = 'Ride finished' THEN NULLIF($6, '') ELSE driver_notes END
+              driver_notes = CASE WHEN $2 IN ('Passenger on board', 'Ride finished') THEN COALESCE(NULLIF($6, ''), driver_notes) ELSE driver_notes END
         WHERE id = $1`,
       [input.bookingId, input.status, description || null, amount, occurredAt, notes]
     );
@@ -464,3 +464,51 @@ export async function updateDriverBookingStatus(input: {
     return "updated";
   });
 }
+
+export type DriverNoShowResult = "updated" | "not-found" | "not-changeable" | "note-required";
+
+/**
+ * The driver reports that the passenger did not turn up. Allowed only at "Arrived at pickup" and only with a note.
+ * The booking becomes No Show in the same transaction, so the driver is unassigned and the dispatcher sees it.
+ */
+export async function reportDriverNoShow(input: {
+  bookingId: string;
+  driverId: string;
+  actorEmail: string;
+  note: string;
+  now?: Date;
+}): Promise<DriverNoShowResult> {
+  const note = input.note.trim();
+  if (!note || note.length > 2000) return "note-required";
+  const occurredAt = (input.now ?? new Date()).toISOString();
+  return withTransaction(async (client) => {
+    const found = await client.query<{ live_status: string | null }>(
+      `SELECT live_status FROM customer_bookings
+        WHERE id = $1 AND driver_id = $2 AND status = 'Driver assigned' AND archived_at IS NULL
+        FOR UPDATE`,
+      [input.bookingId, input.driverId]
+    );
+    const current = found.rows[0];
+    if (!current) return "not-found";
+    if (current.live_status !== "Arrived at pickup") return "not-changeable";
+    const result = await changeBookingStatus({
+      bookingId: input.bookingId,
+      status: "No Show",
+      reason: `Driver reported no show: ${note}`.slice(0, 500),
+      actorId: input.driverId,
+      actorEmail: input.actorEmail,
+      now: new Date(occurredAt)
+    }, client);
+    if (result !== "updated") return "not-changeable";
+    await client.query(
+      `INSERT INTO booking_live_status_audit
+        (id, booking_id, previous_status, new_status, details, actor_user_id, actor_email, occurred_at)
+       VALUES ($1,$2,$3,'No Show',$4::jsonb,$5,$6,$7)`,
+      [randomUUID(), input.bookingId, current.live_status, JSON.stringify({ driverNotes: note }),
+        input.driverId, input.actorEmail, occurredAt]
+    );
+    await client.query("UPDATE customer_bookings SET driver_notes = $2 WHERE id = $1", [input.bookingId, note]);
+    return "updated";
+  });
+}
+
