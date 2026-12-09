@@ -377,16 +377,18 @@ test("addresses picked at a managed airport or POI place resolve to that locatio
   assert.deepEqual([journey.stops.vias[0].kind, journey.stops.vias[0].managedId], ["poi", "poi-1"]);
 });
 
-test("address stops require a house name or number and save it in the resolved stop label", async () => {
+test("a verified address needs no house name or number, and an entered one is saved in the resolved stop label", async () => {
   const verifiedWithoutHouse: OperationalPlaceVerification = {
     status: "verified",
     address: { ...verifiedPlace("place-1").address, houseNameNumber: null }
   };
   const dependenciesWithoutHouse = { ...dependencies, verifyPlace: async () => verifiedWithoutHouse };
   const errors: Array<{ field: string; message: string }> = [];
-  const missing = await validateJourney(readNewBookingDraft(body()), reference, dependenciesWithoutHouse, errors);
-  assert.equal(missing, null);
-  assert.ok(errors.some((error) => error.field === "dropoffHouseNameNumber"));
+  const withoutHouse = await validateJourney(readNewBookingDraft(body()), reference, dependenciesWithoutHouse, errors);
+  assert.deepEqual(errors, []);
+  assert.equal(withoutHouse!.stops.dropoff.label, "1 High Street, Poole BH15 1AA, UK");
+  const notApplicable = await validateJourney(readNewBookingDraft(body({ dropoffHouseNameNumber: "na" })), reference, dependenciesWithoutHouse, []);
+  assert.equal(notApplicable!.stops.dropoff.label, "1 High Street, Poole BH15 1AA, UK", "na / N/A means no house name");
 
   const manual = await validateJourney(readNewBookingDraft(body({
     dropoffHouseNameNumber: "The Old Rectory"

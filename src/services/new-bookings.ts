@@ -477,11 +477,9 @@ async function resolveStop(
         return null;
       }
       if (verification.status === "verified") {
-        const houseNameNumber = submitted.houseNameNumber || verification.address.houseNameNumber || "";
-        if (!houseNameNumber) {
-          errors.push({ field: `${key}HouseNameNumber`, message: `${title}: enter a house name or number.` });
-          return null;
-        }
+        // A verified place is complete without a house name or number; the field only prefixes the label.
+        const entered = /^(n\/?a|not applicable)$/i.test(submitted.houseNameNumber.trim()) ? "" : submitted.houseNameNumber;
+        const houseNameNumber = entered || verification.address.houseNameNumber || "";
         return {
           kind: "address",
           managedId: null,
