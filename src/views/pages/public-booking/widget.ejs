@@ -6,5 +6,6 @@
     <%- include("../../partials/booking-widget-markup", { mapsBrowserApiKey, defaultServiceDate, defaultServiceTime, timeHourOptions, timeMinuteOptions, managedLocations, widgetAssetVersion }) %>
     <script src="/js/google-map-preview.js" defer></script>
     <script src="/js/booking-widget.js?v=<%= widgetAssetVersion %>" defer></script>
+  <%- include("../../partials/footer") %>
   </body>
 </html>

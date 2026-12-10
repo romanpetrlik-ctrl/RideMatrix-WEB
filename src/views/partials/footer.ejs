@@ -1,3 +1,16 @@
+<%
+  const footer = typeof publicFooter !== "undefined" ? publicFooter : null;
+  const footerYear = footer ? footer.year : new Date().getFullYear();
+%>
 <footer class="site-footer">
-  <div class="container rm-page-shell"></div>
+  <div class="container rm-page-shell">
+    <p class="site-footer__copyright">&copy; <%= footerYear %><% if (footer && footer.operatorName) { %> <%= footer.operatorName %><% } %></p>
+    <% if (footer && (footer.contactEmail || footer.contactPhone || footer.websiteUrl)) { %>
+      <p class="site-footer__contact">
+        <% if (footer.contactEmail) { %><a href="mailto:<%= footer.contactEmail %>"><%= footer.contactEmail %></a><% } %>
+        <% if (footer.contactPhone) { %><span><%= footer.contactPhone %></span><% } %>
+        <% if (footer.websiteUrl) { %><a href="<%= footer.websiteUrl %>" rel="noopener"><%= footer.websiteUrl.replace(/^https:\/\//, "") %></a><% } %>
+      </p>
+    <% } %>
+  </div>
 </footer>

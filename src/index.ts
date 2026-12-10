@@ -40,6 +40,7 @@ import { initializeDatabase } from "./database/connection";
 import { configureTrustedProxies } from "./config/trusted-proxies";
 import { domainRoutingMiddleware } from "./middleware/domain-routing";
 import { createPublicHubRouter } from "./routes/public-hub";
+import { createPublicFooterMiddleware } from "./middleware/public-footer";
 
 dotenv.config();
 
@@ -47,6 +48,7 @@ async function startServer() {
   const app = express();
   configureTrustedProxies(app, process.env.TRUSTED_PROXY_IPS);
   app.use(domainRoutingMiddleware);
+  app.use(createPublicFooterMiddleware());
 
   // Fail fast when the database cannot be opened or migrated, instead of
   // surfacing the problem on the first customer request.
