@@ -36,6 +36,12 @@
         <input type="text" id="companyNumber" name="companyNumber" value="<%= formData.companyNumber || '' %>" maxlength="12" autocomplete="off" <%- fieldInvalidAttrs("companyNumber") %> />
         <% if (businessFieldErrors.companyNumber) { %><p class="form-field__error" id="companyNumber-error"><%= businessFieldErrors.companyNumber %></p><% } %>
         <button type="button" class="button button--secondary" id="companiesHouseFetch">Fill from Companies House</button>
+        <div class="form-field">
+          <label for="companiesHouseSearch">…or search Companies House by name</label>
+          <input type="search" id="companiesHouseSearch" maxlength="160" autocomplete="off" />
+          <button type="button" class="button button--secondary" id="companiesHouseSearchButton">Search</button>
+          <ul class="action-list" id="companiesHouseResults" aria-label="Companies House results"></ul>
+        </div>
         <p class="form-hint" id="companiesHouseStatus" role="status" aria-live="polite"></p>
       </div>
       <div class="form-field">
@@ -134,6 +140,45 @@
       registeredPostcode: (c) => c.address.postcode,
       registeredCountry: (c) => c.address.country
     };
+    const results = document.getElementById("companiesHouseResults");
+    const searchInput = document.getElementById("companiesHouseSearch");
+    const searchButton = document.getElementById("companiesHouseSearchButton");
+    const fetchCompany = async (number) => {
+      status.textContent = "Checking Companies House…";
+      const response = await fetch("/customers/companies-house/" + encodeURIComponent(number), {
+        headers: { accept: "application/json" }, credentials: "same-origin"
+      });
+      const body = await response.json();
+      if (!body.ok) { status.textContent = body.message || "Companies House lookup failed."; return; }
+      for (const [id, read] of Object.entries(fill)) {
+        const field = document.getElementById(id);
+        if (field && read(body.company)) field.value = read(body.company);
+      }
+      numberInput.value = body.company.companyNumber;
+      status.textContent = "Filled from Companies House: " + body.company.name + " (status: " + (body.company.companyStatus || "unknown") + "). Check the details before saving.";
+    };
+    const search = async () => {
+      results.replaceChildren();
+      status.textContent = "Searching Companies House…";
+      const response = await fetch("/customers/companies-house/search?q=" + encodeURIComponent(searchInput.value), {
+        headers: { accept: "application/json" }, credentials: "same-origin"
+      });
+      const body = await response.json();
+      if (!body.ok) { status.textContent = body.message || "Search failed."; return; }
+      if (!body.results.length) { status.textContent = "No companies found. Try another name."; return; }
+      status.textContent = "Choose the company:";
+      for (const company of body.results) {
+        const item = document.createElement("li");
+        const choose = document.createElement("button");
+        choose.type = "button";
+        choose.className = "button button--secondary";
+        choose.textContent = company.name + " · " + company.companyNumber + " · " + (company.companyStatus || "unknown") + (company.addressSnippet ? " · " + company.addressSnippet : "");
+        choose.addEventListener("click", () => { results.replaceChildren(); fetchCompany(company.companyNumber).catch(() => { status.textContent = "Companies House could not be reached."; }); });
+        item.appendChild(choose);
+        results.appendChild(item);
+      }
+    };
+    if (searchButton) searchButton.addEventListener("click", () => search().catch(() => { status.textContent = "Companies House could not be reached."; }));
     button.addEventListener("click", async () => {
       status.textContent = "Checking Companies House…";
       try {

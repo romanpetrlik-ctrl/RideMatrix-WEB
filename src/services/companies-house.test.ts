@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { lookupCompany, normalizeCompanyNumber } from "./companies-house";
+import { lookupCompany, normalizeCompanyNumber, searchCompanies } from "./companies-house";
 
 test("company numbers are normalised to upper case without spaces and must be 6 to 8 characters", () => {
   assert.equal(normalizeCompanyNumber(" sc 123456 "), "SC123456");
@@ -38,4 +38,24 @@ test("lookup reports missing key, unknown company, rate limit and invalid input 
   assert.deepEqual(await lookupCompany({ companyNumber: "01234567", apiKey: "k", fetcher: notFound }), { status: "not-found" });
   const limited = (async () => new Response("", { status: 429 })) as typeof fetch;
   assert.deepEqual(await lookupCompany({ companyNumber: "01234567", apiKey: "k", fetcher: limited }), { status: "rate-limited" });
+});
+
+test("name search returns company numbers and names, and needs at least three characters", async () => {
+  let requested = "";
+  const fetcher = (async (url: string) => {
+    requested = url;
+    return new Response(JSON.stringify({
+      items: [
+        { company_number: "01234567", title: "EXAMPLE LOGISTICS LTD", company_status: "active", address_snippet: "10 High Street, Poole" },
+        { title: "NO NUMBER LTD" }
+      ]
+    }), { status: 200 });
+  }) as typeof fetch;
+  const outcome = await searchCompanies({ query: "  example   logistics ", apiKey: "k", fetcher });
+  assert.equal(requested, "https://api.company-information.service.gov.uk/search/companies?q=example%20logistics&items_per_page=10");
+  assert.deepEqual(outcome, { status: "found", results: [
+    { companyNumber: "01234567", name: "EXAMPLE LOGISTICS LTD", companyStatus: "active", addressSnippet: "10 High Street, Poole" }
+  ] });
+  const never = (async () => { throw new Error("must not be called"); }) as unknown as typeof fetch;
+  assert.deepEqual(await searchCompanies({ query: "ab", apiKey: "k", fetcher: never }), { status: "too-short" });
 });
