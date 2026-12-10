@@ -26,6 +26,7 @@ import {
 } from "../services/api";
 import type { BookingRoute } from "../services/booking-routing";
 import { amendBookingFare as amendBookingFareRecord, parseFareTotal } from "../services/booking-fare-amendment";
+import { liveStatusOverrideTargets, overrideBookingLiveStatus as overrideBookingLiveStatusRecord } from "../services/booking-live-status-override";
 import { changeBookingServiceTime as changeBookingServiceTimeRecord } from "../services/booking-service-time";
 import { changeBookingPaymentMethod as changeBookingPaymentMethodRecord } from "../services/booking-payment-method-change";
 import { formatFareTotal, priceBooking, type BookingPrice, type BookingStops } from "../services/booking-pricing";
@@ -116,6 +117,7 @@ export type BookingsRouterOptions = {
   archiveBooking?: typeof archiveBookingRecord;
   changeBookingStatus?: typeof changeBookingStatusRecord;
   amendBookingFare?: typeof amendBookingFareRecord;
+  overrideBookingLiveStatus?: typeof overrideBookingLiveStatusRecord;
   changeBookingServiceTime?: typeof changeBookingServiceTimeRecord;
   changeBookingPaymentMethod?: typeof changeBookingPaymentMethodRecord;
   resendNotification?: typeof resendBookingNotification;
@@ -276,6 +278,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
   const archiveSavedBooking = options.archiveBooking ?? archiveBookingRecord;
   const changeSavedBookingStatus = options.changeBookingStatus ?? changeBookingStatusRecord;
   const amendSavedBookingFare = options.amendBookingFare ?? amendBookingFareRecord;
+  const overrideLiveStatus = options.overrideBookingLiveStatus ?? overrideBookingLiveStatusRecord;
   const changeSavedBookingServiceTime = options.changeBookingServiceTime ?? changeBookingServiceTimeRecord;
   const changeSavedPaymentMethod = options.changeBookingPaymentMethod ?? changeBookingPaymentMethodRecord;
   const resendNotification = options.resendNotification ?? resendBookingNotification;
@@ -1291,6 +1294,22 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
     }
   });
 
+  router.post("/bookings/:bookingId/live-status", requireAdminSession, amendRateLimit, csrfGuard, async (req, res, next) => {
+    try {
+      const actor = res.locals.bookingActor as BookingActor;
+      const bookingId = typeof req.params.bookingId === "string" ? req.params.bookingId : "";
+      const status = typeof req.body?.status === "string" ? req.body.status.trim() : "";
+      const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+      const redirectBase = `/bookings/${encodeURIComponent(bookingId)}`;
+      if (!reason || reason.length > 500) return res.redirect(303, `${redirectBase}?notice=live-status-reason-required`);
+      const result = await overrideLiveStatus({ bookingId, status, reason, actorId: actor.accountId, actorEmail: actor.email, now: options.now?.() });
+      if (result === "not-found") return res.status(404).render("pages/unavailable", { title: "Not found", appTitle: options.appTitle });
+      return res.redirect(303, `${redirectBase}?notice=${result === "updated" ? "live-status-updated" : `live-status-${result}`}`);
+    } catch (error) {
+      return next(error);
+    }
+  });
+
   router.post("/bookings/:bookingId/service-time", requireAdminSession, amendRateLimit, csrfGuard, async (req, res, next) => {
     try {
       const actor = res.locals.bookingActor as BookingActor;
@@ -1482,7 +1501,8 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
         cargoSummaryText: cargoSummary(counts, booking.childSeatRequired === true, booking.boosterRequired === true),
         mapsBrowserApiKey: maps.browserApiKey ?? "",
         mapsMapId: maps.mapId ?? "",
-        customerQuote: booking.price ? buildCustomerQuote(booking.price) : null
+        customerQuote: booking.price ? buildCustomerQuote(booking.price) : null,
+        liveStatusTargets: liveStatusOverrideTargets(booking.liveStatus)
       });
     } catch (error) {
       return next(error);

@@ -1179,6 +1179,7 @@ export type SavedNewBooking = {
   serviceTime: string | null;
   serviceTimezone: string | null;
   status: string;
+  liveStatus: string | null;
   serviceTimeChangeable: boolean;
   serviceTimeChanges: SavedServiceTimeChange[];
   driverName?: string | null;
@@ -1257,6 +1258,7 @@ export async function getNewBooking(id: string): Promise<SavedNewBooking | null>
     serviceTime: row.service_time,
     serviceTimezone: row.service_timezone,
     status: row.status,
+    liveStatus: row.live_status ?? null,
     serviceTimeChangeable: isServiceTimeChangeable(row),
     serviceTimeChanges: serviceTimeChangesResult.rows.map((change) => ({
       previousDate: change.previous_service_date,

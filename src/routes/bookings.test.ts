@@ -75,6 +75,7 @@ async function withApp(
     }) => Promise<"updated" | "unchanged" | "not-found" | "not-changeable">;
     resendNotification?: BookingsRouterOptions["resendNotification"];
     changeBookingServiceTime?: BookingsRouterOptions["changeBookingServiceTime"];
+    overrideBookingLiveStatus?: BookingsRouterOptions["overrideBookingLiveStatus"];
     listPublicVehicleClasses?: BookingsRouterOptions["listPublicVehicleClasses"];
     loadOperatorBranding?: BookingsRouterOptions["loadOperatorBranding"];
     loadMinimumOnlineBookingNoticeHours?: BookingsRouterOptions["loadMinimumOnlineBookingNoticeHours"];
@@ -124,6 +125,7 @@ async function withApp(
     ...(options.archiveBooking ? { archiveBooking: options.archiveBooking } : {}),
     ...(options.changeBookingStatus ? { changeBookingStatus: options.changeBookingStatus } : {}),
     ...(options.changeBookingServiceTime ? { changeBookingServiceTime: options.changeBookingServiceTime } : {}),
+    ...(options.overrideBookingLiveStatus ? { overrideBookingLiveStatus: options.overrideBookingLiveStatus } : {}),
     ...(options.resendNotification ? { resendNotification: options.resendNotification } : {}),
     listPublicVehicleClasses: options.listPublicVehicleClasses ?? (async () => reference().vehicleClasses),
     loadOperatorBranding: options.loadOperatorBranding ?? (async () => null),
@@ -166,6 +168,7 @@ async function quoteFingerprint(baseUrl: string, params = form(), headers: Recor
 
 const savedBooking: SavedNewBooking = {
   serviceTimeChangeable: false,
+  liveStatus: null,
   serviceTimeChanges: [],
   id: "booking-uuid", customerId: "cust-b", reference: "RMB-000042", createdAt: "2027-03-10T09:00:00.000Z", createdByEmail: "dispatcher@example.test",
   serviceDate: "2027-03-10", serviceTime: "14:30", serviceTimezone: "Europe/London", status: "Scheduled",
@@ -1277,6 +1280,44 @@ test("the booking detail offers a pickup time change to admins only and lists ea
   await withApp({ roles: ["dispatcher"], booking: { ...savedBooking, serviceTimeChangeable: true, serviceTimeChanges: [] } }, async (baseUrl) => {
     const html = await (await fetch(`${baseUrl}/bookings/booking-uuid`)).text();
     assert.doesNotMatch(html, /action="\/bookings\/booking-uuid\/service-time"/);
+  });
+});
+
+test("a dispatcher's manual journey status needs a reason and maps the service result to a notice", async () => {
+  const calls: Array<{ status: string; reason: string; actorEmail: string }> = [];
+  const results = ["updated", "not-changeable"] as const;
+  await withApp({
+    csrf: true,
+    listDashboardBookings: async () => [],
+    overrideBookingLiveStatus: async (input) => {
+      calls.push({ status: input.status, reason: input.reason, actorEmail: input.actorEmail });
+      return results[calls.length - 1] ?? "not-changeable";
+    }
+  }, async (baseUrl) => {
+    const page = await fetch(`${baseUrl}/bookings?view=upcoming`);
+    const html = await page.text();
+    const cookie = page.headers.get("set-cookie")?.split(";")[0] ?? "";
+    const token = /name="_csrf" value="([^"]+)"/.exec(html)?.[1] ?? "";
+
+    const noReason = await post(`${baseUrl}/bookings/booking-uuid/live-status`, new URLSearchParams({
+      _csrf: token, status: "Arrived at pickup", reason: " "
+    }), { cookie });
+    assert.equal(noReason.headers.get("location"), "/bookings/booking-uuid?notice=live-status-reason-required");
+    assert.equal(calls.length, 0);
+
+    const updated = await post(`${baseUrl}/bookings/booking-uuid/live-status`, new URLSearchParams({
+      _csrf: token, status: "Arrived at pickup", reason: "Driver phone flat"
+    }), { cookie });
+    assert.equal(updated.headers.get("location"), "/bookings/booking-uuid?notice=live-status-updated");
+
+    const refused = await post(`${baseUrl}/bookings/booking-uuid/live-status`, new URLSearchParams({
+      _csrf: token, status: "En route", reason: "Late"
+    }), { cookie });
+    assert.equal(refused.headers.get("location"), "/bookings/booking-uuid?notice=live-status-not-changeable");
+    assert.deepEqual(calls, [
+      { status: "Arrived at pickup", reason: "Driver phone flat", actorEmail: "dispatcher@example.test" },
+      { status: "En route", reason: "Late", actorEmail: "dispatcher@example.test" }
+    ]);
   });
 });
 

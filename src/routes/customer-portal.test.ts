@@ -15,6 +15,7 @@ let portalAccount: CustomerPortalAccount | null;
 let updatedProfile: CustomerPortalProfileInput | undefined;
 const savedBooking: SavedNewBooking = {
   serviceTimeChangeable: false,
+  liveStatus: null,
   serviceTimeChanges: [],
   id: "00000000-0000-0000-0000-000000000001",
   customerId: "customer-1",

@@ -795,3 +795,14 @@ Widget token už není vázaný na IP (`beginPublicBookingFlow(widgetToken)`). T
 
 - **Driver calendar: create entries.** Driver calendar should let the driver create their own entries (tasks and events), so they see their whole itinerary in one place next to assigned journeys. Open: storage (RideMatrix or the connected calendar provider), visibility to dispatchers, and whether personal entries sync back to the provider.
 - **System status indicator from real VPS health.** The system status bar (`src/views/partials/system-status-bar.ejs`) shows "System status: Healthy" without checking the VPS. Make it reflect real host and service health, probably via Beszel (its API or agent data). Open: which metrics count as Healthy or Warning, how the web app reads Beszel (authenticated API from the server, not the browser), and what it shows when Beszel is unreachable.
+
+## 2026-12-10 — Progress review: status of open items
+
+- **Widget (vyřešeno):** nadpis „Fare checker“ je hotový. Text „Includes all applicable fees.“ pod indikativní cenou **zůstává** a je povinný: upozorňuje, že cena obsahuje všechny poplatky a tolls. Nic dalšího se v widgetu neměnilo.
+- **Úprava bookingu:** na `main` existuje jen úprava celkové částky (Amend booking, `POST /bookings/:id/amend-fare`). Plná úprava detailů bookingu a přepočet ceny není sloučená; podrobnosti (co se mění, zda se přepočítá cena, potvrzení zákazníka) jsou ještě k rozhodnutí.
+- **Dispečerské přepsání statusu zakázky (v PR, čeká na schválení):** v detailu bookingu u přiřazené zakázky lze nastavit další krok journey (jen dopředu, bez extras statusů). Povinný důvod, audit v `booking_live_status_audit` (`manualOverride`). „Ride finished“ dokončí booking, pokud nejsou nezaplacené extras. Pro ruční změnu se neposílají SMS pasažérovi ani žádost o recenzi.
+- **Firetext doručenky:** zrušeno do doby, než se ověří API.
+- **Google review:** správně. Bez odkazu v nastavení se žádost neodešle.
+- **Payment link bez e-mailu platebníka:** správně. Neodešle se, dispečer to vyřeší ručně.
+- **CRM kontakty:** odloženo, zatím neřešíme.
+- **Partner (fáze 1, #331):** na `main`. Nasazení na VPS nelze ověřit: produkce není dostupná a repozitář VPS nemá záznam o nasazení po říjnu 2026.
