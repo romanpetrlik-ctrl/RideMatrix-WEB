@@ -11,6 +11,7 @@ import {
 } from "../services/booking-integration-settings";
 import { getStripeSettingsSummary } from "../services/stripe-settings";
 import { getSmsSettings, saveSmsSettings, sendTestSms } from "../services/firetext-sms";
+import { getCompaniesHouseSettings, saveCompaniesHouseApiKey } from "../services/companies-house-settings";
 import { BOOKING_LIVE_STATUSES } from "../services/booking-dashboard";
 import { getEmailMessagingSettings } from "../services/email-templates";
 import {
@@ -34,6 +35,7 @@ type Options = {
   testDispatchCalendarConnection?: typeof testMicrosoftDispatchCalendarConnection;
   setDispatchCalendarEnabled?: typeof setMicrosoftDispatchCalendarEnabled;
   getSmsSettings?: typeof getSmsSettings;
+  getCompaniesHouseSettings?: typeof getCompaniesHouseSettings;
 };
 
 function integrationReadiness(
@@ -120,6 +122,7 @@ export function createBookingIntegrationSettingsRouter(options: Options): Router
           : email.enabled ? "On" : "Configured (Off)";
       return res.render("pages/booking-integrations-settings", {
         sms: await (options.getSmsSettings ?? getSmsSettings)(),
+        companiesHouse: await (options.getCompaniesHouseSettings ?? getCompaniesHouseSettings)(),
         smsStatuses: BOOKING_LIVE_STATUSES,
         title: "Booking integrations",
         appTitle: options.appTitle,
@@ -151,6 +154,24 @@ export function createBookingIntegrationSettingsRouter(options: Options): Router
       await saveMinimumNotice({ hours, actorId: actor.id, actorEmail: actor.email });
       return res.redirect(303, "/settings/booking-integrations?notice=saved");
     } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post("/settings/booking-integrations/companies-house", requireSuperuser, csrf, async (req, res, next) => {
+    try {
+      const actor = res.locals.integrationSettingsActor as { id: string; email: string };
+      await saveCompaniesHouseApiKey({
+        apiKey: typeof req.body?.companiesHouseApiKey === "string" ? req.body.companiesHouseApiKey : "",
+        actorId: actor.id,
+        actorEmail: actor.email
+      });
+      return res.redirect(303, "/settings/booking-integrations?notice=companies-house-saved");
+    } catch (error) {
+      if (error instanceof TypeError) return res.redirect(303, "/settings/booking-integrations?notice=companies-house-invalid");
+      if (error instanceof Error && error.message.startsWith("Set STRIPE_CONFIG_ENCRYPTION_KEY")) {
+        return res.redirect(303, "/settings/booking-integrations?notice=companies-house-encryption-key-required");
+      }
       return next(error);
     }
   });
