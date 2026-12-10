@@ -70,3 +70,51 @@ export async function lookupCompany(input: {
     }
   };
 }
+
+export type CompanySearchResult = {
+  companyNumber: string;
+  name: string;
+  companyStatus: string;
+  addressSnippet: string;
+};
+
+export type CompanySearchOutcome =
+  | { status: "found"; results: CompanySearchResult[] }
+  | { status: "too-short" | "not-configured" | "rate-limited" | "failed" };
+
+/** Name search through the Companies House search endpoint; the first results are enough for picking a company. */
+export async function searchCompanies(input: {
+  query: string;
+  apiKey: string | null;
+  fetcher?: typeof fetch;
+}): Promise<CompanySearchOutcome> {
+  const query = input.query.trim().replace(/\s+/g, " ").slice(0, 160);
+  if (query.length < 3) return { status: "too-short" };
+  if (!input.apiKey) return { status: "not-configured" };
+  const fetcher = input.fetcher ?? fetch;
+  let response: Response;
+  try {
+    response = await fetcher(`${COMPANIES_HOUSE_BASE_URL}/search/companies?q=${encodeURIComponent(query)}&items_per_page=10`, {
+      headers: { authorization: `Basic ${Buffer.from(`${input.apiKey}:`).toString("base64")}`, accept: "application/json" },
+      signal: AbortSignal.timeout(8000)
+    });
+  } catch {
+    return { status: "failed" };
+  }
+  if (response.status === 429) return { status: "rate-limited" };
+  if (!response.ok) return { status: "failed" };
+  const body = (await response.json()) as {
+    items?: Array<{ company_number?: string; title?: string; company_status?: string; address_snippet?: string }>;
+  };
+  return {
+    status: "found",
+    results: (body.items ?? [])
+      .filter((item) => item.company_number && item.title)
+      .map((item) => ({
+        companyNumber: String(item.company_number),
+        name: String(item.title),
+        companyStatus: item.company_status ?? "",
+        addressSnippet: item.address_snippet ?? ""
+      }))
+  };
+}

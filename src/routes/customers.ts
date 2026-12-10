@@ -10,7 +10,7 @@ import {
 import multer from "multer";
 import { rateLimit } from "express-rate-limit";
 import { requireCsrfToken } from "../middleware/csrf";
-import { lookupCompany } from "../services/companies-house";
+import { lookupCompany, searchCompanies } from "../services/companies-house";
 import { getCompaniesHouseApiKey } from "../services/companies-house-settings";
 import { noStoreProtectedResponse } from "../middleware/no-store";
 import { getSessionAccount, type SessionAccount } from "../services/api";
@@ -895,6 +895,28 @@ export function createCustomersRouter(options: CustomersRouterOptions): Router {
   // The CSRF token of a multipart submission is only readable once multer has
   // parsed the body, so validation runs here instead of in the global middleware.
   const importCsrfGuard = requireCsrfToken({ appTitle: options.appTitle });
+
+  router.get("/customers/companies-house/search", companiesHouseRateLimit, async (req, res, next) => {
+    try {
+      await requireAdminSession(req.headers.cookie, loadSession);
+      const outcome = await searchCompanies({
+        query: typeof req.query.q === "string" ? req.query.q : "",
+        apiKey: await getCompaniesHouseApiKey()
+      });
+      if (outcome.status === "found") return res.json({ ok: true, results: outcome.results });
+      const messages: Record<string, string> = {
+        "too-short": "Type at least 3 letters of the company name.",
+        "not-configured": "The Companies House API key is not set. Add it in Settings → Booking integrations.",
+        "rate-limited": "Companies House is busy. Try again in a few minutes.",
+        "failed": "Companies House could not be reached. Enter the details manually."
+      };
+      return res.json({ ok: false, message: messages[outcome.status] });
+    } catch (error) {
+      if (error instanceof Error && error.message === "unauthenticated") return res.status(401).json({ ok: false, message: "Sign in again." });
+      if (error instanceof Error && error.message === "forbidden") return res.status(403).json({ ok: false, message: "Not allowed." });
+      return next(error);
+    }
+  });
 
   router.get("/customers/companies-house/:companyNumber", companiesHouseRateLimit, async (req, res, next) => {
     try {
