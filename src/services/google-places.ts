@@ -58,6 +58,12 @@ function unique(values: string[]): string[] {
   });
 }
 
+/** Finds a UK postcode at the end of a formatted address, e.g. "... Lymington SO41 5SB, UK". */
+function postcodeFromFormattedAddress(formattedAddress: string): string {
+  const match = /\b((?:[A-Z]{1,2}[0-9][A-Z0-9]?)\s*[0-9][A-Z]{2})\b/i.exec(formattedAddress);
+  return match ? match[1].toUpperCase().replace(/\s+/, " ") : "";
+}
+
 function verifiedAddress(placeId: string, response: PlacesResponse): VerifiedOperationalPlace | null {
   const latitude = response.location?.latitude;
   const longitude = response.location?.longitude;
@@ -72,10 +78,11 @@ function verifiedAddress(placeId: string, response: PlacesResponse): VerifiedOpe
   const streetNumber = component(response, "street_number");
   const premise = component(response, "premise");
   const subpremise = component(response, "subpremise");
+  // Google sometimes omits the postal_code component but keeps the postcode in the formatted address.
   const postcode = unique([
     component(response, "postal_code"),
     component(response, "postal_code_suffix")
-  ]).join(" ");
+  ]).join(" ") || postcodeFromFormattedAddress(text(response.formattedAddress));
   const county = component(response, "administrative_area_level_2");
 
   return {

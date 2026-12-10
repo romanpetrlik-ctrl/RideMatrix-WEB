@@ -77,3 +77,18 @@ test("does not claim coordinates are verified when Place Details cannot be check
   assert.deepEqual(failedRequest, { status: "unverified" });
   assert.equal(requests, 1);
 });
+
+test("a verified place without a postal_code component keeps the postcode found in its formatted address", async () => {
+  const withoutComponent = {
+    ...ukPlace,
+    formattedAddress: "Undershore Road, Lymington SO41 5SB, UK",
+    addressComponents: ukPlace.addressComponents.filter((entry) => !entry.types.includes("postal_code"))
+  };
+  const result = await verifyGoogleOperationalPlace("ChIJ/undershore", {
+    apiKey: "server-key",
+    fetch: async () => response(withoutComponent)
+  });
+  assert.equal(result.status, "verified");
+  if (result.status !== "verified") return;
+  assert.equal(result.address.postcode, "SO41 5SB");
+});
