@@ -69,6 +69,16 @@
           "payment-method-failed": "The payment method could not be changed because the payment provider request failed. Nothing was changed; try again."
         }[notice] %></section>
       <% } %>
+      <% if (notice === "live-status-updated") { %>
+        <section class="notice" role="status">Journey status set. The change is recorded in the status audit.</section>
+      <% } %>
+      <% if (notice.startsWith("live-status-") && notice !== "live-status-updated") { %>
+        <section class="notice notice--critical" role="alert"><%= {
+          "live-status-reason-required": "Enter a reason (up to 500 characters) for the manual status change.",
+          "live-status-not-changeable": "This status cannot be set now: the booking is not assigned to a driver, is closed or archived, or the status is not a later step. Extras and unpaid extras block Ride finished.",
+          "live-status-invalid-status": "Choose a valid journey status."
+        }[notice] ?? "The journey status could not be set." %></section>
+      <% } %>
       <% if (notice === "fare-amended" || notice === "fare-amended-link-sent") { %>
         <section class="notice" role="status">Fare amended.<%= notice === "fare-amended-link-sent" ? " A new payment link for the amended total has been queued and the previous link was expired." : "" %></section>
       <% } %>
@@ -229,6 +239,22 @@
           </ol>
         <% } %>
         <p><strong>Vehicle category:</strong> <%= booking.vehicleClassLabel || booking.vehicleClassKey || "Not recorded" %></p>
+        <% if (canManageBooking && booking.driverName && booking.status === "Driver assigned" && !booking.archivedAt && liveStatusTargets.length) { %>
+          <form class="form-grid" method="post" action="/bookings/<%= encodeURIComponent(booking.id) %>/live-status" data-live-status-form>
+            <%- locals.csrfField || "" %>
+            <h3>Set journey status (driver could not update it)</h3>
+            <p class="form-hint">Current journey status: <strong><%= booking.liveStatus || "Not started" %></strong>. Only later steps can be set. The reason is kept in the status audit. No passenger SMS or review request is sent for a manual change.</p>
+            <label>New journey status
+              <select name="status" required>
+                <% liveStatusTargets.forEach((status) => { %><option value="<%= status %>"><%= status %></option><% }) %>
+              </select>
+            </label>
+            <label>Reason
+              <input type="text" name="reason" maxlength="500" required>
+            </label>
+            <button type="submit">Set journey status</button>
+          </form>
+        <% } %>
         <% if (booking.flightNumber || booking.dropoffFlightNumber) { %>
           <p>
             <% if (booking.flightNumber) { %><strong>Pickup flight:</strong> <%= booking.flightNumber %><% } %>
