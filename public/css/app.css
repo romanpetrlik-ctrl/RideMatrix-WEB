@@ -5540,6 +5540,23 @@ button:visited,
   min-height: 100vh;
 }
 
+.site-footer {
+  margin-top: 2rem;
+  padding-block: 1rem;
+  border-top: 1px solid currentColor;
+  font-size: 0.875rem;
+  text-align: center;
+  opacity: 0.85;
+}
+
+.site-footer__contact {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 1rem;
+  margin: 0.25rem 0 0;
+}
+
 main.new-booking-page {
   width: 100%;
   max-width: 76rem;
