@@ -7,6 +7,17 @@ import { enqueueSmsLiveStatus } from "./firetext-sms";
 import { queueGoogleReviewRequest } from "./google-review-request";
 import { calculatePickupEta, etaClockText } from "./pickup-eta";
 
+/**
+ * Destination for a turn-by-turn app. Verified stops use their coordinates so the route ends at the exact place;
+ * otherwise the address text is used.
+ */
+export function navigationUrl(stop: { label: string; latitude: number | null; longitude: number | null }): string {
+  const destination = stop.latitude !== null && stop.longitude !== null
+    ? `${stop.latitude},${stop.longitude}`
+    : stop.label;
+  return `https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${encodeURIComponent(destination)}`;
+}
+
 export type DriverBooking = {
   id: string;
   reference: string;
@@ -14,6 +25,8 @@ export type DriverBooking = {
   serviceTime: string | null;
   pickup: string;
   dropoff: string;
+  pickupNavigationUrl: string;
+  dropoffNavigationUrl: string;
   liveStatus: string | null;
   passengerName: string | null;
   passengerPhone: string | null;
@@ -100,8 +113,16 @@ export async function listDriverBookings(driverId: string): Promise<DriverBookin
     dropoff_flight_number: string | null;
     payment_method: string | null;
     payment_status: string | null;
+    pickup_label: string;
+    pickup_latitude: number | null;
+    pickup_longitude: number | null;
+    dropoff_label: string;
+    dropoff_latitude: number | null;
+    dropoff_longitude: number | null;
   }>(
     `SELECT b.id, b.reference, b.service_date, b.service_time, b.pickup, b.dropoff,
+            pickup_stop.label AS pickup_label, pickup_stop.latitude AS pickup_latitude, pickup_stop.longitude AS pickup_longitude,
+            dropoff_stop.label AS dropoff_label, dropoff_stop.latitude AS dropoff_latitude, dropoff_stop.longitude AS dropoff_longitude,
             b.live_status, b.passenger_name, b.passenger_phone, b.driver_notes,
             b.extras_description, b.extras_amount, b.extras_paid_at,
             arrival.occurred_at AS airport_wait_started_at,
@@ -117,6 +138,14 @@ export async function listDriverBookings(driverId: string): Promise<DriverBookin
           ORDER BY occurred_at DESC
           LIMIT 1
        ) arrival ON TRUE
+       LEFT JOIN LATERAL (
+         SELECT label, latitude, longitude FROM booking_journey_stops
+          WHERE booking_id = b.id AND stop_type = 'pickup' ORDER BY position LIMIT 1
+       ) pickup_stop ON TRUE
+       LEFT JOIN LATERAL (
+         SELECT label, latitude, longitude FROM booking_journey_stops
+          WHERE booking_id = b.id AND stop_type = 'dropoff' ORDER BY position LIMIT 1
+       ) dropoff_stop ON TRUE
       WHERE b.driver_id = $1
         AND b.status = 'Driver assigned'
         AND b.archived_at IS NULL
@@ -133,6 +162,16 @@ export async function listDriverBookings(driverId: string): Promise<DriverBookin
     serviceTime: row.service_time,
     pickup: row.pickup,
     dropoff: row.dropoff,
+    pickupNavigationUrl: navigationUrl({
+      label: row.pickup_label ?? row.pickup,
+      latitude: row.pickup_latitude === null ? null : Number(row.pickup_latitude),
+      longitude: row.pickup_longitude === null ? null : Number(row.pickup_longitude)
+    }),
+    dropoffNavigationUrl: navigationUrl({
+      label: row.dropoff_label ?? row.dropoff,
+      latitude: row.dropoff_latitude === null ? null : Number(row.dropoff_latitude),
+      longitude: row.dropoff_longitude === null ? null : Number(row.dropoff_longitude)
+    }),
     liveStatus: row.live_status,
     passengerName: row.passenger_name,
     passengerPhone: row.passenger_phone,

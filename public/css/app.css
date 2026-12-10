@@ -6852,6 +6852,16 @@ main table thead th {
   outline-offset: 2px;
 }
 
+.driver-navigate {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  min-height: 3.5rem;
+  margin: 0.5rem 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
 .driver-board__extras .driver-status-button {
   margin-top: 0.25rem;
 }
