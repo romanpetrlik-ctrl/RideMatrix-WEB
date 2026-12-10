@@ -32,6 +32,13 @@
         <% if (businessFieldErrors.registeredName) { %><p class="form-field__error" id="registeredName-error"><%= businessFieldErrors.registeredName %></p><% } %>
       </div>
       <div class="form-field">
+        <label for="companyNumber">Company number</label>
+        <input type="text" id="companyNumber" name="companyNumber" value="<%= formData.companyNumber || '' %>" maxlength="12" autocomplete="off" <%- fieldInvalidAttrs("companyNumber") %> />
+        <% if (businessFieldErrors.companyNumber) { %><p class="form-field__error" id="companyNumber-error"><%= businessFieldErrors.companyNumber %></p><% } %>
+        <button type="button" class="button button--secondary" id="companiesHouseFetch">Fill from Companies House</button>
+        <p class="form-hint" id="companiesHouseStatus" role="status" aria-live="polite"></p>
+      </div>
+      <div class="form-field">
         <%- include("phone-number", { phoneId: "officePhone", phoneName: "officePhone", phoneLabel: "Office phone number", phoneValue: formData.officePhone || "", phoneError: businessFieldErrors.officePhone || "", phoneRequired: true }) %>
       </div>
       <div class="form-field">
@@ -111,3 +118,39 @@
   </section>
   </div>
 </form>
+<script>
+  (() => {
+    const button = document.getElementById("companiesHouseFetch");
+    if (!button) return;
+    const status = document.getElementById("companiesHouseStatus");
+    const numberInput = document.getElementById("companyNumber");
+    const fill = {
+      registeredName: (c) => c.name,
+      registeredHouseNameNumber: (c) => c.address.houseNameNumber,
+      registeredAddressLine1: (c) => c.address.addressLine1,
+      registeredAddressLine2: (c) => c.address.addressLine2,
+      registeredCityTown: (c) => c.address.cityTown,
+      registeredCounty: (c) => c.address.county,
+      registeredPostcode: (c) => c.address.postcode,
+      registeredCountry: (c) => c.address.country
+    };
+    button.addEventListener("click", async () => {
+      status.textContent = "Checking Companies House…";
+      try {
+        const response = await fetch("/customers/companies-house/" + encodeURIComponent(numberInput.value.trim()), {
+          headers: { accept: "application/json" }, credentials: "same-origin"
+        });
+        const body = await response.json();
+        if (!body.ok) { status.textContent = body.message || "Companies House lookup failed."; return; }
+        for (const [id, read] of Object.entries(fill)) {
+          const field = document.getElementById(id);
+          if (field && read(body.company)) field.value = read(body.company);
+        }
+        numberInput.value = body.company.companyNumber;
+        status.textContent = "Filled from Companies House: " + body.company.name + " (status: " + (body.company.companyStatus || "unknown") + "). Check the details before saving.";
+      } catch {
+        status.textContent = "Companies House could not be reached. Enter the details manually.";
+      }
+    });
+  })();
+</script>
