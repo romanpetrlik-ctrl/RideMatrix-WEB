@@ -10,6 +10,8 @@ import {
 import multer from "multer";
 import { rateLimit } from "express-rate-limit";
 import { requireCsrfToken } from "../middleware/csrf";
+import { lookupCompany } from "../services/companies-house";
+import { getCompaniesHouseApiKey } from "../services/companies-house-settings";
 import { noStoreProtectedResponse } from "../middleware/no-store";
 import { getSessionAccount, type SessionAccount } from "../services/api";
 import {
@@ -717,6 +719,7 @@ function renderBusinessEditPage(
 
 export function createCustomersRouter(options: CustomersRouterOptions): Router {
   const router = Router();
+  const companiesHouseRateLimit = rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: true, legacyHeaders: false });
   router.use(noStoreProtectedResponse);
   const upload = multer({ storage: multer.memoryStorage() });
   const loadSession = options.loadSession ?? getSessionAccount;
@@ -892,6 +895,29 @@ export function createCustomersRouter(options: CustomersRouterOptions): Router {
   // The CSRF token of a multipart submission is only readable once multer has
   // parsed the body, so validation runs here instead of in the global middleware.
   const importCsrfGuard = requireCsrfToken({ appTitle: options.appTitle });
+
+  router.get("/customers/companies-house/:companyNumber", companiesHouseRateLimit, async (req, res, next) => {
+    try {
+      await requireAdminSession(req.headers.cookie, loadSession);
+      const result = await lookupCompany({
+        companyNumber: String(req.params.companyNumber),
+        apiKey: await getCompaniesHouseApiKey()
+      });
+      if (result.status === "found") return res.json({ ok: true, company: result });
+      const messages: Record<string, string> = {
+        "invalid-number": "Enter a company number of 6 to 8 letters or digits.",
+        "not-found": "Companies House has no company with this number.",
+        "rate-limited": "Companies House is busy. Try again in a few minutes.",
+        "not-configured": "The Companies House API key is not set. Add it in Settings → Booking integrations.",
+        "failed": "Companies House could not be reached. Enter the details manually."
+      };
+      return res.status(result.status === "invalid-number" ? 422 : 200).json({ ok: false, message: messages[result.status] });
+    } catch (error) {
+      if (error instanceof Error && error.message === "unauthenticated") return res.status(401).json({ ok: false, message: "Sign in again." });
+      if (error instanceof Error && error.message === "forbidden") return res.status(403).json({ ok: false, message: "Not allowed." });
+      return next(error);
+    }
+  });
 
   router.post("/customers/import", upload.single("bookingsCsv"), importCsrfGuard, async (req, res, next) => {
     let sessionContext: { email: string } | null = null;

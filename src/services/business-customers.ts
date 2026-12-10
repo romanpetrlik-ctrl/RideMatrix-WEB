@@ -6,6 +6,7 @@ import {
   type CustomerRecord,
   updateCustomer
 } from "./customers";
+import { normalizeCompanyNumber } from "./companies-house";
 import { normalizePhoneToE164 } from "./phone-numbers";
 
 export type BusinessFormData = Record<string, string>;
@@ -26,6 +27,7 @@ export type BusinessAddress = {
 
 export type BusinessCustomerInput = {
   registeredName: string;
+  companyNumber?: string | null;
   registeredAddress: BusinessAddress;
   operationalAddress: BusinessAddress;
   officePhone: string;
@@ -47,7 +49,7 @@ const ADDRESS_FIELDS = [
 ] as const;
 
 const CONTACT_FIELDS = [
-  "registeredName", "officePhone", "officeEmail", "bookerFullName", "bookerEmail",
+  "registeredName", "companyNumber", "officePhone", "officeEmail", "bookerFullName", "bookerEmail",
   "bookerPhone", "bookingAuthRequired", "bookingAuthChannel",
   "accountsFullName", "accountsEmail", "accountsPhone", "customerDiscountPercentage"
 ] as const;
@@ -193,6 +195,12 @@ export function validateBusinessCustomer(input: unknown): {
   }
   const registeredAddress = address("registered");
   const operationalAddress = address("operational");
+  let companyNumber: string | null = null;
+  if (data.companyNumber) {
+    companyNumber = normalizeCompanyNumber(data.companyNumber);
+    if (!companyNumber) fail("companyNumber", "Company number must be 6 to 8 letters or digits, for example 01234567 or SC123456.");
+  }
+
   if (data.bookingAuthRequired !== "yes" && data.bookingAuthRequired !== "no") {
     fail("bookingAuthRequired", "Booking authorization required must explicitly be yes or no.");
   }
@@ -216,6 +224,7 @@ export function validateBusinessCustomer(input: unknown): {
     data, errors, fieldErrors,
     input: {
       registeredName: data.registeredName,
+      companyNumber,
       registeredAddress, operationalAddress,
       officePhone: normalizedPhones.officePhone, officeEmail: normalizedEmails.officeEmail,
       bookerFullName: data.bookerFullName, bookerEmail: normalizedEmails.bookerEmail,
@@ -247,14 +256,14 @@ export async function createBusinessCustomer(input: BusinessCustomerInput): Prom
       `INSERT INTO business_customers (
         customer_id, registered_name, registered_address, operational_address,
         office_phone, office_email, booker_full_name, booker_email, booker_phone,
-        booking_auth_required, booking_auth_channel, accounts_full_name, accounts_email, accounts_phone
-      ) VALUES ($1, $2, $3::jsonb, $4::jsonb, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+        booking_auth_required, booking_auth_channel, accounts_full_name, accounts_email, accounts_phone, company_number
+      ) VALUES ($1, $2, $3::jsonb, $4::jsonb, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
       [
         customer.id, business.registeredName, JSON.stringify(business.registeredAddress),
         JSON.stringify(business.operationalAddress), business.officePhone, business.officeEmail,
         business.bookerFullName, business.bookerEmail, business.bookerPhone,
         business.bookingAuthRequired, business.bookingAuthChannel,
-        business.accountsFullName, business.accountsEmail, business.accountsPhone
+        business.accountsFullName, business.accountsEmail, business.accountsPhone, business.companyNumber ?? null
       ]
     );
     return customer;
@@ -287,14 +296,14 @@ export async function updateBusinessCustomer(
         registered_name = $2, registered_address = $3::jsonb, operational_address = $4::jsonb,
         office_phone = $5, office_email = $6, booker_full_name = $7, booker_email = $8,
         booker_phone = $9, booking_auth_required = $10, booking_auth_channel = $11,
-        accounts_full_name = $12, accounts_email = $13, accounts_phone = $14
+        accounts_full_name = $12, accounts_email = $13, accounts_phone = $14, company_number = $15
        WHERE customer_id = $1`,
       [
         customerId, business.registeredName, JSON.stringify(business.registeredAddress),
         JSON.stringify(business.operationalAddress), business.officePhone, business.officeEmail,
         business.bookerFullName, business.bookerEmail, business.bookerPhone,
         business.bookingAuthRequired, business.bookingAuthChannel,
-        business.accountsFullName, business.accountsEmail, business.accountsPhone
+        business.accountsFullName, business.accountsEmail, business.accountsPhone, business.companyNumber ?? null
       ]
     );
     if ((result.rowCount ?? 0) === 0) {
@@ -309,9 +318,10 @@ export async function getBusinessCustomer(customerId: string): Promise<BusinessC
     registered_name: string; registered_address: BusinessAddress; operational_address: BusinessAddress;
     office_phone: string; office_email: string; booker_full_name: string; booker_email: string; booker_phone: string;
     booking_auth_required: boolean; booking_auth_channel: BusinessCustomerInput["bookingAuthChannel"];
-    accounts_full_name: string; accounts_email: string; accounts_phone: string | null;
+    accounts_full_name: string; accounts_email: string; accounts_phone: string | null; company_number: string | null;
+    customer_discount_percentage: string | null;
   }>(
-    `SELECT bc.* FROM business_customers bc
+    `SELECT bc.*, c.customer_discount_percentage FROM business_customers bc
      JOIN customers c ON c.id = bc.customer_id
      WHERE bc.customer_id = $1 AND c.deleted_at IS NULL AND c.anonymized_at IS NULL`,
     [customerId]
@@ -324,6 +334,10 @@ export async function getBusinessCustomer(customerId: string): Promise<BusinessC
     officePhone: row.office_phone, officeEmail: row.office_email,
     bookerFullName: row.booker_full_name, bookerEmail: row.booker_email, bookerPhone: row.booker_phone,
     bookingAuthRequired: row.booking_auth_required, bookingAuthChannel: row.booking_auth_channel,
-    accountsFullName: row.accounts_full_name, accountsEmail: row.accounts_email, accountsPhone: row.accounts_phone
+    accountsFullName: row.accounts_full_name, accountsEmail: row.accounts_email, accountsPhone: row.accounts_phone,
+    companyNumber: row.company_number,
+    customerDiscountPercentage: row.customer_discount_percentage === null
+      ? null
+      : Number(row.customer_discount_percentage).toFixed(2)
   };
 }

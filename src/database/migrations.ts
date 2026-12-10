@@ -3041,6 +3041,14 @@ export const MIGRATIONS: Migration[] = [
       );
       INSERT INTO companies_house_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
     `
+  },
+  {
+    id: "0079_business_company_number",
+    sql: `
+      ALTER TABLE business_customers
+        ADD COLUMN IF NOT EXISTS company_number TEXT
+          CHECK (company_number IS NULL OR company_number ~ '^[A-Z0-9]{6,8}$');
+    `
   }
 ];
 
