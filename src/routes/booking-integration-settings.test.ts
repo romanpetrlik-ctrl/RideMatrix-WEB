@@ -69,6 +69,7 @@ function createServer(session: SessionAccount, overrides: Record<string, unknown
       updatedByEmail: null
     }),
     getDispatchCalendarSettings: async () => dispatchCalendar,
+    getCompaniesHouseSettings: async () => ({ hasApiKey: false, updatedAt: null, updatedByEmail: null }),
     ...overrides
   }));
   return app.listen(0);

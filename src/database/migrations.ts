@@ -3028,6 +3028,19 @@ export const MIGRATIONS: Migration[] = [
         PRIMARY KEY (campaign_id, contact_id)
       );
     `
+  },
+  {
+    id: "0078_companies_house_settings",
+    sql: `
+      CREATE TABLE IF NOT EXISTS companies_house_settings (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        api_key_config JSONB,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_by_account_id TEXT,
+        updated_by_email TEXT
+      );
+      INSERT INTO companies_house_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+    `
   }
 ];
 
