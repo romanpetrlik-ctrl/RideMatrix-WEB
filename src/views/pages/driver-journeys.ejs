@@ -58,6 +58,10 @@
                 <% } %>
               </dl>
               <% const bookingKey = encodeURIComponent(booking.id); %>
+              <% const toPickup = !["Passenger on board", "Journey started", "On break", "Resume journey", "Arrived at destination", "Extras payable", "Extras paid", "Ride finished"].includes(booking.liveStatus); %>
+              <a class="button button--secondary driver-navigate" href="<%= toPickup ? booking.pickupNavigationUrl : booking.dropoffNavigationUrl %>" target="_blank" rel="noopener" data-navigate>
+                Navigate to <%= toPickup ? "pickup" : "destination" %>
+              </a>
               <% const allowed = allowedStatuses(booking.liveStatus); %>
               <% const dataStatuses = ["Extras payable", "Ride finished", "Passenger on board"]; %>
               <% const extrasBlockFinish = Boolean(booking.extrasAmount) && !booking.extrasPaidAt; %>

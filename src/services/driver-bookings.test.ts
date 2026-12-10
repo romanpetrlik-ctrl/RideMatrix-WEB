@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { allowedDriverStatuses, isAllowedDriverStatusTransition, reportDriverNoShow } from "./driver-bookings";
+import { allowedDriverStatuses, isAllowedDriverStatusTransition, navigationUrl, reportDriverNoShow } from "./driver-bookings";
 
 test("driver live statuses follow the ordered journey workflow", () => {
   assert.equal(isAllowedDriverStatusTransition(null, "En route"), true);
@@ -33,4 +33,11 @@ test("driver status choices offer only the next allowed statuses", () => {
 test("a driver no show needs a note, and is refused before any database work when the note is blank", async () => {
   assert.equal(await reportDriverNoShow({ bookingId: "b", driverId: "d", actorEmail: "d@example.test", note: "   " }), "note-required");
   assert.equal(await reportDriverNoShow({ bookingId: "b", driverId: "d", actorEmail: "d@example.test", note: "x".repeat(2001) }), "note-required");
+});
+
+test("navigation links use verified coordinates and fall back to the address text", () => {
+  const verified = navigationUrl({ label: "Heathrow T2", latitude: 51.47, longitude: -0.49 });
+  assert.equal(verified, "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=51.47%2C-0.49");
+  const address = navigationUrl({ label: "1 High Street, Poole", latitude: null, longitude: null });
+  assert.equal(address, "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=1%20High%20Street%2C%20Poole");
 });
