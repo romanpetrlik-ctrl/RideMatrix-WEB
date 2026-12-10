@@ -190,6 +190,16 @@ function feeLine(
   return { type, label, status: pennies === 0n ? "zero" : "applied", amount: formatPennies(pennies), basis, source };
 }
 
+/** Names the free-text address (pickup or drop-off) that has no postcode, so staff know what to correct. */
+function missingPostcodeMessage(stops: BookingStops): string {
+  const missing = [stops.pickup, stops.dropoff]
+    .filter((stop) => stop.kind === "address" && !stop.postcode)
+    .map((stop) => `"${stop.label}"`);
+  return missing.length
+    ? `The location discount needs a postcode, and ${missing.join(" and ")} has none. Select the address again from the suggestions so its postcode is taken from the map, or correct it.`
+    : "The location discount could not be resolved because the other journey endpoint has no valid structured postcode.";
+}
+
 function endpoint(stop: BookingStop): JourneyEndpoint {
   return {
     managedLocation: stop.kind === "address" || !stop.managedId ? null : { type: stop.kind, id: stop.managedId },
@@ -381,7 +391,10 @@ function discountLine(inputs: BookingPricingInputs, context: BookingPricingConte
   });
   const label = "Location discount";
   if (resolution.status === "unresolved") {
-    return { type: "location-discount", label, status: "unresolved", amount: null, basis: resolution.message, source: { ruleIds: resolution.ruleIds, reason: resolution.reason } };
+    const basis = resolution.reason === "missing-postcode"
+      ? missingPostcodeMessage(inputs.stops)
+      : resolution.message;
+    return { type: "location-discount", label, status: "unresolved", amount: null, basis, source: { ruleIds: resolution.ruleIds, reason: resolution.reason } };
   }
   if (resolution.status === "no-match") {
     const superseded = resolution.precedence.supersededPostcodeRuleIds.length

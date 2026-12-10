@@ -571,3 +571,19 @@ test("dead miles fee is not applicable when inactive and unresolved without veri
   assert.equal(one(price.lines, "dead-mileage").status, "unresolved");
   assert.equal(price.total, null);
 });
+
+test("an address without a postcode makes the location discount unresolved and names that address", () => {
+  const postcodeRule: LocationDiscountRule = {
+    id: "pc-lhr", name: "Postcode lhr", locations: [{ type: "airport", id: "rm-lhr" }], postcodePrecision: "outward", postcodes: ["SO41"],
+    discountPercentage: "10", startDate: "", endDate: "", enabled: true, discountBasis: "standard-distance-slabs-base-fare"
+  };
+  const price = priceBooking(
+    inputs({ stops: { pickup: addressStop(51.2, null, "Undershore Road, Lymington SO41 5SB, UK"), vias: [], dropoff: airportStop("rm-lhr") } }),
+    context({ configuration: { locationDiscounts: [postcodeRule] }, route: route("20") })
+  );
+  const discount = one(price.lines, "location-discount");
+  assert.equal(discount.status, "unresolved");
+  assert.match(discount.basis, /has none\. Select the address again/);
+  assert.match(discount.basis, /"Undershore Road, Lymington SO41 5SB, UK"/);
+  assert.equal(price.status, "incomplete");
+});
