@@ -100,3 +100,10 @@ test("integration configuration encryption protects saved email credentials", ()
   assert.equal(integrationConfigEncryptionKey(key.toString("base64")).length, 32);
   assert.throws(() => integrationConfigEncryptionKey("invalid"));
 });
+
+test("template tags match variable names regardless of letter case, so driver phone can be used as typed", () => {
+  assert.equal(
+    renderEmailTemplate("Call {{driverphonenumber}} or {{driverPhoneNumber}}", { driverPhoneNumber: "+447700900111" }),
+    "Call +447700900111 or +447700900111"
+  );
+});

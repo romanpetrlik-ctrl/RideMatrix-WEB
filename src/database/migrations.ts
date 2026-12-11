@@ -3049,6 +3049,12 @@ export const MIGRATIONS: Migration[] = [
         ADD COLUMN IF NOT EXISTS company_number TEXT
           CHECK (company_number IS NULL OR company_number ~ '^[A-Z0-9]{6,8}$');
     `
+  },
+  {
+    id: "0080_driver_phone_number",
+    sql: `
+      ALTER TABLE driver_profiles ADD COLUMN IF NOT EXISTS phone_number TEXT;
+    `
   }
 ];
 

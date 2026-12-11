@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   getDriverById,
   listDrivers,
+  normalizeDriverProfileInput,
   resolveDriverDisplayName,
   saveDriverLicense,
   transitionDriverStatus,
@@ -155,7 +156,7 @@ test("editing a legacy driver upserts missing profile fields", async () => {
     }
   };
 
-  const driver = await updateDriverProfile("driver-legacy", { firstName: "Riley", lastName: "Example" }, client as any);
+  const driver = await updateDriverProfile("driver-legacy", { firstName: "Riley", lastName: "Example", phoneNumber: "07911 123456" }, client as any);
 
   assert.equal(driver?.profileComplete, true);
   assert.ok(calls.some(({ sql }) => sql.includes("INSERT INTO driver_profiles") && sql.includes("ON CONFLICT")));
@@ -337,5 +338,20 @@ test("driver licence API rejects invalid or reversed dates", async () => {
       validUntil: "2026-01-01"
     }, undefined, client as any),
     /must be after its start date/
+  );
+});
+
+test("driver profiles store a valid phone number in E.164 form and reject invalid numbers", () => {
+  assert.equal(
+    normalizeDriverProfileInput({ firstName: "Riley", lastName: "Example", phoneNumber: "07911 123456" }).phoneNumber,
+    "+447911123456"
+  );
+  assert.throws(
+    () => normalizeDriverProfileInput({ firstName: "Riley", lastName: "Example", phoneNumber: "12345" }),
+    DriverValidationError
+  );
+  assert.throws(
+    () => normalizeDriverProfileInput({ firstName: "Riley", lastName: "Example", phoneNumber: "" }),
+    DriverValidationError
   );
 });

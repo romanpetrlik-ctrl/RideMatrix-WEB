@@ -217,6 +217,7 @@ export const EMAIL_TEMPLATE_VARIABLES = {
   amount: "Amount",
   currency: "Currency",
   driverName: "Assigned driver",
+  driverPhoneNumber: "Driver phone number",
   vehicleRegistration: "Vehicle registration",
   operatorName: "Operator name",
   operatorEmail: "Operator contact email",
@@ -240,6 +241,7 @@ export const EMAIL_TEMPLATE_SAMPLE_VALUES: Record<keyof typeof EMAIL_TEMPLATE_VA
   amount: "125.00",
   currency: "GBP",
   driverName: "Jamie Driver",
+  driverPhoneNumber: "+44 7700 900111",
   vehicleRegistration: "AB12 CDE",
   operatorName: "Example Airport Transfers",
   operatorEmail: "bookings@example.test",
@@ -325,7 +327,8 @@ export function validateEmailTemplate(input: {
 }
 
 export function renderEmailTemplate(template: string, values: Record<string, unknown>): string {
-  return template.replace(/{{([A-Za-z][A-Za-z0-9]*)}}/g, (_match, name: string) => String(values[name] ?? ""));
+  const byName = new Map(Object.entries(values).map(([name, value]) => [name.toLowerCase(), value]));
+  return template.replace(/{{([A-Za-z][A-Za-z0-9]*)}}/g, (_match, name: string) => String(byName.get(name.toLowerCase()) ?? ""));
 }
 
 export async function getEmailMessagingSettings(): Promise<{

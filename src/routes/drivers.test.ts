@@ -16,6 +16,7 @@ const legacyDriver: DriverProfile = {
   firstName: null,
   lastName: null,
   shortName: "Driver #driver-legacy",
+  phoneNumber: null,
   displayName: "l***",
   profileComplete: false,
   calendarColor: null,
@@ -153,13 +154,13 @@ test("legacy driver detail opens and exposes a complete-profile edit flow", asyn
     const saveResponse = await fetch(`${baseUrl}/drivers/driver-legacy/edit`, {
       method: "POST",
       headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ _csrf: token, firstName: "Riley", lastName: "Example" }),
+      body: new URLSearchParams({ _csrf: token, firstName: "Riley", lastName: "Example", phoneNumber: "07911 123456" }),
       redirect: "manual"
     });
 
     assert.equal(saveResponse.status, 302);
     assert.equal(saveResponse.headers.get("location"), "/drivers/driver-legacy?notice=updated");
-    assert.deepEqual(savedProfile, { firstName: "Riley", lastName: "Example" });
+    assert.deepEqual(savedProfile, { firstName: "Riley", lastName: "Example", phoneNumber: "07911 123456" });
     const updatedDetail = await fetch(`${baseUrl}/drivers/driver-legacy?notice=updated`);
     const updatedHtml = await updatedDetail.text();
     assert.equal(updatedDetail.status, 200);

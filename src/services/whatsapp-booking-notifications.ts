@@ -4,7 +4,7 @@ import { query } from "../database/connection";
 import { formatEuropeanServiceDateTime } from "./date-time-format";
 
 export type WhatsAppTemplateParameterKey = "reference" | "serviceDateTime" | "pickup" | "dropoff" | "status"
-  | "paymentUrl" | "amount" | "currency" | "driverName" | "vehicleRegistration"
+  | "paymentUrl" | "amount" | "currency" | "driverName" | "driverPhoneNumber" | "vehicleRegistration"
   | "operatorName" | "operatorEmail" | "operatorPhone" | "operatorWebsite";
 
 export const WHATSAPP_BOOKING_EVENTS = [
@@ -27,7 +27,7 @@ export const WHATSAPP_BOOKING_EVENTS = [
     label: "Driver assigned",
     trigger: "Can be sent manually from the booking detail after a driver has been assigned.",
     recipients: "Lead passenger (requires WhatsApp opt-in and phone)",
-    parameters: ["reference", "serviceDateTime", "driverName", "vehicleRegistration"]
+    parameters: ["reference", "serviceDateTime", "driverName", "driverPhoneNumber", "vehicleRegistration"]
   },
   {
     type: "availability_review",
@@ -79,6 +79,7 @@ export const WHATSAPP_PARAMETER_LABELS: Record<WhatsAppTemplateParameterKey, str
   amount: "Payment amount",
   currency: "Currency",
   driverName: "Assigned driver",
+  driverPhoneNumber: "Driver phone number",
   vehicleRegistration: "Vehicle registration",
   operatorName: "Operator name",
   operatorEmail: "Operator contact email",
