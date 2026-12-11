@@ -19,6 +19,7 @@
               <% } %>
               <label><span class="vehicle-form__label">First name</span><input name="firstName" required value="<%= firstName || '' %>"></label>
               <label><span class="vehicle-form__label">Last name</span><input name="lastName" required value="<%= lastName || '' %>"></label>
+              <label><span class="vehicle-form__label">Phone number (shared with customers)</span><input name="phoneNumber" type="tel" required autocomplete="tel" value="<%= locals.phoneNumber || '' %>"></label>
               <label><span class="vehicle-form__label">Short name (auto-generated)</span><input value="<%= readOnlyShortName %>" readonly></label>
             </div>
             <p class="form-help">Short name is generated automatically as “First name + last name initial”.</p>

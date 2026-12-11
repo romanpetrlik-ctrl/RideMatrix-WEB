@@ -53,7 +53,7 @@ type BookingNotificationRow = {
   stripe_checkout_url: string | null;
   driver_id: string | null;
   driver_name: string | null;
-  vehicle_registration: string | null;
+  driver_phone: string | null;  vehicle_registration: string | null;
 };
 
 function normalizedPhone(value: string | null): string | null {
@@ -89,7 +89,8 @@ export async function resendBookingNotification(input: {
             b.payer_type, b.payer_name, b.payer_email, b.payer_phone, b.payment_method,
             b.payment_status, b.payment_deadline_at, b.total_fare_amount,
             b.stripe_checkout_session_id, b.stripe_checkout_url, b.driver_id,
-            NULLIF(btrim(dp.short_name), '') AS driver_name, v.registration AS vehicle_registration
+            NULLIF(btrim(dp.short_name), '') AS driver_name, NULLIF(btrim(dp.phone_number), '') AS driver_phone,
+            v.registration AS vehicle_registration
        FROM customer_bookings b
        LEFT JOIN driver_profiles dp ON dp.driver_id = b.driver_id::text
        LEFT JOIN vehicles v ON v.id = b.vehicle_id
@@ -156,6 +157,7 @@ export async function resendBookingNotification(input: {
       ...payload,
       passengerName: booking.passenger_name || "Passenger",
       driverName: booking.driver_name || "Assigned driver",
+      driverPhoneNumber: booking.driver_phone || "Not provided",
       vehicleRegistration: booking.vehicle_registration || "Not provided"
     };
   }

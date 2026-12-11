@@ -224,6 +224,7 @@ export function createDriversRouter(options: Options): Router {
         isNew: true,
         firstName: "",
         lastName: "",
+        phoneNumber: "",
         shortName: "",
         accountOptions: await listUnprofiledDriverAccounts(),
         errors: []
@@ -238,9 +239,10 @@ export function createDriversRouter(options: Options): Router {
       const driverId = text(req.body.driverId);
       const firstName = text(req.body.firstName);
       const lastName = text(req.body.lastName);
+      const phoneNumber = text(req.body.phoneNumber);
       const shortName = buildDriverShortName(firstName, lastName);
       try {
-        const driver = await createDriverProfile(driverId, { firstName, lastName });
+        const driver = await createDriverProfile(driverId, { firstName, lastName, phoneNumber });
         return res.redirect(`/drivers/${encodeURIComponent(driver.id)}?notice=created`);
       } catch (error) {
         if (!(error instanceof DriverValidationError)) throw error;
@@ -250,6 +252,7 @@ export function createDriversRouter(options: Options): Router {
           isNew: true,
           firstName,
           lastName,
+          phoneNumber,
           shortName,
           accountOptions: await listUnprofiledDriverAccounts(),
           errors: [error.message]
@@ -281,6 +284,7 @@ export function createDriversRouter(options: Options): Router {
         driverId: driver.id,
         firstName: driver.firstName,
         lastName: driver.lastName,
+        phoneNumber: driver.phoneNumber ?? "",
         shortName: driver.shortName,
         profileComplete: driver.profileComplete,
         accountOptions: [],
@@ -296,9 +300,10 @@ export function createDriversRouter(options: Options): Router {
       const driverId = text(req.params.driverId);
       const firstName = text(req.body.firstName);
       const lastName = text(req.body.lastName);
+      const phoneNumber = text(req.body.phoneNumber);
       const shortName = buildDriverShortName(firstName, lastName);
       try {
-        const updated = await saveDriverProfile(driverId, { firstName, lastName });
+        const updated = await saveDriverProfile(driverId, { firstName, lastName, phoneNumber });
         if (!updated) return notFound(res, options.appTitle);
         return res.redirect(`/drivers/${encodeURIComponent(driverId)}?notice=updated`);
       } catch (error) {
@@ -308,6 +313,7 @@ export function createDriversRouter(options: Options): Router {
           driverId,
           firstName,
           lastName,
+          phoneNumber,
           shortName,
           profileComplete: Boolean(firstName && lastName),
           accountOptions: [],

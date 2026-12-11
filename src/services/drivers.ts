@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
+import { parsePhoneNumberFromString } from "libphonenumber-js";
 import { DOCUMENT_MAX_FILES_PER_CATEGORY } from "../config/documents";
 import { getPool } from "../database/connection";
 import { buildEntityVaultRelativePath, readVaultFile, removeVaultFile, sanitizeOriginalFilename, writeVaultFile } from "./document-vault";
@@ -56,6 +57,7 @@ export type DriverProfile = {
   firstName: string | null;
   lastName: string | null;
   shortName: string | null;
+  phoneNumber: string | null;
   calendarColor: DriverCalendarColor | null;
   displayName: string;
   profileComplete: boolean;
@@ -66,6 +68,7 @@ export type DriverProfile = {
 export type DriverProfileInput = {
   firstName: string;
   lastName: string;
+  phoneNumber: string;
 };
 
 export type DriverLicenseRecord = {
@@ -179,12 +182,15 @@ export function normalizeDriverProfileInput(input: DriverProfileInput): {
   firstName: string;
   lastName: string;
   shortName: string;
+  phoneNumber: string;
 } {
   const firstName = normalizeName(input.firstName, "First name");
   const lastName = normalizeName(input.lastName, "Last name");
   const shortName = buildDriverShortName(firstName, lastName);
   if (!shortName) throw new Error("Short name could not be generated.");
-  return { firstName, lastName, shortName };
+  const parsedPhone = parsePhoneNumberFromString(String(input.phoneNumber ?? "").trim(), "GB");
+  if (!parsedPhone?.isValid()) throw new DriverValidationError("Enter a valid driver phone number.");
+  return { firstName, lastName, shortName, phoneNumber: parsedPhone.number };
 }
 
 function normalizeDriverStatusFilter(value: unknown): DriverLifecycleStatus | "" {
@@ -356,6 +362,7 @@ export async function getDriverById(driverId: string, client?: Queryable): Promi
     first_name: string | null;
     last_name: string | null;
     short_name: string | null;
+    phone_number: string | null;
     calendar_color: string | null;
     created_at: string | null;
     updated_at: string | null;
@@ -367,6 +374,7 @@ export async function getDriverById(driverId: string, client?: Queryable): Promi
        COALESCE(NULLIF(btrim(dp.first_name), ''), NULLIF(btrim(to_jsonb(u) ->> 'first_name'), '')) AS first_name,
        COALESCE(NULLIF(btrim(dp.last_name), ''), NULLIF(btrim(to_jsonb(u) ->> 'last_name'), '')) AS last_name,
        dp.short_name,
+       dp.phone_number,
        dp.calendar_color,
        dp.created_at,
        dp.updated_at
@@ -393,6 +401,7 @@ export async function getDriverById(driverId: string, client?: Queryable): Promi
     firstName,
     lastName,
     shortName,
+    phoneNumber: row.phone_number || null,
     calendarColor: isDriverCalendarColor(row.calendar_color) ? row.calendar_color : null,
     displayName: resolveDriverDisplayName(firstName, lastName, shortName, email),
     profileComplete: Boolean(firstName && lastName && shortName),
@@ -593,16 +602,17 @@ export async function createDriverProfile(
   const now = new Date().toISOString();
   const result = await db(client).query(
     `INSERT INTO driver_profiles
-      (driver_id, first_name, last_name, short_name, created_at, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $5)
+      (driver_id, first_name, last_name, short_name, phone_number, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $6)
      ON CONFLICT (driver_id) DO UPDATE SET
        first_name = EXCLUDED.first_name,
        last_name = EXCLUDED.last_name,
        short_name = EXCLUDED.short_name,
+       phone_number = EXCLUDED.phone_number,
        manual_review_required = FALSE,
        updated_at = EXCLUDED.updated_at
      WHERE driver_profiles.first_name IS NULL OR driver_profiles.last_name IS NULL`,
-    [driverId, profile.firstName, profile.lastName, profile.shortName, now]
+    [driverId, profile.firstName, profile.lastName, profile.shortName, profile.phoneNumber, now]
   );
   if (!result.rowCount) throw new DriverValidationError("Driver profile already exists for this account.");
   const saved = await getDriverById(driverId, client);
@@ -624,15 +634,16 @@ export async function updateDriverProfile(
   const now = new Date().toISOString();
   await db(client).query(
     `INSERT INTO driver_profiles
-      (driver_id, first_name, last_name, short_name, created_at, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $5)
+      (driver_id, first_name, last_name, short_name, phone_number, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $6)
      ON CONFLICT (driver_id) DO UPDATE SET
        first_name = EXCLUDED.first_name,
        last_name = EXCLUDED.last_name,
        short_name = EXCLUDED.short_name,
+       phone_number = EXCLUDED.phone_number,
        manual_review_required = FALSE,
        updated_at = EXCLUDED.updated_at`,
-    [driverId, profile.firstName, profile.lastName, profile.shortName, now]
+    [driverId, profile.firstName, profile.lastName, profile.shortName, profile.phoneNumber, now]
   );
   const saved = await getDriverById(driverId, client);
   await activateDriverIfEligible(driverId, client);
