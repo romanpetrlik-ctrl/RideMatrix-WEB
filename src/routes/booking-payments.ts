@@ -5,6 +5,11 @@ import {
   verifyStripeWebhookSignature
 } from "../services/stripe-bookings";
 import { getStripeWebhookSecrets } from "../services/stripe-settings";
+import {
+  handleGoCardlessWebhookEvents,
+  verifyGoCardlessWebhookSignature,
+  type GoCardlessEvent
+} from "../services/gocardless-bookings";
 
 export function createBookingPaymentsRouter(options: { appTitle?: string } = {}): Router {
   const router = Router();
@@ -43,6 +48,29 @@ export function createBookingPaymentsRouter(options: { appTitle?: string } = {})
             };
           };
         });
+        return res.status(200).json({ received: true });
+      } catch (error) {
+        return next(error);
+      }
+    }
+  );
+
+  router.post(
+    "/webhooks/gocardless",
+    express.raw({ type: "application/json", limit: "1mb" }),
+    async (req: Request, res: Response, next: NextFunction) => {
+      if (!Buffer.isBuffer(req.body)) return res.status(400).send("Invalid webhook payload.");
+      if (!verifyGoCardlessWebhookSignature(req.body, req.header("webhook-signature"), process.env.GOCARDLESS_WEBHOOK_SECRET)) {
+        return res.status(400).send("Invalid webhook signature.");
+      }
+      let body: { events?: GoCardlessEvent[] };
+      try {
+        body = JSON.parse(req.body.toString("utf8"));
+      } catch {
+        return res.status(400).send("Invalid webhook JSON.");
+      }
+      try {
+        await handleGoCardlessWebhookEvents(Array.isArray(body.events) ? body.events : []);
         return res.status(200).json({ received: true });
       } catch (error) {
         return next(error);
