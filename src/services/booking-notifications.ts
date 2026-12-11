@@ -51,6 +51,7 @@ type BookingNotificationRow = {
   total_fare_amount: string | number | null;
   stripe_checkout_session_id: string | null;
   stripe_checkout_url: string | null;
+  gocardless_flow_url: string | null;
   driver_id: string | null;
   driver_name: string | null;
   driver_phone: string | null;  vehicle_registration: string | null;
@@ -88,7 +89,7 @@ export async function resendBookingNotification(input: {
             b.passenger_whatsapp_opt_in, b.booking_manager_phone, b.booking_manager_whatsapp_opt_in,
             b.payer_type, b.payer_name, b.payer_email, b.payer_phone, b.payment_method,
             b.payment_status, b.payment_deadline_at, b.total_fare_amount,
-            b.stripe_checkout_session_id, b.stripe_checkout_url, b.driver_id,
+            b.stripe_checkout_session_id, b.stripe_checkout_url, b.gocardless_flow_url, b.driver_id,
             NULLIF(btrim(dp.short_name), '') AS driver_name, NULLIF(btrim(dp.phone_number), '') AS driver_phone,
             v.registration AS vehicle_registration
        FROM customer_bookings b
@@ -121,29 +122,37 @@ export async function resendBookingNotification(input: {
   } else if (input.kind === "payment_link") {
     if (booking.status !== "Driver assigned" || booking.payment_method !== "payment-link" ||
         !["scheduled", "link_sent", "failed"].includes(booking.payment_status) ||
-        !booking.stripe_checkout_session_id || !booking.stripe_checkout_url ||
         (booking.payment_deadline_at && new Date(booking.payment_deadline_at).getTime() <= Date.now())) {
       throw new BookingNotificationError("payment-link-unavailable");
     }
-    let session;
-    try {
-      session = await retrieveBookingCheckoutSession(booking.stripe_checkout_session_id);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Unknown Stripe verification error.";
-      console.error(`[booking-notifications] Could not verify payment link for ${booking.id}: ${message}`);
-      throw new BookingNotificationError("payment-link-unavailable");
-    }
-    if (session.status !== "open" || session.payment_status !== "unpaid" ||
-        session.url !== booking.stripe_checkout_url ||
-        !isStripeCheckoutPaymentValid(session, booking.total_fare_amount)) {
-      throw new BookingNotificationError("payment-link-unavailable");
+    let paymentUrl: string;
+    if (booking.gocardless_flow_url && !booking.stripe_checkout_session_id) {
+      paymentUrl = booking.gocardless_flow_url;
+    } else {
+      if (!booking.stripe_checkout_session_id || !booking.stripe_checkout_url) {
+        throw new BookingNotificationError("payment-link-unavailable");
+      }
+      let session;
+      try {
+        session = await retrieveBookingCheckoutSession(booking.stripe_checkout_session_id);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Unknown Stripe verification error.";
+        console.error(`[booking-notifications] Could not verify payment link for ${booking.id}: ${message}`);
+        throw new BookingNotificationError("payment-link-unavailable");
+      }
+      if (session.status !== "open" || session.payment_status !== "unpaid" ||
+          session.url !== booking.stripe_checkout_url ||
+          !isStripeCheckoutPaymentValid(session, booking.total_fare_amount)) {
+        throw new BookingNotificationError("payment-link-unavailable");
+      }
+      paymentUrl = session.url;
     }
     recipientName = booking.payer_name;
     recipientContact = input.channel === "email" ? booking.payer_email : booking.payer_phone;
     payload = {
       ...payload,
       payerName: booking.payer_name || "Payer",
-      paymentUrl: session.url,
+      paymentUrl,
       amount: formatFareTotal(Number(booking.total_fare_amount).toFixed(2)),
       currency: "GBP"
     };

@@ -10,16 +10,16 @@ import {
 import {
   expireBookingCheckoutSession,
   isStripeCheckoutPaymentValid,
-  retrieveBookingCheckoutSession,
-  sendBookingPaymentLink
+  retrieveBookingCheckoutSession
 } from "./stripe-bookings";
-import { getStripeSettingsSummary } from "./stripe-settings";
+import { paymentLinksAvailable, releaseBookingPaymentLink, sendBookingPaymentLink } from "./payment-provider";
+
 import { loadSendableWhatsAppSettings } from "./whatsapp-booking-notifications";
 
 type PaymentCandidate = { id: string };
 
 export async function scheduleDueBookingPaymentLinks(limit = 100): Promise<number> {
-  if (!(await getStripeSettingsSummary()).enabled) return 0;
+  if (!(await paymentLinksAvailable())) return 0;
   const result = await query<PaymentCandidate>(
     `SELECT id
        FROM customer_bookings
@@ -156,16 +156,51 @@ export async function reconcileBookingPaymentDeadlines(limit = 100): Promise<num
   for (const candidate of result.rows) {
     const booking = await query<{
       stripe_checkout_session_id: string | null;
+      gocardless_billing_request_id: string | null;
       payer_name: string | null;
       payer_email: string | null;
       reference: string;
       total_fare_amount: string | number | null;
     }>(
-      `SELECT stripe_checkout_session_id, payer_name, payer_email, reference, total_fare_amount
+      `SELECT stripe_checkout_session_id, gocardless_billing_request_id, payer_name, payer_email, reference, total_fare_amount
          FROM customer_bookings WHERE id = $1`,
       [candidate.id]
     );
     const row = booking.rows[0];
+    if (!row?.stripe_checkout_session_id && row?.gocardless_billing_request_id) {
+      const released = await releaseBookingPaymentLink({
+        stripeSessionId: null,
+        gocardlessBillingRequestId: row.gocardless_billing_request_id
+      });
+      if (!released) {
+        await recordBookingIntegrationAlert({
+          bookingId: candidate.id,
+          alertType: "payment-deadline-authorised-unconfirmed",
+          details: { message: "The GoCardless payment was authorised but not confirmed by the payment deadline; dispatcher review is required." }
+        });
+        continue;
+      }
+      if (!await cancelForUnpaidPayment(candidate.id)) continue;
+      cancelled += 1;
+      if (row.payer_email && row.payer_name) {
+        await enqueueDelivery({
+          bookingId: candidate.id,
+          eventType: "payment_cancelled",
+          recipientType: "payer",
+          channel: "email",
+          recipientName: row.payer_name,
+          recipientContact: row.payer_email,
+          payload: { reference: row.reference }
+        });
+      } else {
+        await recordBookingIntegrationAlert({
+          bookingId: candidate.id,
+          alertType: "payment-cancelled-payer-notification-failed",
+          details: { message: "Booking was cancelled for non-payment, but payer contact details are missing." }
+        });
+      }
+      continue;
+    }
     if (!row?.stripe_checkout_session_id) {
       await recordBookingIntegrationAlert({
         bookingId: candidate.id,

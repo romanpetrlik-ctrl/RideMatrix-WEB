@@ -15,7 +15,7 @@ import {
   type PricingReferenceData,
   type ValidatedJourney
 } from "./new-bookings";
-import { expireBookingCheckoutSession, retrieveBookingCheckoutSession, sendBookingPaymentLink } from "./stripe-bookings";
+import { releaseBookingPaymentLink, sendBookingPaymentLink } from "./payment-provider";
 
 export type ServiceTimePriceOutcome = "unchanged" | "amended" | "manual-settlement" | "review-required";
 
@@ -44,7 +44,7 @@ const PAID_PAYMENT_STATUSES = new Set(["paid", "refunded"]);
 const HOUR_MS = 60 * 60_000;
 const SCHEDULE_COLUMNS = `b.status, b.archived_at, b.live_status, b.service_date, b.service_time, b.service_timezone,
   b.service_schedule_revision, b.driver_id, b.payment_method, b.payment_status, b.payment_due_at,
-  b.total_fare_amount, b.stripe_checkout_session_id`;
+  b.total_fare_amount, b.stripe_checkout_session_id, b.gocardless_billing_request_id`;
 
 type ScheduleState = {
   status: string;
@@ -60,6 +60,7 @@ type ScheduleState = {
   payment_due_at: string | null;
   total_fare_amount: string | number | null;
   stripe_checkout_session_id: string | null;
+  gocardless_billing_request_id: string | null;
 };
 
 type BookingForChange = ScheduleState & {
@@ -105,7 +106,8 @@ export function decideServiceTimePrice(input: {
 function scheduleState(row: ScheduleState): string {
   return JSON.stringify([
     row.service_date, row.service_time, row.service_schedule_revision, row.status, row.live_status, row.archived_at,
-    row.driver_id, row.payment_status, formatTotal(row.total_fare_amount), row.stripe_checkout_session_id
+    row.driver_id, row.payment_status, formatTotal(row.total_fare_amount), row.stripe_checkout_session_id,
+    row.gocardless_billing_request_id
   ]);
 }
 
@@ -162,10 +164,12 @@ export async function changeBookingServiceTime(input: {
   });
   const amended = decision.outcome === "amended";
 
-  if (amended && booking.stripe_checkout_session_id) {
-    const session = await retrieveBookingCheckoutSession(booking.stripe_checkout_session_id);
-    if (session.status === "complete" || session.payment_status === "paid") return { status: "conflict" };
-    if (session.status === "open") await expireBookingCheckoutSession(booking.stripe_checkout_session_id);
+  if (amended && (booking.stripe_checkout_session_id || booking.gocardless_billing_request_id)) {
+    const released = await releaseBookingPaymentLink({
+      stripeSessionId: booking.stripe_checkout_session_id,
+      gocardlessBillingRequestId: booking.gocardless_billing_request_id
+    });
+    if (!released) return { status: "conflict" };
   }
 
   const paymentLinkPending = booking.payment_due_at !== null && booking.payment_method === "payment-link" &&
@@ -191,6 +195,8 @@ export async function changeBookingServiceTime(input: {
               payment_checkout_revision = payment_checkout_revision + CASE WHEN $5::boolean THEN 1 ELSE 0 END,
               stripe_checkout_session_id = CASE WHEN $5::boolean THEN NULL ELSE stripe_checkout_session_id END,
               stripe_checkout_url = CASE WHEN $5::boolean THEN NULL ELSE stripe_checkout_url END,
+              gocardless_billing_request_id = CASE WHEN $5::boolean THEN NULL ELSE gocardless_billing_request_id END,
+              gocardless_flow_url = CASE WHEN $5::boolean THEN NULL ELSE gocardless_flow_url END,
               payment_due_at = CASE WHEN $7::boolean THEN $8::timestamptz ELSE payment_due_at END,
               payment_deadline_at = CASE WHEN $7::boolean THEN $9::timestamptz ELSE payment_deadline_at END
         WHERE id = $1`,

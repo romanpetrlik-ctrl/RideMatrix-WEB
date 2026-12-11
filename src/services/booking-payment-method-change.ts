@@ -1,7 +1,7 @@
 import { query, withTransaction } from "../database/connection";
 import { BOOKING_PAYMENT_METHODS, type BookingPaymentMethod } from "./new-bookings";
 import { getEnabledBookingPaymentMethods } from "./booking-payment-method-settings";
-import { expireBookingCheckoutSession, retrieveBookingCheckoutSession } from "./stripe-bookings";
+import { releaseBookingPaymentLink } from "./payment-provider";
 
 export type PaymentMethodChangeResult =
   | { status: "changed"; from: string | null; to: BookingPaymentMethod }
@@ -16,6 +16,7 @@ type BookingPaymentRow = {
   payment_method: string | null;
   payment_status: string;
   stripe_checkout_session_id: string | null;
+  gocardless_billing_request_id: string | null;
 };
 
 /**
@@ -33,7 +34,7 @@ export async function changeBookingPaymentMethod(input: {
   if (!(await getEnabledBookingPaymentMethods()).includes(target)) return { status: "method-disabled" };
 
   const found = await query<BookingPaymentRow>(
-    `SELECT status, archived_at, payment_method, payment_status, stripe_checkout_session_id
+    `SELECT status, archived_at, payment_method, payment_status, stripe_checkout_session_id, gocardless_billing_request_id
        FROM customer_bookings WHERE id = $1`,
     [input.bookingId]
   );
@@ -45,21 +46,23 @@ export async function changeBookingPaymentMethod(input: {
   }
   if (booking.payment_method === target) return { status: "unchanged" };
 
-  const sessionId = booking.stripe_checkout_session_id;
-  if (sessionId) {
-    const session = await retrieveBookingCheckoutSession(sessionId);
-    if (session.status === "complete" || session.payment_status === "paid") return { status: "not-amendable" };
-    if (session.status === "open") await expireBookingCheckoutSession(sessionId);
+  const hasLink = Boolean(booking.stripe_checkout_session_id || booking.gocardless_billing_request_id);
+  if (hasLink && !await releaseBookingPaymentLink({
+    stripeSessionId: booking.stripe_checkout_session_id,
+    gocardlessBillingRequestId: booking.gocardless_billing_request_id
+  })) {
+    return { status: "not-amendable" };
   }
 
   const committed = await withTransaction(async (client) => {
     const locked = await client.query<BookingPaymentRow>(
-      `SELECT status, archived_at, payment_method, payment_status, stripe_checkout_session_id
+      `SELECT status, archived_at, payment_method, payment_status, stripe_checkout_session_id, gocardless_billing_request_id
          FROM customer_bookings WHERE id = $1 FOR UPDATE`,
       [input.bookingId]
     );
     const current = locked.rows[0];
-    if (!current || current.stripe_checkout_session_id !== sessionId ||
+    if (!current || current.stripe_checkout_session_id !== booking.stripe_checkout_session_id ||
+        current.gocardless_billing_request_id !== booking.gocardless_billing_request_id ||
         current.payment_method !== booking.payment_method ||
         NON_CHANGEABLE_PAYMENT_STATUSES.has(current.payment_status)) {
       return false;
@@ -68,6 +71,7 @@ export async function changeBookingPaymentMethod(input: {
       `UPDATE customer_bookings
           SET payment_method = $2, payment_checkout_revision = payment_checkout_revision + 1,
               stripe_checkout_session_id = NULL, stripe_checkout_url = NULL,
+              gocardless_billing_request_id = NULL, gocardless_flow_url = NULL,
               payment_status = CASE WHEN $2 = 'payment-link' THEN payment_status ELSE 'scheduled' END
         WHERE id = $1`,
       [input.bookingId, target]

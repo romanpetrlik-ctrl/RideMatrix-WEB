@@ -3055,6 +3055,22 @@ export const MIGRATIONS: Migration[] = [
     sql: `
       ALTER TABLE driver_profiles ADD COLUMN IF NOT EXISTS phone_number TEXT;
     `
+  },
+  {
+    id: "0081_gocardless_payment_links",
+    sql: `
+      ALTER TABLE customer_bookings
+        ADD COLUMN IF NOT EXISTS gocardless_billing_request_id TEXT,
+        ADD COLUMN IF NOT EXISTS gocardless_flow_url TEXT;
+
+      CREATE TABLE IF NOT EXISTS payment_provider_settings (
+        id SMALLINT PRIMARY KEY CHECK (id = 1),
+        provider TEXT NOT NULL DEFAULT 'stripe' CHECK (provider IN ('stripe', 'gocardless')),
+        updated_by_email TEXT,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      INSERT INTO payment_provider_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+    `
   }
 ];
 
