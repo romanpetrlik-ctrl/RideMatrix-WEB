@@ -76,7 +76,7 @@ function messageText(row: DeliveryRow): string {
     return `Booking ${reference} has been updated:\n${String(payload.changes ?? "")}`;
   }
   if (row.event_type === "driver_assignment") {
-    return `A driver has been assigned to booking ${reference}: ${String(payload.driverName ?? "")}.`;
+    return `A driver has been assigned to booking ${reference}: ${String(payload.driverName ?? "")}. Driver phone: ${String(payload.driverPhoneNumber ?? "Not provided")}.`;
   }
   return `Reminder: booking ${reference} is scheduled for ${String(payload.serviceDateTime ?? "")}. Pickup: ${String(payload.pickup ?? "")}. Destination: ${String(payload.dropoff ?? "")}.`;
 }

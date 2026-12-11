@@ -51,6 +51,7 @@ test("template parameters follow the documented order for each event", () => {
     amount: "42.00",
     currency: "GBP",
     driverName: "Alex Driver",
+    driverPhoneNumber: "+447911123456",
     vehicleRegistration: "AB12 CDE"
   };
   assert.deepEqual(whatsAppTemplateParams("booking_received", values), ["RM-1", "02-01-2030 09:00", "A", "B"]);
@@ -58,7 +59,7 @@ test("template parameters follow the documented order for each event", () => {
     "RM-1", "https://checkout.stripe.com/pay/example", "42.00", "GBP"
   ]);
   assert.deepEqual(whatsAppTemplateParams("driver_assignment", values), [
-    "RM-1", "02-01-2030 09:00", "Alex Driver", "AB12 CDE"
+    "RM-1", "02-01-2030 09:00", "Alex Driver", "+447911123456", "AB12 CDE"
   ]);
   assert.deepEqual(whatsAppTemplateParams("booking_accepted", values), ["RM-1", "02-01-2030 09:00", "A", "B"]);
   assert.deepEqual(whatsAppTemplateParams("driver_reminder_24h", values), ["RM-1", "02-01-2030 09:00", "A"]);
