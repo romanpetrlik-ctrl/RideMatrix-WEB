@@ -24,6 +24,7 @@ export type BookingCalendarEvent = {
   driverCalendarColor: string | null;
   pickupShort: string;
   dropoffShort: string;
+  muted?: boolean;
 };
 
 export type BookingCalendarDay = {
@@ -35,6 +36,7 @@ export type BookingCalendarDay = {
 };
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const MUTED_STATUSES = new Set(["Completed", "Cancelled", "No Show"]);
 
 /** Accepts only a real YYYY-MM-DD calendar date. */
 export function parseCalendarDate(value: unknown): string | null {
@@ -182,8 +184,9 @@ export function buildCalendarDays(
 ): BookingCalendarDay[] {
   const byDate = new Map<string, BookingCalendarEvent[]>();
   for (const event of events) {
+    const muted = event.serviceDate < today || MUTED_STATUSES.has(event.status);
     const bucket = byDate.get(event.serviceDate) ?? [];
-    bucket.push(event);
+    bucket.push({ ...event, muted });
     byDate.set(event.serviceDate, bucket);
   }
   const anchorMonth = anchor.slice(0, 7);

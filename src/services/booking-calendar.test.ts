@@ -111,3 +111,17 @@ test("dispatch scope includes all non-archived bookings with driver names", asyn
   assert.match(calls[0].sql, /dp\.calendar_color/);
   assert.deepEqual(calls[0].params, ["2026-03-01", "2026-03-31"]);
 });
+
+test("calendar mutes past bookings and closed statuses but not upcoming active ones", () => {
+  const event = (id: string, serviceDate: string, status: string) => ({
+    id, reference: id, serviceDate, serviceTime: null, startsAt: null, pickup: "A", dropoff: "B", status,
+    liveStatus: null, driverName: null, driverId: null, driverCalendarColor: null, pickupShort: "A", dropoffShort: "B"
+  });
+  const days = buildCalendarDays("month", "2026-12-01", [
+    event("past", "2026-12-05", "Driver assigned"),
+    event("upcoming", "2026-12-12", "Driver assigned"),
+    event("done", "2026-12-12", "Completed")
+  ], "2026-12-10");
+  const mutedById = Object.fromEntries(days.flatMap((day) => day.events).map((e) => [e.id, e.muted]));
+  assert.deepEqual(mutedById, { past: true, upcoming: false, done: true });
+});
