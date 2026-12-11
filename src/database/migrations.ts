@@ -3071,6 +3071,20 @@ export const MIGRATIONS: Migration[] = [
       );
       INSERT INTO payment_provider_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
     `
+  },
+  {
+    id: "0082_manual_booking_payments",
+    sql: `
+      CREATE TABLE IF NOT EXISTS booking_manual_payments (
+        id BIGSERIAL PRIMARY KEY,
+        booking_id TEXT NOT NULL REFERENCES customer_bookings(id) ON DELETE CASCADE,
+        payment_method TEXT NOT NULL,
+        amount NUMERIC(10,2) NOT NULL,
+        actor_account_id TEXT,
+        actor_email TEXT NOT NULL,
+        recorded_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+    `
   }
 ];
 
