@@ -44,6 +44,17 @@ export function gocardlessConfigured(): boolean {
   return Boolean(process.env.GOCARDLESS_ACCESS_TOKEN);
 }
 
+export class GoCardlessApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly reason: string | null,
+    readonly conflictingResourceId: string | null,
+    message: string
+  ) {
+    super(message);
+  }
+}
+
 async function gocardlessRequest<T>(
   path: string,
   init: { method?: string; body?: unknown; idempotencyKey?: string } = {}
@@ -63,7 +74,20 @@ async function gocardlessRequest<T>(
     signal: AbortSignal.timeout(15_000)
   });
   const text = await response.text();
-  if (!response.ok) throw new Error(`GoCardless API returned ${response.status}.`);
+  if (!response.ok) {
+    let error: { reason?: string; message?: string; links?: { conflicting_resource_id?: string } } = {};
+    try {
+      error = (JSON.parse(text) as { error?: typeof error }).error ?? {};
+    } catch {
+      error = {};
+    }
+    throw new GoCardlessApiError(
+      response.status,
+      error.reason ?? null,
+      error.links?.conflicting_resource_id ?? null,
+      `GoCardless API returned ${response.status}${error.reason ? ` (${error.reason})` : ""}${error.message ? `: ${error.message}` : ""}.`
+    );
+  }
   try {
     return JSON.parse(text) as T;
   } catch {
@@ -94,38 +118,58 @@ export async function createGoCardlessPaymentRequest(input: {
 }): Promise<string> {
   const amountPence = Math.round(input.amount * 100);
   if (!Number.isFinite(amountPence) || amountPence < 1) throw new TypeError("Booking amount must be positive.");
-  const body = await gocardlessRequest<{ billing_requests: { id: string } }>("billing_requests", {
-    method: "POST",
-    idempotencyKey: input.idempotencyKey,
-    body: {
-      billing_requests: {
-        payment_request: {
-          amount: amountPence,
-          currency: "GBP",
-          scheme: "faster_payments",
-          description: `Taxi booking ${input.reference}`,
-          metadata: { booking_id: input.bookingId, booking_reference: input.reference }
+  let body: { billing_requests: { id: string } };
+  try {
+    body = await gocardlessRequest<{ billing_requests: { id: string } }>("billing_requests", {
+      method: "POST",
+      idempotencyKey: input.idempotencyKey,
+      body: {
+        billing_requests: {
+          payment_request: {
+            amount: amountPence,
+            currency: "GBP",
+            scheme: "faster_payments",
+            description: `Taxi booking ${input.reference}`,
+            metadata: { booking_id: input.bookingId, booking_reference: input.reference }
+          }
         }
       }
+    });
+  } catch (error) {
+    // A previous attempt created the billing request but its id was not saved; reuse it.
+    if (error instanceof GoCardlessApiError && error.status === 409 && error.conflictingResourceId?.startsWith("BRQ")) {
+      return error.conflictingResourceId;
     }
-  });
+    throw error;
+  }
   return body.billing_requests.id;
 }
 
 export async function createGoCardlessPaymentFlow(billingRequestId: string, idempotencyKey: string): Promise<string> {
   const baseUrl = appBaseUrl();
-  const body = await gocardlessRequest<{ billing_request_flows: { authorisation_url: string } }>("billing_request_flows", {
-    method: "POST",
-    idempotencyKey,
-    body: {
-      billing_request_flows: {
-        redirect_uri: `${baseUrl}/payment/return?result=received`,
-        exit_uri: `${baseUrl}/payment/return?result=cancelled`,
-        links: { billing_request: billingRequestId }
+  try {
+    const body = await gocardlessRequest<{ billing_request_flows: { authorisation_url: string } }>("billing_request_flows", {
+      method: "POST",
+      idempotencyKey,
+      body: {
+        billing_request_flows: {
+          redirect_uri: `${baseUrl}/payment/return?result=received`,
+          exit_uri: `${baseUrl}/payment/return?result=cancelled`,
+          links: { billing_request: billingRequestId }
+        }
       }
+    });
+    return body.billing_request_flows.authorisation_url;
+  } catch (error) {
+    // A previous attempt already created the flow for this key; fetch its authorisation URL.
+    if (error instanceof GoCardlessApiError && error.status === 409 && error.conflictingResourceId?.startsWith("BRF")) {
+      const existing = await gocardlessRequest<{ billing_request_flows: { authorisation_url: string } }>(
+        `billing_request_flows/${encodeURIComponent(error.conflictingResourceId)}`
+      );
+      return existing.billing_request_flows.authorisation_url;
     }
-  });
-  return body.billing_request_flows.authorisation_url;
+    throw error;
+  }
 }
 
 export async function getGoCardlessBillingRequestStatus(billingRequestId: string): Promise<string> {
