@@ -35,6 +35,20 @@ job retrieves the Checkout Session from Stripe and expires an unpaid open
 session before cancelling the booking. Bookings assigned less than three hours
 before pickup have no automatic cancellation deadline.
 
+## GoCardless Pay by Bank
+
+Set `GOCARDLESS_ENVIRONMENT` (`sandbox` or `live`), `GOCARDLESS_ACCESS_TOKEN`
+and `GOCARDLESS_WEBHOOK_SECRET` in the server environment. Create a webhook
+endpoint at `https://<APP_BASE_URL>/webhooks/gocardless` in the matching
+GoCardless dashboard and copy its signing secret into `GOCARDLESS_WEBHOOK_SECRET`.
+
+The endpoint verifies the `Webhook-Signature` header (HMAC-SHA256 of the raw
+body). For `payments` events with action `confirmed` or `failed`, the payment is
+fetched from the GoCardless API and matched to the booking through
+`metadata.booking_id`. Confirmed payments must equal the saved GBP booking
+total; otherwise a `gocardless-payment-amount-mismatch` integration alert is
+raised and the booking is left unchanged.
+
 ## Email and WhatsApp
 
 Configure both production SES SMTP and sandbox Mailpit directly in Settings →
