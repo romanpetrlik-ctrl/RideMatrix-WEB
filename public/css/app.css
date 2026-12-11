@@ -6529,6 +6529,18 @@ main table thead th {
   overflow-y: auto;
 }
 
+.booking-calendar__more summary {
+  cursor: pointer;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #0969da;
+  padding: 0.15rem 0.35rem;
+}
+
+.booking-calendar__more details > .booking-calendar__events {
+  margin-top: 0.35rem;
+}
+
 .booking-calendar__event {
   display: grid;
   width: 100%;

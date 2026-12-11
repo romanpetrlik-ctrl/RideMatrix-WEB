@@ -69,8 +69,15 @@
               <% } %>
             </header>
             <% if (day.events.length) { %>
+              <% const visibleLimit = view === "day" ? Infinity : view === "week" ? 4 : 2; %>
               <ol class="booking-calendar__events">
-                <% day.events.forEach((event) => { %>
+                <% day.events.forEach((event, index) => { %>
+                  <% if (index === visibleLimit) { %>
+                    <li class="booking-calendar__more">
+                      <details>
+                        <summary>+<%= day.events.length - visibleLimit %> more</summary>
+                        <ol class="booking-calendar__events">
+                  <% } %>
                   <li class="booking-calendar__event-item">
                     <button
                       type="button"
@@ -98,6 +105,11 @@
                       <span class="booking-calendar__event-route"><%= event.pickupShort %> → <%= event.dropoffShort %></span>
                     </button>
                   </li>
+                <% if (index === day.events.length - 1 && day.events.length > visibleLimit) { %>
+                        </ol>
+                      </details>
+                    </li>
+                <% } %>
                 <% }) %>
               </ol>
             <% } %>
