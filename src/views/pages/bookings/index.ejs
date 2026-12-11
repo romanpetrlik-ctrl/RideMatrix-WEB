@@ -24,6 +24,12 @@
       <% if (notice === "status-updated") { %>
         <section class="notice" role="status">Booking status updated.</section>
       <% } %>
+      <% if (notice === "payment-marked-paid") { %>
+        <section class="notice" role="status">Booking marked as paid.</section>
+      <% } %>
+      <% if (notice === "payment-not-payable") { %>
+        <section class="notice notice--critical" role="alert">This booking cannot be marked paid. Payment-link bookings are settled by the provider, and cancelled, archived or already paid bookings are not changed.</section>
+      <% } %>
       <% if (notice === "status-unchanged") { %>
         <section class="notice" role="status">Booking already has that status.</section>
       <% } %>

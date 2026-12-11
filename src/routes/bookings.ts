@@ -29,6 +29,7 @@ import { amendBookingFare as amendBookingFareRecord, parseFareTotal } from "../s
 import { liveStatusOverrideTargets, overrideBookingLiveStatus as overrideBookingLiveStatusRecord } from "../services/booking-live-status-override";
 import { changeBookingServiceTime as changeBookingServiceTimeRecord } from "../services/booking-service-time";
 import { changeBookingPaymentMethod as changeBookingPaymentMethodRecord } from "../services/booking-payment-method-change";
+import { markBookingPaidManually } from "../services/booking-manual-payment";
 import { formatFareTotal, priceBooking, type BookingPrice, type BookingStops } from "../services/booking-pricing";
 import { buildCustomerQuote } from "../services/customer-quote";
 import { format24HourTime, formatEuropeanDate, formatEuropeanDateTime, formatEuropeanServiceDateTime } from "../services/date-time-format";
@@ -1370,6 +1371,29 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       if (result.status === "not-found") return res.status(404).render("pages/unavailable", { title: "Not found", appTitle: options.appTitle });
       const notice = result.status === "changed" ? "payment-method-changed" : `payment-method-${result.status}`;
       return res.redirect(303, `${redirectBase}?notice=${notice}`);
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post("/bookings/:bookingId/mark-paid", requireAdminSession, statusRateLimit, csrfGuard, async (req, res, next) => {
+    try {
+      const actor = res.locals.bookingActor as BookingActor;
+      const bookingId = typeof req.params.bookingId === "string" ? req.params.bookingId : "";
+      const requestedView = typeof req.body?.view === "string" ? req.body.view : "";
+      const view: BookingDashboardView = BOOKING_DASHBOARD_VIEWS.includes(requestedView as BookingDashboardView)
+        ? requestedView as BookingDashboardView
+        : "today";
+      const search = typeof req.body?.search === "string" ? req.body.search.trim().slice(0, 100) : "";
+      const queryString = new URLSearchParams({ view, ...(search ? { search } : {}) }).toString();
+      const result = await markBookingPaidManually({
+        bookingId,
+        actorAccountId: actor.accountId,
+        actorEmail: actor.email
+      });
+      if (result === "not-found") return res.status(404).render("pages/unavailable", { title: "Not found", appTitle: options.appTitle });
+      const notice = result === "marked-paid" ? "payment-marked-paid" : "payment-not-payable";
+      return res.redirect(303, `/bookings?${queryString}&notice=${notice}`);
     } catch (error) {
       return next(error);
     }

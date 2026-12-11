@@ -117,6 +117,14 @@
                   <button type="submit" class="button button--secondary">Complete booking</button>
                 </form>
               <% } %>
+              <% if (["invoice", "card-in-vehicle"].includes(booking.paymentMethod) && !["paid", "refunded"].includes(booking.paymentStatus)) { %>
+                <form method="post" action="<%= bookingPath %>/mark-paid">
+                  <%- locals.csrfField || "" %>
+                  <input type="hidden" name="view" value="<%= view %>">
+                  <input type="hidden" name="search" value="<%= search %>">
+                  <button type="submit" class="button button--secondary">Mark paid</button>
+                </form>
+              <% } %>
               <form method="post" action="<%= bookingPath %>/status" class="booking-dashboard__reason-form">
                 <%- locals.csrfField || "" %>
                 <input type="hidden" name="view" value="<%= view %>">
