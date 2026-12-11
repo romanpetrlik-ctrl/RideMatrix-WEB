@@ -25,6 +25,8 @@ type PaidBookingRow = {
   payment_paid_at: Date | string | null;
   total_fare_amount: string | number | null;
   payment_method: string | null;
+  stripe_checkout_session_id: string | null;
+  gocardless_billing_request_id: string | null;
   passenger_name: string | null;
   booking_manager_name: string | null;
   payer_name: string | null;
@@ -63,8 +65,10 @@ function formatReceiptDate(value: Date | string): string {
   }).format(date);
 }
 
-function formatPaymentMethod(value: string | null): string {
-  if (value === "payment-link") return "Online payment (Stripe)";
+function formatPaymentMethod(value: string | null, provider: "stripe" | "gocardless"): string {
+  if (value === "payment-link") {
+    return provider === "gocardless" ? "Online payment (GoCardless Pay by Bank)" : "Online payment (Stripe)";
+  }
   if (value === "invoice") return "Invoice";
   if (value === "card-in-vehicle") return "By card in vehicle";
   return "Recorded payment";
@@ -116,6 +120,7 @@ export async function createPaymentReceiptPdf(receipt: PaymentReceiptDetails): P
 export async function createPaidBookingReceiptAttachment(bookingId: string): Promise<PaymentReceiptAttachment> {
   const bookingResult = await query<PaidBookingRow>(
     `SELECT b.reference, b.payment_paid_at, b.total_fare_amount, b.payment_method,
+            b.stripe_checkout_session_id, b.gocardless_billing_request_id,
             b.passenger_name, b.booking_manager_name, b.payer_name,
             COALESCE(pickup_stop.label, b.pickup) AS pickup,
             COALESCE(dropoff_stop.label, b.dropoff) AS dropoff
@@ -178,7 +183,10 @@ export async function createPaidBookingReceiptAttachment(bookingId: string): Pro
     pickup: booking.pickup,
     dropoff: booking.dropoff,
     amountPaid: amount,
-    paymentMethod: formatPaymentMethod(booking.payment_method)
+    paymentMethod: formatPaymentMethod(
+      booking.payment_method,
+      booking.gocardless_billing_request_id && !booking.stripe_checkout_session_id ? "gocardless" : "stripe"
+    )
   });
   const safeReference = booking.reference.replace(/[^A-Z0-9._-]/gi, "-");
   return {
