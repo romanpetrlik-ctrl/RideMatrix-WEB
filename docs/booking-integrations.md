@@ -42,6 +42,13 @@ and `GOCARDLESS_WEBHOOK_SECRET` in the server environment. Create a webhook
 endpoint at `https://<APP_BASE_URL>/webhooks/gocardless` in the matching
 GoCardless dashboard and copy its signing secret into `GOCARDLESS_WEBHOOK_SECRET`.
 
+The active provider for new payment links is stored in `payment_provider_settings`
+(`stripe` by default). Bookings already linked to a provider keep routing by their
+stored link columns, so switching provider never reroutes an open link. Fare
+changes, payment method changes and service time changes release the current link
+through `releaseBookingPaymentLink`; a GoCardless billing request that is already
+authorised blocks the change.
+
 The endpoint verifies the `Webhook-Signature` header (HMAC-SHA256 of the raw
 body). For `payments` events with action `confirmed` or `failed`, the payment is
 fetched from the GoCardless API and matched to the booking through

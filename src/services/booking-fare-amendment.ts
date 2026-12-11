@@ -1,10 +1,6 @@
 import { query, withTransaction } from "../database/connection";
 import { recordBookingIntegrationAlert } from "./booking-delivery";
-import {
-  expireBookingCheckoutSession,
-  retrieveBookingCheckoutSession,
-  sendBookingPaymentLink
-} from "./stripe-bookings";
+import { releaseBookingPaymentLink, sendBookingPaymentLink } from "./payment-provider";
 
 export type FareAmendmentResult =
   | { status: "amended"; previousTotal: string; newTotal: string; paymentLinkResent: boolean }
@@ -19,6 +15,7 @@ type AmendableBooking = {
   price_status: string;
   total_fare_amount: string | number | null;
   stripe_checkout_session_id: string | null;
+  gocardless_billing_request_id: string | null;
 };
 
 const NON_AMENDABLE_STATUSES = new Set(["Completed", "Cancelled", "No Show"]);
@@ -58,7 +55,7 @@ export async function amendBookingFare(input: {
 
   const found = await query<AmendableBooking>(
     `SELECT status, archived_at, payment_method, payment_status, payment_due_at, price_status,
-            total_fare_amount, stripe_checkout_session_id
+            total_fare_amount, stripe_checkout_session_id, gocardless_billing_request_id
        FROM customer_bookings WHERE id = $1`,
     [input.bookingId]
   );
@@ -72,23 +69,25 @@ export async function amendBookingFare(input: {
   }
   if (previousTotal === newTotal) return { status: "unchanged" };
 
-  const sessionId = booking.stripe_checkout_session_id;
-  if (sessionId) {
-    const session = await retrieveBookingCheckoutSession(sessionId);
-    if (session.status === "complete" || session.payment_status === "paid") return { status: "not-amendable" };
-    if (session.status === "open") await expireBookingCheckoutSession(sessionId);
+  const hasLink = Boolean(booking.stripe_checkout_session_id || booking.gocardless_billing_request_id);
+  if (hasLink && !await releaseBookingPaymentLink({
+    stripeSessionId: booking.stripe_checkout_session_id,
+    gocardlessBillingRequestId: booking.gocardless_billing_request_id
+  })) {
+    return { status: "not-amendable" };
   }
 
   const reason = input.reason.trim();
   const committed = await withTransaction(async (client) => {
     const locked = await client.query<AmendableBooking>(
       `SELECT status, archived_at, payment_method, payment_status, payment_due_at, price_status,
-              total_fare_amount, stripe_checkout_session_id
+              total_fare_amount, stripe_checkout_session_id, gocardless_billing_request_id
          FROM customer_bookings WHERE id = $1 FOR UPDATE`,
       [input.bookingId]
     );
     const current = locked.rows[0];
-    if (!current || current.stripe_checkout_session_id !== sessionId ||
+    if (!current || current.stripe_checkout_session_id !== booking.stripe_checkout_session_id ||
+        current.gocardless_billing_request_id !== booking.gocardless_billing_request_id ||
         NON_AMENDABLE_PAYMENT_STATUSES.has(current.payment_status) || formatTotal(current.total_fare_amount) !== previousTotal) {
       return false;
     }
@@ -100,7 +99,8 @@ export async function amendBookingFare(input: {
     await client.query(
       `UPDATE customer_bookings
           SET total_fare_amount = $2, payment_checkout_revision = payment_checkout_revision + 1,
-              stripe_checkout_session_id = NULL, stripe_checkout_url = NULL
+              stripe_checkout_session_id = NULL, stripe_checkout_url = NULL,
+              gocardless_billing_request_id = NULL, gocardless_flow_url = NULL
         WHERE id = $1`,
       [input.bookingId, newTotal]
     );
