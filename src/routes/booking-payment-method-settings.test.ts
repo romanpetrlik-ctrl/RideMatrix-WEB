@@ -29,6 +29,10 @@ function createServer(session: SessionAccount, overrides: Record<string, unknown
     loadSession: async () => session,
     getSettings: async () => settings,
     saveSettings: async () => undefined,
+    getProvider: async () => "stripe",
+    setProvider: async () => undefined,
+    stripeEnabled: async () => true,
+    gocardlessEnabled: () => false,
     ...overrides
   }));
   return app.listen(0);
@@ -64,7 +68,7 @@ test("payment method settings render all configured methods and explain public b
     assert.match(body, /Invoice/);
     assert.match(body, /Payment link/);
     assert.match(body, /By card in vehicle/);
-    assert.match(body, /public bookings, which continue to use Stripe Payment link/);
+    assert.match(body, /applies to payment links for both internal and public bookings/);
   });
 });
 
@@ -97,6 +101,34 @@ test("saving enabled payment methods requires CSRF and records the selected meth
     enabledMethods: ["invoice", "card-in-vehicle"],
     actorId: "superuser-1",
     actorEmail: "settings@example.com"
+  });
+});
+
+test("payment provider can only be switched to a configured provider", async () => {
+  const saved: string[] = [];
+  const postProvider = async (baseUrl: string, cookie: string, token: string, paymentProvider: string) =>
+    fetch(`${baseUrl}${BASE}/provider`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", cookie },
+      body: new URLSearchParams({ _csrf: token, paymentProvider }),
+      redirect: "manual"
+    });
+  await withServer(sessionFor(["superuser"]), async (baseUrl) => {
+    const page = await fetch(`${baseUrl}${BASE}`);
+    const cookie = page.headers.get("set-cookie")?.split(";")[0] ?? "";
+    const token = (await page.text()).match(/name="_csrf" value="([^"]+)"/)?.[1] ?? "";
+
+    const unconfigured = await postProvider(baseUrl, cookie, token, "gocardless");
+    assert.equal(unconfigured.headers.get("location"), `${BASE}?notice=provider-invalid`);
+    assert.deepEqual(saved, []);
+
+    const stripe = await postProvider(baseUrl, cookie, token, "stripe");
+    assert.equal(stripe.headers.get("location"), `${BASE}?notice=provider-saved`);
+    assert.deepEqual(saved, ["stripe"]);
+  }, {
+    gocardlessEnabled: () => false,
+    stripeEnabled: async () => true,
+    setProvider: async (provider: string) => { saved.push(provider); }
   });
 });
 

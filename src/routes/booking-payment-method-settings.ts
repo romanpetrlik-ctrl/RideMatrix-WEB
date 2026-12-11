@@ -7,12 +7,23 @@ import {
   saveBookingPaymentMethodSettings,
   type BookingPaymentMethodSetting
 } from "../services/booking-payment-method-settings";
+import {
+  getActivePaymentProvider,
+  setActivePaymentProvider,
+  type PaymentProvider
+} from "../services/payment-provider";
+import { gocardlessConfigured } from "../services/gocardless-bookings";
+import { getStripeSettingsSummary } from "../services/stripe-settings";
 
 type Options = {
   appTitle: string;
   loadSession?: (cookieHeader: string | undefined) => Promise<SessionAccount>;
   getSettings?: typeof getBookingPaymentMethodSettings;
   saveSettings?: typeof saveBookingPaymentMethodSettings;
+  getProvider?: typeof getActivePaymentProvider;
+  setProvider?: typeof setActivePaymentProvider;
+  stripeEnabled?: () => Promise<boolean>;
+  gocardlessEnabled?: () => boolean;
 };
 
 const BASE_PATH = "/settings/payments/methods";
@@ -23,6 +34,10 @@ export function createBookingPaymentMethodSettingsRouter(options: Options): Rout
   const loadSession = options.loadSession ?? getSessionAccount;
   const getSettings = options.getSettings ?? getBookingPaymentMethodSettings;
   const saveSettings = options.saveSettings ?? saveBookingPaymentMethodSettings;
+  const getProvider = options.getProvider ?? getActivePaymentProvider;
+  const setProvider = options.setProvider ?? setActivePaymentProvider;
+  const stripeEnabled = options.stripeEnabled ?? (async () => (await getStripeSettingsSummary()).enabled);
+  const gocardlessEnabled = options.gocardlessEnabled ?? gocardlessConfigured;
   const csrf = requireCsrfToken({ appTitle: options.appTitle });
 
   const requireSuperuser = async (req: Request, res: Response, next: NextFunction) => {
@@ -45,13 +60,35 @@ export function createBookingPaymentMethodSettingsRouter(options: Options): Rout
       appTitle: options.appTitle,
       email: (res.locals.bookingPaymentSettingsActor as { email: string }).email,
       settings,
-      notice
+      notice,
+      paymentProvider: await getProvider(),
+      stripeAvailable: await stripeEnabled(),
+      gocardlessAvailable: gocardlessEnabled()
     });
 
   router.get(BASE_PATH, requireSuperuser, async (req, res, next) => {
     try {
-      const notice = ["saved", "invalid"].includes(String(req.query.notice)) ? String(req.query.notice) : "";
+      const notice = ["saved", "invalid", "provider-saved", "provider-invalid"].includes(String(req.query.notice))
+        ? String(req.query.notice) : "";
       return renderPage(res, await getSettings(), notice);
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post(`${BASE_PATH}/provider`, requireSuperuser, csrf, async (req, res, next) => {
+    const actor = res.locals.bookingPaymentSettingsActor as { id: string; email: string };
+    const provider = String(req.body?.paymentProvider ?? "");
+    if (provider !== "stripe" && provider !== "gocardless") {
+      return res.redirect(303, `${BASE_PATH}?notice=provider-invalid`);
+    }
+    try {
+      const available = provider === "gocardless"
+        ? gocardlessEnabled()
+        : await stripeEnabled();
+      if (!available) return res.redirect(303, `${BASE_PATH}?notice=provider-invalid`);
+      await setProvider(provider as PaymentProvider, actor.email);
+      return res.redirect(303, `${BASE_PATH}?notice=provider-saved`);
     } catch (error) {
       return next(error);
     }

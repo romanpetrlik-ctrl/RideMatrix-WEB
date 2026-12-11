@@ -14,11 +14,34 @@
         <h1>Payment methods</h1>
         <nav aria-label="Breadcrumb"><a href="/settings">Settings</a> <span aria-hidden="true">›</span> Payments <span aria-hidden="true">›</span> Payment methods</nav>
       </header>
+      <% if (notice === "provider-saved") { %><section class="notice" role="status">Payment provider saved.</section><% } %>
+      <% if (notice === "provider-invalid") { %><section class="notice notice--critical" role="alert">That provider is not configured. Add its credentials first.</section><% } %>
+      <section class="panel rm-card">
+        <h2>Payment provider for new payment links</h2>
+        <p>Applies to new payment links for internal and public bookings. Links already sent keep working with the provider they were created with.</p>
+        <p>Current provider: <strong><%= paymentProvider === "gocardless" ? "GoCardless (Pay by Bank)" : "Stripe" %></strong></p>
+        <form method="post" action="/settings/payments/methods/provider">
+          <%- locals.csrfField || "" %>
+          <div class="form-field form-field--checkbox">
+            <label>
+              <input type="radio" name="paymentProvider" value="stripe" <%= paymentProvider === "stripe" ? "checked" : "" %> <%= stripeAvailable ? "" : "disabled" %>>
+              Stripe Checkout<%= stripeAvailable ? "" : " (not enabled in Stripe settings)" %>
+            </label>
+          </div>
+          <div class="form-field form-field--checkbox">
+            <label>
+              <input type="radio" name="paymentProvider" value="gocardless" <%= paymentProvider === "gocardless" ? "checked" : "" %> <%= gocardlessAvailable ? "" : "disabled" %>>
+              GoCardless Pay by Bank<%= gocardlessAvailable ? "" : " (GOCARDLESS_ACCESS_TOKEN not set)" %>
+            </label>
+          </div>
+          <button class="button button--primary" type="submit">Save payment provider</button>
+        </form>
+      </section>
       <% if (notice === "saved") { %><section class="notice" role="status">Booking payment methods saved.</section><% } %>
       <% if (notice === "invalid") { %><section class="notice notice--critical" role="alert">Keep at least one payment method enabled and select only supported methods.</section><% } %>
       <section class="panel rm-card">
         <h2>Available for internal bookings</h2>
-        <p>Choose which payment methods appear in the internal New Booking form. This does not change public bookings, which continue to use Stripe Payment link.</p>
+        <p>Choose which payment methods appear in the internal New Booking form. The payment provider below applies to payment links for both internal and public bookings.</p>
         <p>Stripe availability and credentials are managed separately in <a href="/settings/payments/stripe">Stripe settings</a>.</p>
         <form method="post" action="/settings/payments/methods">
           <%- locals.csrfField || "" %>
