@@ -3,6 +3,8 @@ import { createHmac } from "node:crypto";
 import test from "node:test";
 import type { withTransaction } from "../database/connection";
 import {
+  createGoCardlessPaymentFlow,
+  createGoCardlessPaymentRequest,
   handleGoCardlessWebhookEvents,
   isGoCardlessPaymentValid,
   verifyGoCardlessWebhookSignature,
@@ -72,4 +74,36 @@ test("GoCardless payment with a different amount raises an alert instead of mark
 
   assert.ok(calls.some((call) => call.sql.includes("gocardless-payment-amount-mismatch")));
   assert.ok(!calls.some((call) => call.sql.includes("payment_status = 'paid'")));
+});
+
+test("a 409 idempotency conflict reuses the billing request and flow that already exist", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalEnv = { token: process.env.GOCARDLESS_ACCESS_TOKEN, base: process.env.APP_BASE_URL };
+  process.env.GOCARDLESS_ACCESS_TOKEN = "test-token";
+  process.env.APP_BASE_URL = "https://app.example.com";
+  const conflict = (resource: string) => new Response(JSON.stringify({
+    error: { reason: "idempotent_creation_conflict", message: "already created", links: { conflicting_resource_id: resource } }
+  }), { status: 409 });
+  const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+  globalThis.fetch = (async (url: string | URL | Request) => {
+    const href = String(url);
+    if (href.endsWith("/billing_requests")) return conflict("BRQ_existing");
+    if (href.endsWith("/billing_request_flows")) return conflict("BRF_existing");
+    if (href.endsWith("/billing_request_flows/BRF_existing")) {
+      return ok({ billing_request_flows: { authorisation_url: "https://pay.example.com/BRF_existing" } });
+    }
+    throw new Error(`unexpected ${href}`);
+  }) as typeof fetch;
+  try {
+    const billingRequestId = await createGoCardlessPaymentRequest({
+      bookingId: "booking-1", reference: "REF1", amount: 38, idempotencyKey: "key-1"
+    });
+    assert.equal(billingRequestId, "BRQ_existing");
+    const url = await createGoCardlessPaymentFlow(billingRequestId, "key-1-flow");
+    assert.equal(url, "https://pay.example.com/BRF_existing");
+  } finally {
+    globalThis.fetch = originalFetch;
+    process.env.GOCARDLESS_ACCESS_TOKEN = originalEnv.token;
+    process.env.APP_BASE_URL = originalEnv.base;
+  }
 });
