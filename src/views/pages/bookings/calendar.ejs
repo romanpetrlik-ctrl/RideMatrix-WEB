@@ -81,7 +81,7 @@
                   <li class="booking-calendar__event-item">
                     <button
                       type="button"
-                      class="booking-calendar__event booking-calendar__event--<%= statusSlug(event.status) %><%= event.paymentIndicator ? ` booking-calendar__event--payment-${event.paymentIndicator}` : '' %>"
+                      class="booking-calendar__event booking-calendar__event--<%= statusSlug(event.status) %><%= event.muted ? ' booking-calendar__event--muted' : '' %><%= event.paymentIndicator ? ` booking-calendar__event--payment-${event.paymentIndicator}` : '' %>"
                       data-booking-id="<%= event.id %>"
                       data-status="<%= event.status %>"
                       data-status-label="<%= include('../../partials/booking-status-label', { status: event.status, driverName: event.driverName }) %>"

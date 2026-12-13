@@ -6570,6 +6570,11 @@ main table thead th {
 .booking-calendar__event--cancelled,
 .booking-calendar__event--no-show { border-left-color: var(--calendar-driver-color, #cf222e); }
 
+.booking-calendar__event--muted {
+  opacity: 0.55;
+  filter: grayscale(0.6);
+}
+
 .booking-calendar__event--payment-not-sent { border-left-color: #171717; }
 .booking-calendar__event--payment-sent-unpaid { border-left-color: #b42318; }
 .booking-calendar__event--payment-paid { border-left-color: #16803c; }
