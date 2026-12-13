@@ -125,17 +125,19 @@ Existing deployments may continue to use the server environment variables
 System Settings. Saved settings take precedence over these environment
 fallbacks and remain disabled until successfully tested and enabled.
 
-Driver OAuth uses `M365_DRIVER_CLIENT_ID` / `M365_DRIVER_CLIENT_SECRET` and
-`GOOGLE_CALENDAR_CLIENT_ID` / `GOOGLE_CALENDAR_CLIENT_SECRET`. Register the
-callback URLs `https://<APP_BASE_URL>/driver/calendar/callback/microsoft` and
-`https://<APP_BASE_URL>/driver/calendar/callback/google` with the respective
-providers. Drivers connect or disconnect their own account from the **Calendar** panel on
-their profile page (`/driver`). Only providers whose OAuth variables and
-`CALENDAR_TOKEN_ENCRYPTION_KEY` are set are offered. A revoked provider grant does
+Google driver calendar is configured in System Settings → Booking Integrations →
+**Google Calendar for drivers**: paste the OAuth client ID and secret, then turn it
+on. The client secret is encrypted with `STRIPE_CONFIG_ENCRYPTION_KEY`, the same key
+used for other saved credentials. Register the callback URL shown on that page
+(`https://<APP_BASE_URL>/driver/calendar/callback/google`) in Google Cloud. Microsoft
+driver OAuth still uses `M365_DRIVER_CLIENT_ID` / `M365_DRIVER_CLIENT_SECRET` and
+`M365_TENANT_ID`, and the callback `https://<APP_BASE_URL>/driver/calendar/callback/microsoft`.
+Drivers connect or disconnect their own account from the **Calendar** panel on their
+profile page (`/driver`). Only providers that are enabled are offered. A revoked provider grant does
 not block disconnecting; events that could not be removed are marked failed for
-review. If a driver deletes an event in Google Calendar, the next sync recreates it. OAuth tokens are encrypted at rest; configure
-`CALENDAR_TOKEN_ENCRYPTION_KEY` as base64 encoding of 32 random bytes (for
-example, generate one with `openssl rand -base64 32`).
+review. If a driver deletes an event in Google Calendar, the next sync recreates it.
+OAuth tokens are encrypted at rest with `CALENDAR_TOKEN_ENCRYPTION_KEY` when it is set
+(32 random bytes, base64), otherwise with `STRIPE_CONFIG_ENCRYPTION_KEY`.
 
 Calendar events are refreshed by the scheduled job. The current event window
 uses the local service time and a one-hour event duration. Assignment changes

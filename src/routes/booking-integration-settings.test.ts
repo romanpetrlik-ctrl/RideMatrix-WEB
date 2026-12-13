@@ -69,6 +69,10 @@ function createServer(session: SessionAccount, overrides: Record<string, unknown
       updatedByEmail: null
     }),
     getDispatchCalendarSettings: async () => dispatchCalendar,
+    getDriverGoogleSettings: async () => ({
+      clientId: "", clientSecretSaved: false, configured: false, enabled: false,
+      encryptionAvailable: true, updatedAt: null, updatedByEmail: null
+    }),
     getCompaniesHouseSettings: async () => ({ hasApiKey: false, updatedAt: null, updatedByEmail: null }),
     ...overrides
   }));

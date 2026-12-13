@@ -32,6 +32,12 @@
       <% if (notice === "calendar-test-failed") { %><section class="notice notice--critical" role="alert">Microsoft rejected the connection or calendar access test. Check the tenant, app credentials, calendar identifiers, API permissions, and admin consent.</section><% } %>
       <% if (notice === "calendar-not-ready") { %><section class="notice notice--critical" role="alert">Save complete Microsoft calendar credentials before testing the connection.</section><% } %>
       <% if (notice === "calendar-test-required") { %><section class="notice notice--critical" role="alert">Save and successfully test the Microsoft calendar connection before enabling synchronization.</section><% } %>
+      <% if (notice === "driver-google-saved") { %><section class="notice" role="status">Google driver calendar credentials saved. Enable them when ready.</section><% } %>
+      <% if (notice === "driver-google-enabled") { %><section class="notice" role="status">Driver Google Calendar is enabled.</section><% } %>
+      <% if (notice === "driver-google-disabled") { %><section class="notice" role="status">Driver Google Calendar is turned off.</section><% } %>
+      <% if (notice === "driver-google-invalid") { %><section class="notice notice--critical" role="alert">Enter the Google client ID and client secret. Leave the secret blank only to keep the saved secret.</section><% } %>
+      <% if (notice === "driver-google-not-ready") { %><section class="notice notice--critical" role="alert">Save the Google client credentials before enabling driver calendar sync.</section><% } %>
+      <% if (notice === "driver-google-encryption-key-required") { %><section class="notice notice--critical" role="alert">Set STRIPE_CONFIG_ENCRYPTION_KEY on the server before saving Google credentials.</section><% } %>
       <% if (notice === "calendar-encryption-key-required") { %><section class="notice notice--critical" role="alert">Set the existing STRIPE_CONFIG_ENCRYPTION_KEY on the server before saving or testing Microsoft credentials.</section><% } %>
       <section class="panel rm-card">
         <h2>Online booking availability</h2>
@@ -202,6 +208,43 @@
           </form>
         </div>
         <p class="form-hint">The scheduled booking-integrations job must be running. When enabled, it syncs active bookings from the previous day onward.</p>
+      </section>
+      <section class="panel rm-card">
+        <h2>Google Calendar for drivers</h2>
+        <p>Drivers connect their own Google Calendar from their profile page, and their assigned journeys appear as events. Use an OAuth client of type <strong>Web application</strong> in Google Cloud with the Google Calendar API enabled.</p>
+        <p><strong>Redirect URI to add in Google Cloud:</strong>
+          <% if (appBaseUrl) { %><code><%= appBaseUrl %>/driver/calendar/callback/google</code><% } else { %>APP_BASE_URL is not set on the server.<% } %>
+        </p>
+        <p><strong>Status:</strong>
+          <% if (driverGoogle.enabled) { %>Enabled
+          <% } else if (driverGoogle.configured) { %>Saved, not enabled
+          <% } else { %>Not configured<% } %>
+          <% if (driverGoogle.updatedAt) { %> · Last changed <%= driverGoogle.updatedByEmail || "by an administrator" %><% } %>
+        </p>
+        <% if (!driverGoogle.encryptionAvailable) { %>
+          <p class="notice notice--critical" role="alert">Encryption is unavailable. Ask the server administrator to set STRIPE_CONFIG_ENCRYPTION_KEY.</p>
+        <% } %>
+        <form method="post" action="/settings/booking-integrations/driver-google/credentials">
+          <%- locals.csrfField || "" %>
+          <div class="form-field">
+            <label for="driverGoogleClientId">Google OAuth client ID</label>
+            <input id="driverGoogleClientId" name="clientId" type="text" maxlength="255" autocomplete="off" value="<%= driverGoogle.clientId %>" required>
+          </div>
+          <div class="form-field">
+            <label for="driverGoogleClientSecret">Google OAuth client secret</label>
+            <input id="driverGoogleClientSecret" name="clientSecret" type="password" maxlength="4096" autocomplete="new-password" <%= driverGoogle.clientSecretSaved ? 'placeholder="Leave blank to keep the saved secret"' : 'required' %>>
+          </div>
+          <button class="button" type="submit" <%= !driverGoogle.encryptionAvailable ? "disabled" : "" %>>Save Google credentials</button>
+        </form>
+        <form method="post" action="/settings/booking-integrations/driver-google/switch">
+          <%- locals.csrfField || "" %>
+          <% if (driverGoogle.enabled) { %>
+            <button class="button button--secondary" type="submit" name="enabled" value="off">Turn driver Google Calendar off</button>
+          <% } else { %>
+            <button class="button" type="submit" name="enabled" value="on" <%= !driverGoogle.configured || !driverGoogle.encryptionAvailable ? "disabled" : "" %>>Enable driver Google Calendar</button>
+          <% } %>
+        </form>
+        <p class="form-hint">Credentials are encrypted at rest and the secret is never displayed again. Google Cloud apps in "Testing" mode allow only listed test users and expire driver connections after 7 days; publish the OAuth consent screen for production.</p>
       </section>
       <section class="panel rm-card">
         <h2>Integration readiness</h2>
