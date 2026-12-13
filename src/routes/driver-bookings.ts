@@ -21,7 +21,8 @@ import {
   calendarOAuthProvider,
   completeDriverCalendarOAuth,
   disconnectDriverCalendar,
-  getDriverCalendarConnection
+  getDriverCalendarConnection,
+  isDriverCalendarProviderConfigured
 } from "../services/booking-calendars";
 
 /** Button colours for the journey statuses; dark enough for white text on a small screen. */
@@ -75,6 +76,10 @@ export function createDriverBookingsRouter(options: DriverBookingsRouterOptions)
         driverOnline: await isDriverOnline(session.user.id),
         whatsappSettings: await getDriverWhatsAppSettings(session.user.id),
         calendarConnection: await getDriverCalendarConnection(session.user.id),
+        calendarProviders: {
+          google: isDriverCalendarProviderConfigured("google"),
+          microsoft: isDriverCalendarProviderConfigured("microsoft")
+        },
         notice: req.query.notice === "online" || req.query.notice === "offline" ||
           req.query.notice === "calendar-connected" || req.query.notice === "calendar-disconnected" ||
           req.query.notice === "whatsapp-saved" || req.query.notice === "calendar-error"
@@ -116,7 +121,9 @@ export function createDriverBookingsRouter(options: DriverBookingsRouterOptions)
       const session = await loadSession(req.headers.cookie);
       if (!session.authenticated || !session.user) return res.redirect(303, "/access");
       if (!isDriver(session)) return res.status(403).render("pages/unavailable", { title: "Access", appTitle: options.appTitle });
-      const authorizationUrl = await beginDriverCalendarOAuth(session.user.id, String(req.params.provider));
+      const provider = calendarOAuthProvider(String(req.params.provider));
+      if (!isDriverCalendarProviderConfigured(provider)) return res.redirect(303, "/driver?notice=calendar-error");
+      const authorizationUrl = await beginDriverCalendarOAuth(session.user.id, provider);
       return res.redirect(302, authorizationUrl);
     } catch (error) {
       return next(error);

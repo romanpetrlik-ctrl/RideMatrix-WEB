@@ -19,6 +19,22 @@
       <% if (notice === "calendar-connected") { %><section class="notice" role="status">Calendar connected.</section><% } %>
       <% if (notice === "calendar-disconnected") { %><section class="notice" role="status">Calendar disconnected.</section><% } %>
       <% if (notice === "calendar-error") { %><section class="notice notice--critical" role="alert">The calendar could not be connected. Try again.</section><% } %>
+      <section class="panel rm-card driver-board__presence" aria-label="Calendar connection">
+        <h2>Calendar</h2>
+        <% if (calendarConnection) { %>
+        <p>Connected to <%= calendarConnection.provider === "google" ? "Google Calendar" : "Microsoft 365 calendar" %> as <%= calendarConnection.email %>. Your assigned journeys are added as events and kept up to date.</p>
+        <form method="post" action="/driver/calendar/disconnect">
+          <%- locals.csrfField || "" %>
+          <button class="button button--secondary" type="submit">Disconnect calendar</button>
+        </form>
+        <% } else if (calendarProviders.google || calendarProviders.microsoft) { %>
+        <p>Connect your calendar to see your assigned journeys as events. Events are kept up to date automatically.</p>
+        <% if (calendarProviders.google) { %><a class="button" href="/driver/calendar/connect/google">Connect Google Calendar</a><% } %>
+        <% if (calendarProviders.microsoft) { %><a class="button" href="/driver/calendar/connect/microsoft">Connect Microsoft 365 calendar</a><% } %>
+        <% } else { %>
+        <p>Calendar sync is not configured yet. Ask an administrator to enable it.</p>
+        <% } %>
+      </section>
       <section class="panel rm-card driver-board__presence" aria-label="My journeys">
         <h2>My journeys</h2>
         <p><%= journeyCount %> assigned journey<%= journeyCount === 1 ? "" : "s" %>.</p>
