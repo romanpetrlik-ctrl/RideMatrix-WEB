@@ -7,6 +7,25 @@ import { enqueueWhatsAppBookingLifecycleNotification } from "./whatsapp-booking-
 import { formatFareTotal } from "./booking-pricing";
 import { formatEuropeanDate } from "./date-time-format";
 import { bookingPaymentIndicator, type BookingPaymentIndicator } from "./booking-display";
+import { getPhoneDisplayValue, getPhoneTelHref, getWhatsAppHref, normalizePhoneToE164 } from "./phone-numbers";
+
+export type PassengerPhoneContact = {
+  display: string;
+  telHref: string | null;
+  whatsAppHref: string | null;
+  copyValue: string;
+};
+
+export function passengerPhoneContact(rawPhone: string | null | undefined): PassengerPhoneContact | null {
+  const raw = String(rawPhone ?? "").trim();
+  if (!raw) return null;
+  return {
+    display: getPhoneDisplayValue(raw) || raw,
+    telHref: getPhoneTelHref(raw),
+    whatsAppHref: getWhatsAppHref(raw),
+    copyValue: normalizePhoneToE164(raw) || raw
+  };
+}
 
 export const BOOKING_DASHBOARD_VIEWS = ["today", "upcoming", "all", "finished", "cancelled", "archived", "no-show"] as const;
 export type BookingDashboardView = (typeof BOOKING_DASHBOARD_VIEWS)[number];
@@ -44,6 +63,7 @@ export type BookingDashboardRecord = {
   customerName: string;
   accountType: "Private" | "Corporate";
   passengerName: string;
+  passengerPhone?: PassengerPhoneContact | null;
   pickup: string;
   dropoff: string;
   status: string;
@@ -216,6 +236,7 @@ export async function listBookingDashboard(
     customer_name: string;
     account_type: "Private" | "Corporate";
     passenger_name: string;
+    passenger_phone: string | null;
     pickup: string;
     dropoff: string;
     status: string;
@@ -257,6 +278,7 @@ export async function listBookingDashboard(
             CASE WHEN bc.customer_id IS NULL THEN 'Private' ELSE 'Corporate' END AS account_type,
             COALESCE(NULLIF(btrim(b.passenger_name), ''), NULLIF(btrim(b.booking_manager_name), ''),
                      NULLIF(btrim(concat_ws(' ', c.given_name, c.surname)), ''), 'Unknown passenger') AS passenger_name,
+            COALESCE(NULLIF(btrim(b.passenger_phone), ''), NULLIF(btrim(c.phone), '')) AS passenger_phone,
             b.pickup, b.dropoff, b.status, COALESCE(b.assignment_status, 'unassigned') AS assignment_status,
             b.driver_id, dp.short_name AS driver_name, v.registration AS vehicle_registration,
             COALESCE(b.is_test_booking, FALSE) AS is_test_booking,
@@ -307,6 +329,7 @@ export async function listBookingDashboard(
     customerName: row.customer_name,
     accountType: row.account_type,
     passengerName: row.passenger_name,
+    passengerPhone: passengerPhoneContact(row.passenger_phone),
     pickup: row.pickup,
     pickupAddress: compactStop(row.pickup, row.pickup_kind),
     dropoff: row.dropoff,
