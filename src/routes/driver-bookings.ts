@@ -77,8 +77,8 @@ export function createDriverBookingsRouter(options: DriverBookingsRouterOptions)
         whatsappSettings: await getDriverWhatsAppSettings(session.user.id),
         calendarConnection: await getDriverCalendarConnection(session.user.id),
         calendarProviders: {
-          google: isDriverCalendarProviderConfigured("google"),
-          microsoft: isDriverCalendarProviderConfigured("microsoft")
+          google: await isDriverCalendarProviderConfigured("google"),
+          microsoft: await isDriverCalendarProviderConfigured("microsoft")
         },
         notice: req.query.notice === "online" || req.query.notice === "offline" ||
           req.query.notice === "calendar-connected" || req.query.notice === "calendar-disconnected" ||
@@ -122,7 +122,8 @@ export function createDriverBookingsRouter(options: DriverBookingsRouterOptions)
       if (!session.authenticated || !session.user) return res.redirect(303, "/access");
       if (!isDriver(session)) return res.status(403).render("pages/unavailable", { title: "Access", appTitle: options.appTitle });
       const provider = calendarOAuthProvider(String(req.params.provider));
-      if (!isDriverCalendarProviderConfigured(provider)) return res.redirect(303, "/driver?notice=calendar-error");
+      const configured = await isDriverCalendarProviderConfigured(provider);
+      if (!configured) return res.redirect(303, "/driver?notice=calendar-error");
       const authorizationUrl = await beginDriverCalendarOAuth(session.user.id, provider);
       return res.redirect(302, authorizationUrl);
     } catch (error) {

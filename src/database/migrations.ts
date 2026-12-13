@@ -3085,6 +3085,29 @@ export const MIGRATIONS: Migration[] = [
         recorded_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
     `
+  },
+  {
+    id: "0083_driver_google_calendar_settings",
+    sql: `
+      CREATE TABLE IF NOT EXISTS driver_google_calendar_settings (
+        id SMALLINT PRIMARY KEY CHECK (id = 1),
+        enabled BOOLEAN NOT NULL DEFAULT FALSE,
+        client_id TEXT NOT NULL DEFAULT '',
+        encrypted_client_secret TEXT,
+        encryption_iv TEXT,
+        encryption_auth_tag TEXT,
+        updated_by_account_id TEXT,
+        updated_by_email TEXT,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CHECK (
+          (encrypted_client_secret IS NULL AND encryption_iv IS NULL AND encryption_auth_tag IS NULL)
+          OR
+          (encrypted_client_secret IS NOT NULL AND encryption_iv IS NOT NULL AND encryption_auth_tag IS NOT NULL)
+        )
+      );
+      INSERT INTO driver_google_calendar_settings (id)
+      VALUES (1) ON CONFLICT (id) DO NOTHING;
+    `
   }
 ];
 
