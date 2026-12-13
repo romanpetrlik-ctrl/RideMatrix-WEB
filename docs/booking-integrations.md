@@ -129,8 +129,11 @@ Driver OAuth uses `M365_DRIVER_CLIENT_ID` / `M365_DRIVER_CLIENT_SECRET` and
 `GOOGLE_CALENDAR_CLIENT_ID` / `GOOGLE_CALENDAR_CLIENT_SECRET`. Register the
 callback URLs `https://<APP_BASE_URL>/driver/calendar/callback/microsoft` and
 `https://<APP_BASE_URL>/driver/calendar/callback/google` with the respective
-providers. The drivers connect or disconnect their own account from the driver
-journey board. OAuth tokens are encrypted at rest; configure
+providers. Drivers connect or disconnect their own account from the **Calendar** panel on
+their profile page (`/driver`). Only providers whose OAuth variables and
+`CALENDAR_TOKEN_ENCRYPTION_KEY` are set are offered. A revoked provider grant does
+not block disconnecting; events that could not be removed are marked failed for
+review. If a driver deletes an event in Google Calendar, the next sync recreates it. OAuth tokens are encrypted at rest; configure
 `CALENDAR_TOKEN_ENCRYPTION_KEY` as base64 encoding of 32 random bytes (for
 example, generate one with `openssl rand -base64 32`).
 

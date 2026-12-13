@@ -66,6 +66,17 @@ function redirectUri(provider: CalendarProvider): string {
   return `${base}/driver/calendar/callback/${provider}`;
 }
 
+export function isDriverCalendarProviderConfigured(provider: CalendarProvider): boolean {
+  try {
+    clientConfiguration(provider);
+    redirectUri(provider);
+    encryptionKey();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function authorizeUrl(provider: CalendarProvider, state: string): string {
   const { clientId, tenantId } = clientConfiguration(provider);
   const callback = redirectUri(provider);
@@ -189,8 +200,17 @@ export async function disconnectDriverCalendar(driverId: string): Promise<void> 
     [driverId]
   );
   if (events.rows.length) {
-    const token = await refreshDriverToken(driverId);
-    for (const event of events.rows) await deleteStoredEvent(event, token.accessToken);
+    try {
+      const token = await refreshDriverToken(driverId);
+      for (const event of events.rows) await deleteStoredEvent(event, token.accessToken);
+    } catch (error) {
+      // A revoked provider grant must not block disconnecting; leftover events are marked failed for review.
+      await query(
+        `UPDATE booking_calendar_events SET sync_status = 'failed', last_error = $2, updated_at = CURRENT_TIMESTAMP
+          WHERE driver_id = $1 AND calendar_scope = 'driver' AND sync_status <> 'deleted'`,
+        [driverId, (error instanceof Error ? error.message : "Calendar deletion failed.").slice(0, 1000)]
+      );
+    }
   }
   await query("DELETE FROM driver_calendar_connections WHERE driver_id = $1", [driverId]);
 }
@@ -291,7 +311,7 @@ function calendarPayload(booking: BookingCalendarEvent) {
   };
 }
 
-async function calendarApiRequest(
+export async function calendarApiRequest(
   provider: CalendarProvider,
   accessToken: string,
   eventId: string | null,
@@ -337,8 +357,12 @@ async function calendarApiRequest(
     } : {}),
     signal: AbortSignal.timeout(15_000)
   });
-  if (method === "DELETE" && response.status === 404) return null;
   const body = await response.text();
+  // Google answers 410 Gone for events already deleted; a missing event must be recreated instead of failing forever.
+  if (method === "DELETE" && (response.status === 404 || response.status === 410)) return null;
+  if (method === "PATCH" && (response.status === 404 || response.status === 410)) {
+    return calendarApiRequest(provider, accessToken, null, "POST", payload, scope, dispatchConfig);
+  }
   if (!response.ok) throw new Error(`Calendar API returned ${response.status}: ${body.slice(0, 1000)}`);
   if (method === "DELETE" || !body) return null;
   const result = JSON.parse(body) as { id?: string };
