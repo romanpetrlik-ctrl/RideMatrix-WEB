@@ -22,6 +22,12 @@ import {
   type MicrosoftDispatchCalendarSettings
 } from "../services/microsoft-dispatch-calendar-settings";
 import type { SessionAccount } from "../services/api";
+import {
+  getDriverGoogleCalendarSettings,
+  saveDriverGoogleCalendarCredentials,
+  setDriverGoogleCalendarEnabled,
+  type DriverGoogleCalendarSettings
+} from "../services/driver-google-calendar-settings";
 
 type Options = {
   appTitle: string;
@@ -31,6 +37,7 @@ type Options = {
   getStripeSummary?: typeof getStripeSettingsSummary;
   getEmailSettings?: typeof getEmailMessagingSettings;
   getDispatchCalendarSettings?: typeof getMicrosoftDispatchCalendarSettings;
+  getDriverGoogleSettings?: typeof getDriverGoogleCalendarSettings;
   saveDispatchCalendarCredentials?: typeof saveMicrosoftDispatchCalendarCredentials;
   testDispatchCalendarConnection?: typeof testMicrosoftDispatchCalendarConnection;
   setDispatchCalendarEnabled?: typeof setMicrosoftDispatchCalendarEnabled;
@@ -40,13 +47,12 @@ type Options = {
 
 function integrationReadiness(
   dispatchCalendar: MicrosoftDispatchCalendarSettings,
+  driverGoogle: DriverGoogleCalendarSettings,
   env: NodeJS.ProcessEnv = process.env
 ) {
   const configured = (names: string[]) => names.every((name) => Boolean(String(env[name] ?? "").trim()));
-  const driverCalendarReady = Boolean(String(env.CALENDAR_TOKEN_ENCRYPTION_KEY ?? "").trim()) &&
-    Boolean(String(env.APP_BASE_URL ?? "").trim()) && (
-    configured(["M365_TENANT_ID", "M365_DRIVER_CLIENT_ID", "M365_DRIVER_CLIENT_SECRET"]) ||
-    configured(["GOOGLE_CALENDAR_CLIENT_ID", "GOOGLE_CALENDAR_CLIENT_SECRET"])
+  const driverCalendarReady = Boolean(String(env.APP_BASE_URL ?? "").trim()) && (
+    configured(["M365_TENANT_ID", "M365_DRIVER_CLIENT_ID", "M365_DRIVER_CLIENT_SECRET"]) || driverGoogle.enabled
   );
   return [
     { name: "Stripe payment links", ready: false },
@@ -79,6 +85,7 @@ export function createBookingIntegrationSettingsRouter(options: Options): Router
   const getStripeSummary = options.getStripeSummary ?? getStripeSettingsSummary;
   const getEmailSettings = options.getEmailSettings ?? getEmailMessagingSettings;
   const getDispatchCalendarSettings = options.getDispatchCalendarSettings ?? getMicrosoftDispatchCalendarSettings;
+  const getDriverGoogleSettings = options.getDriverGoogleSettings ?? getDriverGoogleCalendarSettings;
   const saveDispatchCalendarCredentials = options.saveDispatchCalendarCredentials ?? saveMicrosoftDispatchCalendarCredentials;
   const testDispatchCalendarConnection = options.testDispatchCalendarConnection ?? testMicrosoftDispatchCalendarConnection;
   const setDispatchCalendarEnabled = options.setDispatchCalendarEnabled ?? setMicrosoftDispatchCalendarEnabled;
@@ -102,12 +109,13 @@ export function createBookingIntegrationSettingsRouter(options: Options): Router
   router.get("/settings/booking-integrations", requireSuperuser, async (req, res, next) => {
     try {
       const actor = res.locals.integrationSettingsActor as { id: string; email: string };
-      const [dispatchCalendar, stripe, email] = await Promise.all([
+      const [dispatchCalendar, driverGoogle, stripe, email] = await Promise.all([
         getDispatchCalendarSettings(),
+        getDriverGoogleSettings(),
         getStripeSummary(),
         getEmailSettings()
       ]);
-      const integrations = integrationReadiness(dispatchCalendar);
+      const integrations = integrationReadiness(dispatchCalendar, driverGoogle);
       const emailReady = email.deliveryConfigured;
       integrations[1].ready = email.enabled && emailReady;
       integrations[1].status = !emailReady ? "Not configured" : email.enabled ? "Configured" : "Configured (Off)";
@@ -132,11 +140,15 @@ export function createBookingIntegrationSettingsRouter(options: Options): Router
         settings: await getBookingSettings(),
         noticeHours: ONLINE_BOOKING_NOTICE_HOURS,
         dispatchCalendar,
+        driverGoogle,
+        appBaseUrl: String(process.env.APP_BASE_URL ?? "").trim().replace(/\/+$/, ""),
         integrations,
         notice: [
           "saved", "invalid", "calendar-saved", "calendar-invalid", "calendar-tested",
           "calendar-test-failed", "calendar-not-ready", "calendar-enabled",
-          "calendar-disabled", "calendar-test-required", "calendar-encryption-key-required"
+          "calendar-disabled", "calendar-test-required", "calendar-encryption-key-required",
+          "driver-google-saved", "driver-google-invalid", "driver-google-enabled",
+          "driver-google-disabled", "driver-google-not-ready", "driver-google-encryption-key-required"
         ].includes(String(req.query.notice)) ? String(req.query.notice) : ""
       });
     } catch (error) {
@@ -296,6 +308,37 @@ export function createBookingIntegrationSettingsRouter(options: Options): Router
       if (error instanceof TypeError) {
         return res.redirect(303, "/settings/booking-integrations?notice=calendar-test-required");
       }
+      return next(error);
+    }
+  });
+
+  router.post("/settings/booking-integrations/driver-google/credentials", requireSuperuser, csrf, async (req, res, next) => {
+    const actor = res.locals.integrationSettingsActor as { id: string; email: string };
+    try {
+      await saveDriverGoogleCalendarCredentials({
+        clientId: String(req.body?.clientId ?? ""),
+        clientSecret: String(req.body?.clientSecret ?? ""),
+        actorId: actor.id,
+        actorEmail: actor.email
+      });
+      return res.redirect(303, "/settings/booking-integrations?notice=driver-google-saved");
+    } catch (error) {
+      if (error instanceof TypeError) return res.redirect(303, "/settings/booking-integrations?notice=driver-google-invalid");
+      if (error instanceof Error && error.message.startsWith("Set STRIPE_CONFIG_ENCRYPTION_KEY")) {
+        return res.redirect(303, "/settings/booking-integrations?notice=driver-google-encryption-key-required");
+      }
+      return next(error);
+    }
+  });
+
+  router.post("/settings/booking-integrations/driver-google/switch", requireSuperuser, csrf, async (req, res, next) => {
+    try {
+      const actor = res.locals.integrationSettingsActor as { id: string; email: string };
+      const enabled = req.body?.enabled === "on";
+      await setDriverGoogleCalendarEnabled({ enabled, actorId: actor.id, actorEmail: actor.email });
+      return res.redirect(303, `/settings/booking-integrations?notice=${enabled ? "driver-google-enabled" : "driver-google-disabled"}`);
+    } catch (error) {
+      if (error instanceof TypeError) return res.redirect(303, "/settings/booking-integrations?notice=driver-google-not-ready");
       return next(error);
     }
   });

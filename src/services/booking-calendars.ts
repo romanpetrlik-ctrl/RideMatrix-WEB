@@ -1,6 +1,8 @@
 import { createHash, randomBytes, randomUUID, createCipheriv, createDecipheriv } from "node:crypto";
 import { query, withTransaction } from "../database/connection";
 import { recordBookingIntegrationAlert } from "./booking-delivery";
+import { getEnabledDriverGoogleCalendarClient } from "./driver-google-calendar-settings";
+import { integrationConfigEncryptionKey } from "./integration-config-crypto";
 import {
   getMicrosoftDispatchCalendarAccessToken,
   getMicrosoftDispatchCalendarForSync,
@@ -24,6 +26,7 @@ function providerValue(value: string): CalendarProvider {
 
 function encryptionKey(): Buffer {
   const configured = String(process.env.CALENDAR_TOKEN_ENCRYPTION_KEY ?? "").trim();
+  if (!configured) return integrationConfigEncryptionKey();
   const key = /^[\da-f]{64}$/i.test(configured)
     ? Buffer.from(configured, "hex")
     : Buffer.from(configured, "base64");
@@ -46,12 +49,11 @@ function decryptToken(value: string): string {
   return Buffer.concat([decipher.update(Buffer.from(encrypted, "base64url")), decipher.final()]).toString("utf8");
 }
 
-function clientConfiguration(provider: CalendarProvider): { clientId: string; clientSecret: string; tenantId?: string } {
+async function clientConfiguration(provider: CalendarProvider): Promise<{ clientId: string; clientSecret: string; tenantId?: string }> {
   if (provider === "google") {
-    const clientId = String(process.env.GOOGLE_CALENDAR_CLIENT_ID ?? "").trim();
-    const clientSecret = String(process.env.GOOGLE_CALENDAR_CLIENT_SECRET ?? "").trim();
-    if (!clientId || !clientSecret) throw new Error("Google driver calendar OAuth is not configured.");
-    return { clientId, clientSecret };
+    const client = await getEnabledDriverGoogleCalendarClient();
+    if (!client) throw new Error("Google driver calendar sync is not enabled.");
+    return client;
   }
   const clientId = String(process.env.M365_DRIVER_CLIENT_ID ?? "").trim();
   const clientSecret = String(process.env.M365_DRIVER_CLIENT_SECRET ?? "").trim();
@@ -66,9 +68,9 @@ function redirectUri(provider: CalendarProvider): string {
   return `${base}/driver/calendar/callback/${provider}`;
 }
 
-export function isDriverCalendarProviderConfigured(provider: CalendarProvider): boolean {
+export async function isDriverCalendarProviderConfigured(provider: CalendarProvider): Promise<boolean> {
   try {
-    clientConfiguration(provider);
+    await clientConfiguration(provider);
     redirectUri(provider);
     encryptionKey();
     return true;
@@ -77,8 +79,8 @@ export function isDriverCalendarProviderConfigured(provider: CalendarProvider): 
   }
 }
 
-function authorizeUrl(provider: CalendarProvider, state: string): string {
-  const { clientId, tenantId } = clientConfiguration(provider);
+async function authorizeUrl(provider: CalendarProvider, state: string): Promise<string> {
+  const { clientId, tenantId } = await clientConfiguration(provider);
   const callback = redirectUri(provider);
   const scopes = provider === "google"
     ? "openid email https://www.googleapis.com/auth/calendar.events"
@@ -111,7 +113,7 @@ export async function beginDriverCalendarOAuth(driverId: string, providerInput: 
 }
 
 async function exchangeAuthorizationCode(provider: CalendarProvider, code: string): Promise<TokenResponse> {
-  const { clientId, clientSecret, tenantId } = clientConfiguration(provider);
+  const { clientId, clientSecret, tenantId } = await clientConfiguration(provider);
   const endpoint = provider === "google"
     ? "https://oauth2.googleapis.com/token"
     : `https://login.microsoftonline.com/${encodeURIComponent(tenantId!)}/oauth2/v2.0/token`;
@@ -240,7 +242,7 @@ async function refreshDriverToken(driverId: string): Promise<{ provider: Calenda
   if (new Date(connection.access_token_expires_at).getTime() > Date.now() + 60_000) {
     return { provider: connection.provider, accessToken: decryptToken(connection.encrypted_access_token) };
   }
-  const { clientId, clientSecret, tenantId } = clientConfiguration(connection.provider);
+  const { clientId, clientSecret, tenantId } = await clientConfiguration(connection.provider);
   const endpoint = connection.provider === "google"
     ? "https://oauth2.googleapis.com/token"
     : `https://login.microsoftonline.com/${encodeURIComponent(tenantId!)}/oauth2/v2.0/token`;
