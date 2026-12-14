@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { mock } from "node:test";
-import { calendarApiRequest } from "./booking-calendars";
+import { calendarApiRequest, calendarPayload } from "./booking-calendars";
 
 const payload = {
   subject: "RideMatrix booking RM-1",
@@ -35,4 +35,23 @@ test("Google treats an already deleted event (410 Gone) as removed", async () =>
   } finally {
     fetchMock.mock.restore();
   }
+});
+
+test("calendar event title and details follow the passenger From/To layout", () => {
+  const payload = calendarPayload({
+    id: "b1", booking_id: "b1", reference: "RMB-000011", status: "Accepted", archived_at: null, driver_id: "d1",
+    service_date: "2026-12-14", service_time: "08:15", service_timezone: "Europe/London",
+    pickup: "Bournemouth Airport (BOH)", dropoff: "Chard TA20 1PZ",
+    passenger_name: "Neil Meston", passenger_phone: "+447768765920", flight_number: "FR8315",
+    adults: 2, children: 0, sports_equipment: 0, xl_baggage: 2, total_fare_amount: "121.00"
+  });
+  assert.equal(payload.subject, "Neil Meston From Bournemouth Airport (BOH) To Chard TA20 1PZ");
+  assert.equal(payload.location, "Bournemouth Airport (BOH)");
+  const content = payload.body.content;
+  assert.match(content, /Order No\.: RMB-000011/);
+  assert.match(content, /Flight number: FR8315/);
+  assert.match(content, /Passengers: 2/);
+  assert.match(content, /XL baggage: 2/);
+  assert.match(content, /Fare: £121\.00/);
+  assert.doesNotMatch(content, /Sports equipment/);
 });
