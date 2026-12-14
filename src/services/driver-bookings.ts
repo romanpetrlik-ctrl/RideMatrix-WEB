@@ -232,7 +232,7 @@ export async function getDriverWhatsAppSettings(driverId: string): Promise<{ pho
     [driverId]
   );
   const row = result.rows[0];
-  if (!row) throw new Error(`Driver profile ${driverId} is missing.`);
+  if (!row) return { phone: "", optedIn: false };
   return { phone: row.whatsapp_phone ?? "", optedIn: row.whatsapp_opt_in };
 }
 
@@ -247,12 +247,14 @@ export async function saveDriverWhatsAppSettings(input: {
   if (input.optedIn && !parsedPhone) throw new TypeError("Enter a WhatsApp number before opting in.");
   const updatedAt = new Date().toISOString();
   const result = await query(
-    `UPDATE driver_profiles
-        SET whatsapp_phone = $2, whatsapp_opt_in = $3, updated_at = $4
-      WHERE driver_id = $1`,
+    `INSERT INTO driver_profiles (driver_id, whatsapp_phone, whatsapp_opt_in, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $4)
+     ON CONFLICT (driver_id) DO UPDATE
+       SET whatsapp_phone = EXCLUDED.whatsapp_phone, whatsapp_opt_in = EXCLUDED.whatsapp_opt_in,
+           updated_at = EXCLUDED.updated_at`,
     [input.driverId, parsedPhone?.number ?? null, input.optedIn, updatedAt]
   );
-  if (!result.rowCount) throw new Error(`Driver profile ${input.driverId} is missing.`);
+  if (!result.rowCount) throw new Error(`Driver profile ${input.driverId} could not be saved.`);
 }
 
 export async function updateDriverBookingStatus(input: {
