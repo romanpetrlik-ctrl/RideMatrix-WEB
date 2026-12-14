@@ -275,7 +275,7 @@ async function refreshDriverToken(driverId: string): Promise<{ provider: Calenda
   return { provider: connection.provider, accessToken: token.access_token };
 }
 
-type BookingCalendarEvent = {
+export type BookingCalendarEvent = {
   id: string;
   booking_id: string;
   reference: string;
@@ -287,6 +287,14 @@ type BookingCalendarEvent = {
   service_timezone: string | null;
   pickup: string;
   dropoff: string;
+  passenger_name: string | null;
+  passenger_phone: string | null;
+  flight_number: string | null;
+  adults: number | null;
+  children: number | null;
+  sports_equipment: number | null;
+  xl_baggage: number | null;
+  total_fare_amount: string | number | null;
 };
 
 type StoredCalendarEvent = {
@@ -298,14 +306,37 @@ type StoredCalendarEvent = {
   external_event_id: string | null;
 };
 
-function calendarPayload(booking: BookingCalendarEvent) {
+export function calendarPayload(booking: BookingCalendarEvent) {
   const start = serviceLocalToUtc(booking.service_date, booking.service_time || "00:00");
   const end = new Date(start.getTime() + 60 * 60_000);
+  const passenger = booking.passenger_name?.trim() || "Passenger";
+  const passengers = (booking.adults ?? 0) + (booking.children ?? 0);
+  const fare = Number(booking.total_fare_amount);
+  const lines = [
+    `Order No.: ${booking.reference}`,
+    `Date & Time: ${booking.service_date} ${booking.service_time ?? ""}`.trimEnd(),
+    "",
+    "Pickup",
+    booking.pickup,
+    booking.flight_number ? `Flight number: ${booking.flight_number}` : null,
+    "",
+    "Drop off",
+    booking.dropoff,
+    "",
+    "Passenger details",
+    `Passenger: ${passenger}`,
+    passengers ? `Passengers: ${passengers}` : null,
+    booking.xl_baggage ? `XL baggage: ${booking.xl_baggage}` : null,
+    booking.sports_equipment ? `Sports equipment: ${booking.sports_equipment}` : null,
+    booking.passenger_phone ? `Contact number: ${booking.passenger_phone}` : null,
+    Number.isFinite(fare) && fare > 0 ? `Fare: £${fare.toFixed(2)}` : null
+  ].filter((line): line is string => line !== null);
   return {
-    subject: `RideMatrix booking ${booking.reference}`,
+    subject: `${passenger} From ${booking.pickup} To ${booking.dropoff}`,
+    location: booking.pickup,
     body: {
       contentType: "text",
-      content: `Pickup: ${booking.pickup}\nDestination: ${booking.dropoff}\nBooking reference: ${booking.reference}`
+      content: lines.join("\n")
     },
     start: { dateTime: start.toISOString(), timeZone: "UTC" },
     end: { dateTime: end.toISOString(), timeZone: "UTC" },
@@ -352,10 +383,11 @@ export async function calendarApiRequest(
       body: JSON.stringify(provider === "google" ? {
         summary: payload.subject,
         description: (payload.body as { content?: string }).content ?? "",
+        location: payload.location,
         start: payload.start,
         end: payload.end,
         visibility: "private"
-      } : { ...payload, sensitivity: "private" })
+      } : { ...payload, location: { displayName: payload.location }, sensitivity: "private" })
     } : {}),
     signal: AbortSignal.timeout(15_000)
   });
@@ -446,7 +478,9 @@ async function deleteStoredEvent(
 export async function syncBookingCalendars(limit = 250): Promise<number> {
   const bookings = await query<BookingCalendarEvent>(
     `SELECT id, id AS booking_id, reference, status, archived_at, driver_id,
-            service_date, service_time, service_timezone, pickup, dropoff
+            service_date, service_time, service_timezone, pickup, dropoff,
+            passenger_name, passenger_phone, flight_number, adults, children,
+            sports_equipment, xl_baggage, total_fare_amount
        FROM customer_bookings
       WHERE service_date::date >= CURRENT_DATE - 1
       ORDER BY service_date, service_time, id
