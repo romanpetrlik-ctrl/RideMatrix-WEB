@@ -2028,17 +2028,6 @@ button:visited,
   font-weight: 600;
 }
 
-.booking-dashboard__copy {
-  padding: 0.15rem 0.5rem;
-  border: 1px solid var(--rm-light-bronze);
-  border-radius: 4px;
-  background: #fff;
-  color: var(--rm-walnut);
-  font: inherit;
-  font-size: 0.82rem;
-  cursor: pointer;
-}
-
 .booking-dashboard__summary {
   position: relative;
   padding-left: 1rem;
