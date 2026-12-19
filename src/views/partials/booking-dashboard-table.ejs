@@ -26,7 +26,6 @@
               <span class="booking-dashboard__phone"><%= booking.passengerPhone.display %></span>
               <% if (booking.passengerPhone.telHref) { %><a href="<%= booking.passengerPhone.telHref %>">Call</a><% } %>
               <% if (booking.passengerPhone.whatsAppHref) { %><a href="<%= booking.passengerPhone.whatsAppHref %>" target="_blank" rel="noopener">WhatsApp</a><% } %>
-              <button type="button" class="booking-dashboard__copy" data-copy="<%= booking.passengerPhone.copyValue %>">Copy</button>
             </span>
             <% } %>
           </span>
@@ -162,21 +161,3 @@
     <% }) %>
   </div>
 </div>
-<script>
-  if (!window.bookingPhoneCopyReady) {
-    window.bookingPhoneCopyReady = true;
-    document.addEventListener("click", async (event) => {
-      const button = event.target.closest("[data-copy]");
-      if (!button) return;
-      event.preventDefault();
-      const label = button.textContent;
-      try {
-        await navigator.clipboard.writeText(button.dataset.copy);
-        button.textContent = "Copied";
-      } catch {
-        button.textContent = "Copy failed";
-      }
-      setTimeout(() => { button.textContent = label; }, 1500);
-    });
-  }
-</script>

@@ -2,21 +2,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { changeBookingStatus, compactStop, passengerPhoneContact } from "./booking-dashboard";
 
-test("passenger phone contact gives call, WhatsApp and copy values in E.164 form", () => {
+test("passenger phone contact gives display, call and WhatsApp values in E.164 form", () => {
   assert.deepEqual(passengerPhoneContact("+420 555 666 777"), {
     display: "+420 555 666 777",
     telHref: "tel:+420555666777",
-    whatsAppHref: "https://wa.me/420555666777",
-    copyValue: "+420555666777"
+    whatsAppHref: "https://wa.me/420555666777"
   });
 });
 
-test("passenger phone contact keeps an unparseable number copyable without call or WhatsApp links", () => {
+test("passenger phone contact keeps an unparseable number displayable without call or WhatsApp links", () => {
   assert.deepEqual(passengerPhoneContact("12"), {
     display: "12",
     telHref: null,
-    whatsAppHref: null,
-    copyValue: "12"
+    whatsAppHref: null
   });
   assert.equal(passengerPhoneContact("  "), null);
 });

@@ -7,13 +7,12 @@ import { enqueueWhatsAppBookingLifecycleNotification } from "./whatsapp-booking-
 import { formatFareTotal } from "./booking-pricing";
 import { formatEuropeanDate } from "./date-time-format";
 import { bookingPaymentIndicator, type BookingPaymentIndicator } from "./booking-display";
-import { getPhoneDisplayValue, getPhoneTelHref, getWhatsAppHref, normalizePhoneToE164 } from "./phone-numbers";
+import { getPhoneDisplayValue, getPhoneTelHref, getWhatsAppHref } from "./phone-numbers";
 
 export type PassengerPhoneContact = {
   display: string;
   telHref: string | null;
   whatsAppHref: string | null;
-  copyValue: string;
 };
 
 export function passengerPhoneContact(rawPhone: string | null | undefined): PassengerPhoneContact | null {
@@ -22,8 +21,7 @@ export function passengerPhoneContact(rawPhone: string | null | undefined): Pass
   return {
     display: getPhoneDisplayValue(raw) || raw,
     telHref: getPhoneTelHref(raw),
-    whatsAppHref: getWhatsAppHref(raw),
-    copyValue: normalizePhoneToE164(raw) || raw
+    whatsAppHref: getWhatsAppHref(raw)
   };
 }
 
