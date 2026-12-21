@@ -45,6 +45,9 @@
       <div class="system-status-bar__status" aria-label="System status">
         <span class="system-status-bar__status-dot" aria-hidden="true"></span>
         <span><%= systemStatusText %></span>
+        <% if (statusBarAccount.serverMonitorUrl) { %>
+          <a class="system-status-bar__monitor-link" href="<%= statusBarAccount.serverMonitorUrl %>" target="_blank" rel="noopener noreferrer">Server health</a>
+        <% } %>
       </div>
     </div>
 
