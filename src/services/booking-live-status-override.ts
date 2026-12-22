@@ -26,6 +26,54 @@ export function liveStatusOverrideTargets(currentStatus: string | null): Booking
  * The change is audited with the reason. Setting "Ride finished" also completes the booking when nothing else
  * blocks it, mirroring the driver flow, without e-mailing the customer. Passenger SMS and review requests are not sent.
  */
+/** A reset to "Not started" is allowed from any live step before the extras and completion steps. */
+export function liveStatusResetAllowed(currentStatus: string | null): boolean {
+  return currentStatus !== null && !EXTRAS_STATUSES.includes(currentStatus as BookingLiveStatus)
+    && currentStatus !== "Ride finished";
+}
+
+/**
+ * Returns the journey to "Not started" when the driver set a step by mistake. The change is audited with the reason
+ * and, like the override above, sends no passenger message. Extras and completed rides cannot be reset.
+ */
+export async function resetBookingLiveStatus(input: {
+  bookingId: string;
+  reason: string;
+  actorId: string;
+  actorEmail: string;
+  now?: Date;
+}): Promise<LiveStatusOverrideResult | "reset"> {
+  const reason = input.reason.trim();
+  if (!reason || reason.length > 500) return "reason-required";
+  const occurredAt = (input.now ?? new Date()).toISOString();
+
+  return withTransaction(async (client) => {
+    const found = await client.query<{
+      status: string;
+      archived_at: string | null;
+      driver_id: string | null;
+      live_status: string | null;
+    }>(
+      "SELECT status, archived_at, driver_id, live_status FROM customer_bookings WHERE id = $1 FOR UPDATE",
+      [input.bookingId]
+    );
+    const current = found.rows[0];
+    if (!current) return "not-found";
+    if (current.archived_at || current.status !== "Driver assigned" || !current.driver_id) return "not-changeable";
+    if (!liveStatusResetAllowed(current.live_status)) return "not-changeable";
+
+    await client.query("UPDATE customer_bookings SET live_status = NULL WHERE id = $1", [input.bookingId]);
+    await client.query(
+      `INSERT INTO booking_live_status_audit
+        (id, booking_id, previous_status, new_status, details, actor_user_id, actor_email, occurred_at)
+       VALUES ($1,$2,$3,NULL,$4::jsonb,$5,$6,$7)`,
+      [randomUUID(), input.bookingId, current.live_status,
+        JSON.stringify({ manualOverride: true, reset: true, reason }), input.actorId, input.actorEmail, occurredAt]
+    );
+    return "reset";
+  });
+}
+
 export async function overrideBookingLiveStatus(input: {
   bookingId: string;
   status: string;

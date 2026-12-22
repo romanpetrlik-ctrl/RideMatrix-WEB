@@ -72,11 +72,15 @@
       <% if (notice === "live-status-updated") { %>
         <section class="notice" role="status">Journey status set. The change is recorded in the status audit.</section>
       <% } %>
-      <% if (notice.startsWith("live-status-") && notice !== "live-status-updated") { %>
+      <% if (notice === "live-status-reset") { %>
+        <section class="notice" role="status">Journey status reset to Not started. The change is recorded in the status audit.</section>
+      <% } %>
+      <% if (notice.startsWith("live-status-") && !["live-status-updated", "live-status-reset"].includes(notice)) { %>
         <section class="notice notice--critical" role="alert"><%= {
           "live-status-reason-required": "Enter a reason (up to 500 characters) for the manual status change.",
           "live-status-not-changeable": "This status cannot be set now: the booking is not assigned to a driver, is closed or archived, or the status is not a later step. Extras and unpaid extras block Ride finished.",
-          "live-status-invalid-status": "Choose a valid journey status."
+          "live-status-invalid-status": "Choose a valid journey status.",
+          "live-status-reset-not-changeable": "The journey cannot be reset now: it is already Not started, the booking is not assigned or is closed, or extras or Ride finished are set."
         }[notice] ?? "The journey status could not be set." %></section>
       <% } %>
       <% if (notice === "fare-amended" || notice === "fare-amended-link-sent") { %>
@@ -253,6 +257,17 @@
               <input type="text" name="reason" maxlength="500" required>
             </label>
             <button type="submit">Set journey status</button>
+          </form>
+        <% } %>
+        <% if (canManageBooking && booking.driverName && booking.status === "Driver assigned" && !booking.archivedAt && liveStatusCanReset) { %>
+          <form class="form-grid" method="post" action="/bookings/<%= encodeURIComponent(booking.id) %>/live-status/reset">
+            <%- locals.csrfField || "" %>
+            <h3>Reset journey status to Not started</h3>
+            <p class="form-hint">Use this when a step was set by mistake. The reason is kept in the status audit. No passenger SMS or review request is sent.</p>
+            <label>Reason
+              <input type="text" name="reason" maxlength="500" required>
+            </label>
+            <button type="submit">Reset to Not started</button>
           </form>
         <% } %>
         <% if (booking.flightNumber || booking.dropoffFlightNumber) { %>

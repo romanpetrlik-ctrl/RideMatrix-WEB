@@ -76,6 +76,7 @@ async function withApp(
     resendNotification?: BookingsRouterOptions["resendNotification"];
     changeBookingServiceTime?: BookingsRouterOptions["changeBookingServiceTime"];
     overrideBookingLiveStatus?: BookingsRouterOptions["overrideBookingLiveStatus"];
+    resetBookingLiveStatus?: BookingsRouterOptions["resetBookingLiveStatus"];
     listPublicVehicleClasses?: BookingsRouterOptions["listPublicVehicleClasses"];
     loadOperatorBranding?: BookingsRouterOptions["loadOperatorBranding"];
     loadMinimumOnlineBookingNoticeHours?: BookingsRouterOptions["loadMinimumOnlineBookingNoticeHours"];
@@ -126,6 +127,7 @@ async function withApp(
     ...(options.changeBookingStatus ? { changeBookingStatus: options.changeBookingStatus } : {}),
     ...(options.changeBookingServiceTime ? { changeBookingServiceTime: options.changeBookingServiceTime } : {}),
     ...(options.overrideBookingLiveStatus ? { overrideBookingLiveStatus: options.overrideBookingLiveStatus } : {}),
+    ...(options.resetBookingLiveStatus ? { resetBookingLiveStatus: options.resetBookingLiveStatus } : {}),
     ...(options.resendNotification ? { resendNotification: options.resendNotification } : {}),
     listPublicVehicleClasses: options.listPublicVehicleClasses ?? (async () => reference().vehicleClasses),
     loadOperatorBranding: options.loadOperatorBranding ?? (async () => null),
@@ -1309,6 +1311,30 @@ test("a dispatcher's manual journey status needs a reason and maps the service r
       _csrf: token, status: "Arrived at pickup", reason: "Driver phone flat"
     }), { cookie });
     assert.equal(updated.headers.get("location"), "/bookings/booking-uuid?notice=live-status-updated");
+
+    const resetCalls: string[] = [];
+    await withApp({
+      csrf: true,
+      listDashboardBookings: async () => [],
+      resetBookingLiveStatus: async (input) => {
+        resetCalls.push(input.reason);
+        return "reset";
+      }
+    }, async (resetBaseUrl) => {
+      const resetPage = await fetch(`${resetBaseUrl}/bookings?view=upcoming`);
+      const resetHtml = await resetPage.text();
+      const resetCookie = resetPage.headers.get("set-cookie")?.split(";")[0] ?? "";
+      const resetToken = /name="_csrf" value="([^"]+)"/.exec(resetHtml)?.[1] ?? "";
+      const blankReason = await post(`${resetBaseUrl}/bookings/booking-uuid/live-status/reset`, new URLSearchParams({
+        _csrf: resetToken, reason: " "
+      }), { cookie: resetCookie });
+      assert.equal(blankReason.headers.get("location"), "/bookings/booking-uuid?notice=live-status-reason-required");
+      const reset = await post(`${resetBaseUrl}/bookings/booking-uuid/live-status/reset`, new URLSearchParams({
+        _csrf: resetToken, reason: "Wrong step"
+      }), { cookie: resetCookie });
+      assert.equal(reset.headers.get("location"), "/bookings/booking-uuid?notice=live-status-reset");
+      assert.deepEqual(resetCalls, ["Wrong step"]);
+    });
 
     const refused = await post(`${baseUrl}/bookings/booking-uuid/live-status`, new URLSearchParams({
       _csrf: token, status: "En route", reason: "Late"
