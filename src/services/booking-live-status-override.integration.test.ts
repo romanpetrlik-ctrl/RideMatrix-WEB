@@ -128,3 +128,25 @@ test("a dispatcher resets a mistaken journey step to Not started with a reason, 
   await query("UPDATE customer_bookings SET live_status = 'Ride finished' WHERE id = $1", [done]);
   assert.equal(await resetBookingLiveStatus({ bookingId: done, reason: "Mistake", ...by }), "not-changeable");
 });
+
+test("a reset queues the apology SMS to the lead passenger only when SMS is enabled", async () => {
+  const id = await assignedBooking();
+  await overrideBookingLiveStatus({ bookingId: id, status: "En route", reason: "Set", ...by });
+  await query("UPDATE sms_settings SET enabled = FALSE WHERE id = 1");
+  assert.equal(await resetBookingLiveStatus({ bookingId: id, reason: "Mistake", ...by }), "reset");
+  const disabled = await query("SELECT id FROM booking_delivery_outbox WHERE booking_id = $1 AND channel = 'sms' AND payload->>'correction' = 'true'", [id]);
+  assert.equal(disabled.rows.length, 0);
+
+  const enabledId = await assignedBooking();
+  await overrideBookingLiveStatus({ bookingId: enabledId, status: "En route", reason: "Set", ...by });
+  await query("UPDATE sms_settings SET enabled = TRUE WHERE id = 1");
+  assert.equal(await resetBookingLiveStatus({ bookingId: enabledId, reason: "Mistake", ...by }), "reset");
+  await query("UPDATE sms_settings SET enabled = FALSE WHERE id = 1");
+  const queued = await query<{ recipient_contact: string; payload: { customerName: string; operatorName: string } }>(
+    "SELECT recipient_contact, payload FROM booking_delivery_outbox WHERE booking_id = $1 AND channel = 'sms' AND payload->>'correction' = 'true'",
+    [enabledId]
+  );
+  assert.equal(queued.rows.length, 1);
+  assert.equal(queued.rows[0].recipient_contact, "447911123456");
+  assert.equal(queued.rows[0].payload.customerName, "Morgan");
+});

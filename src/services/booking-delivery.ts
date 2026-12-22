@@ -21,7 +21,7 @@ import {
   type WhatsAppBookingEventType
 } from "./whatsapp-booking-notifications";
 import { getOperatorBrandingSettings } from "./operator-branding";
-import { sendBookingSmsForStatus } from "./firetext-sms";
+import { sendBookingSmsForStatus, sendBookingSmsStatusCorrection } from "./firetext-sms";
 import { buildDriverIcs } from "./driver-ics";
 import { googleReviewEmail } from "./google-review-request";
 import { buildOnlineRequestAlertMessage, type OnlineBookingRequestAlert } from "./online-booking-alert";
@@ -453,12 +453,18 @@ export async function deliverPendingBookingMessages(limit = 50): Promise<number>
       } else if (row.channel === "email") {
         await sendBookingEmail(row);
       } else if (row.channel === "sms") {
-        const outcome = await sendBookingSmsForStatus({
-          bookingId: row.booking_id,
-          status: String(row.payload.status ?? ""),
-          recipient: row.recipient_contact,
-          eta: String(row.payload.eta ?? "")
-        });
+        const outcome = row.payload.correction === true
+          ? await sendBookingSmsStatusCorrection({
+            recipient: row.recipient_contact,
+            customerName: String(row.payload.customerName ?? "there"),
+            operatorName: String(row.payload.operatorName ?? "RideMatrix")
+          })
+          : await sendBookingSmsForStatus({
+            bookingId: row.booking_id,
+            status: String(row.payload.status ?? ""),
+            recipient: row.recipient_contact,
+            eta: String(row.payload.eta ?? "")
+          });
         if (outcome.state === "skipped") {
           await query(
             `UPDATE booking_delivery_outbox

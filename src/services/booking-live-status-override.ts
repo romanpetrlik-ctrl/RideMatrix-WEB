@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { withTransaction } from "../database/connection";
 import { BOOKING_LIVE_STATUSES, changeBookingStatus, type BookingLiveStatus } from "./booking-dashboard";
+import { enqueueSmsStatusCorrection } from "./firetext-sms";
+import { getOperatorBrandingSettings } from "./operator-branding";
 
 export type LiveStatusOverrideResult =
   | "updated"
@@ -33,8 +35,9 @@ export function liveStatusResetAllowed(currentStatus: string | null): boolean {
 }
 
 /**
- * Returns the journey to "Not started" when the driver set a step by mistake. The change is audited with the reason
- * and, like the override above, sends no passenger message. Extras and completed rides cannot be reset.
+ * Returns the journey to "Not started" when the driver set a step by mistake. The change is audited with the reason.
+ * The lead passenger gets an apology SMS asking them to ignore the earlier message, when SMS is enabled and they
+ * have a mobile number. Extras and completed rides cannot be reset.
  */
 export async function resetBookingLiveStatus(input: {
   bookingId: string;
@@ -53,8 +56,11 @@ export async function resetBookingLiveStatus(input: {
       archived_at: string | null;
       driver_id: string | null;
       live_status: string | null;
+      passenger_name: string | null;
+      passenger_phone: string | null;
     }>(
-      "SELECT status, archived_at, driver_id, live_status FROM customer_bookings WHERE id = $1 FOR UPDATE",
+      `SELECT status, archived_at, driver_id, live_status, passenger_name, passenger_phone
+         FROM customer_bookings WHERE id = $1 FOR UPDATE`,
       [input.bookingId]
     );
     const current = found.rows[0];
@@ -62,14 +68,24 @@ export async function resetBookingLiveStatus(input: {
     if (current.archived_at || current.status !== "Driver assigned" || !current.driver_id) return "not-changeable";
     if (!liveStatusResetAllowed(current.live_status)) return "not-changeable";
 
+    const eventId = randomUUID();
     await client.query("UPDATE customer_bookings SET live_status = NULL WHERE id = $1", [input.bookingId]);
     await client.query(
       `INSERT INTO booking_live_status_audit
         (id, booking_id, previous_status, new_status, details, actor_user_id, actor_email, occurred_at)
        VALUES ($1,$2,$3,NULL,$4::jsonb,$5,$6,$7)`,
-      [randomUUID(), input.bookingId, current.live_status,
+      [eventId, input.bookingId, current.live_status,
         JSON.stringify({ manualOverride: true, reset: true, reason }), input.actorId, input.actorEmail, occurredAt]
     );
+    const branding = await getOperatorBrandingSettings(client);
+    await enqueueSmsStatusCorrection(client, {
+      bookingId: input.bookingId,
+      eventKey: `${eventId}:reset`,
+      availableAt: occurredAt,
+      phone: current.passenger_phone,
+      customerName: (current.passenger_name ?? "").trim().split(/\s+/)[0] || "there",
+      operatorName: branding?.operatorName || "RideMatrix"
+    });
     return "reset";
   });
 }

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   renderSmsTemplate,
+  SMS_MAX_LENGTH,
+  SMS_STATUS_CORRECTION_TEMPLATE,
   sendFiretextSms,
   smsRecipientNumber,
   validateSmsSender,
@@ -44,4 +46,10 @@ test("Firetext rejection surfaces only the HTTP status, never the API key", asyn
     sendFiretextSms({ apiKey: "secret-key", from: "RideMatrix", to: "447911123456", message: "Hi" }, fakeFetch),
     (error: Error) => /HTTP 401/.test(error.message) && !error.message.includes("secret-key")
   );
+});
+
+test("status correction SMS fills the operator and first name and stays within one SMS", () => {
+  const message = renderSmsTemplate(SMS_STATUS_CORRECTION_TEMPLATE, { operatorName: "Example Airport Transfers", customerName: "Alain" });
+  assert.equal(message, "Example Airport Transfers: Hi Alain, we apologise for the SMS sent to you in previous booking status - it was sent by mistake. Please ignore it.");
+  assert.ok(message.length <= SMS_MAX_LENGTH);
 });

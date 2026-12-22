@@ -263,7 +263,7 @@
           <form class="form-grid" method="post" action="/bookings/<%= encodeURIComponent(booking.id) %>/live-status/reset">
             <%- locals.csrfField || "" %>
             <h3>Reset journey status to Not started</h3>
-            <p class="form-hint">Use this when a step was set by mistake. The reason is kept in the status audit. No passenger SMS or review request is sent.</p>
+            <p class="form-hint">Use this when a step was set by mistake. The reason is kept in the status audit. The lead passenger receives an apology SMS asking them to ignore the earlier message (when SMS is enabled and a mobile number is saved).</p>
             <label>Reason
               <input type="text" name="reason" maxlength="500" required>
             </label>
