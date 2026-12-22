@@ -26,7 +26,12 @@ import {
 } from "../services/api";
 import type { BookingRoute } from "../services/booking-routing";
 import { amendBookingFare as amendBookingFareRecord, parseFareTotal } from "../services/booking-fare-amendment";
-import { liveStatusOverrideTargets, overrideBookingLiveStatus as overrideBookingLiveStatusRecord } from "../services/booking-live-status-override";
+import {
+  liveStatusOverrideTargets,
+  liveStatusResetAllowed,
+  overrideBookingLiveStatus as overrideBookingLiveStatusRecord,
+  resetBookingLiveStatus as resetBookingLiveStatusRecord
+} from "../services/booking-live-status-override";
 import { changeBookingServiceTime as changeBookingServiceTimeRecord } from "../services/booking-service-time";
 import { changeBookingPaymentMethod as changeBookingPaymentMethodRecord } from "../services/booking-payment-method-change";
 import { markBookingPaidManually } from "../services/booking-manual-payment";
@@ -119,6 +124,7 @@ export type BookingsRouterOptions = {
   changeBookingStatus?: typeof changeBookingStatusRecord;
   amendBookingFare?: typeof amendBookingFareRecord;
   overrideBookingLiveStatus?: typeof overrideBookingLiveStatusRecord;
+  resetBookingLiveStatus?: typeof resetBookingLiveStatusRecord;
   changeBookingServiceTime?: typeof changeBookingServiceTimeRecord;
   changeBookingPaymentMethod?: typeof changeBookingPaymentMethodRecord;
   resendNotification?: typeof resendBookingNotification;
@@ -280,6 +286,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
   const changeSavedBookingStatus = options.changeBookingStatus ?? changeBookingStatusRecord;
   const amendSavedBookingFare = options.amendBookingFare ?? amendBookingFareRecord;
   const overrideLiveStatus = options.overrideBookingLiveStatus ?? overrideBookingLiveStatusRecord;
+  const resetLiveStatus = options.resetBookingLiveStatus ?? resetBookingLiveStatusRecord;
   const changeSavedBookingServiceTime = options.changeBookingServiceTime ?? changeBookingServiceTimeRecord;
   const changeSavedPaymentMethod = options.changeBookingPaymentMethod ?? changeBookingPaymentMethodRecord;
   const resendNotification = options.resendNotification ?? resendBookingNotification;
@@ -1311,6 +1318,21 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
     }
   });
 
+  router.post("/bookings/:bookingId/live-status/reset", requireAdminSession, amendRateLimit, csrfGuard, async (req, res, next) => {
+    try {
+      const actor = res.locals.bookingActor as BookingActor;
+      const bookingId = typeof req.params.bookingId === "string" ? req.params.bookingId : "";
+      const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+      const redirectBase = `/bookings/${encodeURIComponent(bookingId)}`;
+      if (!reason || reason.length > 500) return res.redirect(303, `${redirectBase}?notice=live-status-reason-required`);
+      const result = await resetLiveStatus({ bookingId, reason, actorId: actor.accountId, actorEmail: actor.email, now: options.now?.() });
+      if (result === "not-found") return res.status(404).render("pages/unavailable", { title: "Not found", appTitle: options.appTitle });
+      return res.redirect(303, `${redirectBase}?notice=${result === "reset" ? "live-status-reset" : "live-status-reset-not-changeable"}`);
+    } catch (error) {
+      return next(error);
+    }
+  });
+
   router.post("/bookings/:bookingId/service-time", requireAdminSession, amendRateLimit, csrfGuard, async (req, res, next) => {
     try {
       const actor = res.locals.bookingActor as BookingActor;
@@ -1526,7 +1548,8 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
         mapsBrowserApiKey: maps.browserApiKey ?? "",
         mapsMapId: maps.mapId ?? "",
         customerQuote: booking.price ? buildCustomerQuote(booking.price) : null,
-        liveStatusTargets: liveStatusOverrideTargets(booking.liveStatus)
+        liveStatusTargets: liveStatusOverrideTargets(booking.liveStatus),
+        liveStatusCanReset: liveStatusResetAllowed(booking.liveStatus)
       });
     } catch (error) {
       return next(error);

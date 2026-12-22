@@ -51,6 +51,52 @@ export function validateSmsTemplate(template: string): string {
   return trimmed;
 }
 
+export const SMS_STATUS_CORRECTION_TEMPLATE = "{{operatorName}}: Hi {{customerName}}, we apologise for the SMS sent to you in previous booking status - it was sent by mistake. Please ignore it.";
+
+/** Queues the apology sent when a dispatcher resets a journey status by mistake. Needs SMS enabled and a mobile number. */
+export async function enqueueSmsStatusCorrection(client: PoolClient, input: {
+  bookingId: string;
+  eventKey: string;
+  availableAt: string;
+  phone: string | null;
+  customerName: string;
+  operatorName: string;
+}): Promise<boolean> {
+  const recipient = smsRecipientNumber(input.phone);
+  if (!recipient) return false;
+  const settings = await client.query<{ enabled: boolean }>(`SELECT enabled FROM sms_settings WHERE id = 1`);
+  if (!settings.rows[0]?.enabled) return false;
+  const inserted = await client.query(
+    `INSERT INTO booking_delivery_outbox (
+       id, booking_id, event_type, event_key, recipient_type, channel,
+       recipient_name, recipient_contact, payload, available_at
+     ) VALUES ($1,$2,'live_status',$3,'lead_passenger','sms','Lead passenger',$4,$5::jsonb,$6)
+     ON CONFLICT (booking_id, event_type, event_key, recipient_type, channel, recipient_contact) DO NOTHING`,
+    [randomUUID(), input.bookingId, input.eventKey, recipient,
+      JSON.stringify({ correction: true, customerName: input.customerName, operatorName: input.operatorName }), input.availableAt]
+  );
+  return (inserted.rowCount ?? 0) > 0;
+}
+
+/** Sends the status correction apology. Returns the same outcome shape as sendBookingSmsForStatus. */
+export async function sendBookingSmsStatusCorrection(input: {
+  recipient: string;
+  customerName: string;
+  operatorName: string;
+}): Promise<{ state: "sent" } | { state: "skipped"; reason: string }> {
+  const settings = await query<{ enabled: boolean; sender: string }>(`SELECT enabled, sender FROM sms_settings WHERE id = 1`);
+  if (!settings.rows[0]?.enabled) return { state: "skipped", reason: "SMS is disabled." };
+  const message = renderSmsTemplate(SMS_STATUS_CORRECTION_TEMPLATE, {
+    operatorName: input.operatorName,
+    customerName: input.customerName
+  });
+  if (message.length > SMS_MAX_LENGTH) throw new TypeError(`Status correction SMS is ${message.length} characters; the limit is ${SMS_MAX_LENGTH}.`);
+  const apiKey = await getFiretextApiKey();
+  if (!apiKey) throw new Error("SMS is enabled but no Firetext API key is saved.");
+  await sendFiretextSms({ apiKey, from: settings.rows[0].sender, to: input.recipient, message });
+  return { state: "sent" };
+}
+
 /** Returns an E.164 UK mobile number without the leading "+", as Firetext expects, or null when not a mobile. */
 export function smsRecipientNumber(value: string | null | undefined): string | null {
   const text = String(value ?? "").trim();

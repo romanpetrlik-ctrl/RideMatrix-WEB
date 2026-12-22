@@ -3108,6 +3108,20 @@ export const MIGRATIONS: Migration[] = [
       INSERT INTO driver_google_calendar_settings (id)
       VALUES (1) ON CONFLICT (id) DO NOTHING;
     `
+  },
+  {
+    id: "0084_live_status_reset_audit",
+    sql: `
+      ALTER TABLE booking_live_status_audit ALTER COLUMN new_status DROP NOT NULL;
+      ALTER TABLE booking_live_status_audit DROP CONSTRAINT IF EXISTS booking_live_status_audit_new_status_check;
+      ALTER TABLE booking_live_status_audit
+        ADD CONSTRAINT booking_live_status_audit_new_status_check
+        CHECK (new_status IS NULL OR new_status IN (
+          'En route', 'Waiting near pickup', 'Arrived at pickup', 'Passenger on board',
+          'Journey started', 'On break', 'Resume journey', 'Arrived at destination',
+          'Extras payable', 'Extras paid', 'Ride finished'
+        ));
+    `
   }
 ];
 
