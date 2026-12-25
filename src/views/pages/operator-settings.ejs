@@ -115,10 +115,18 @@
       ].forEach(([addressType, heading, address]) => { %>
         <section class="panel rm-card">
           <h2><%= heading %></h2>
-          <form method="post" action="/settings/operator">
+          <form method="post" action="/settings/operator"<% if (addressType === "operational") { %> data-setup-address-form data-address-autocomplete-browser-key="<%= mapBrowserApiKey %>"<% } %>>
             <%- locals.csrfField || "" %>
             <input type="hidden" name="section" value="address" />
             <input type="hidden" name="addressType" value="<%= addressType %>" />
+            <% if (addressType === "operational") { %>
+              <div class="form-field">
+                <label for="operationalPlaceSearch">Search for the operational address in the UK</label>
+                <input id="operationalPlaceSearch" type="search" autocomplete="off" value="<%= address.formattedAddress || "" %>" aria-describedby="operationalPlaceStatus" />
+                <div data-place-autocomplete-host hidden></div>
+                <p id="operationalPlaceStatus" class="form-hint" role="status" aria-live="polite">Select a Google Places result to verify the address and coordinates for dead mileage.</p>
+              </div>
+            <% } %>
             <div class="form-field">
               <label for="<%= addressType %>-formattedAddress">Formatted address</label>
               <input id="<%= addressType %>-formattedAddress" name="formattedAddress" value="<%= address.formattedAddress || "" %>" />
@@ -136,15 +144,15 @@
               ["countryName", "Country name *", address.countryName || "", true]
             ].forEach(([fieldName, fieldLabel, fieldValue, required]) => { %>
               <div class="form-field">
-                <label for="<%= addressType %>-<%= fieldName %>"><%= fieldLabel %></label>
-                <input id="<%= addressType %>-<%= fieldName %>" name="<%= fieldName %>" <%= fieldName === "countryCode" ? 'maxlength="2"' : "" %> <%= required ? "required" : "" %> value="<%= fieldValue %>" />
+                <label for="<%= fieldId(addressType, fieldName) %>"><%= fieldLabel %></label>
+                <input id="<%= fieldId(addressType, fieldName) %>" name="<%= fieldName %>" <%= fieldName === "countryCode" ? 'maxlength="2"' : "" %> <%= required ? "required" : "" %> value="<%= fieldValue %>" />
               </div>
             <% }) %>
             <% if (addressType === "operational") { %>
-              <input type="hidden" name="latitude" value="<%= address.latitude ?? "" %>" />
-              <input type="hidden" name="longitude" value="<%= address.longitude ?? "" %>" />
-              <input type="hidden" name="providerName" value="<%= address.providerName || "" %>" />
-              <input type="hidden" name="providerPlaceId" value="<%= address.providerPlaceId || "" %>" />
+              <input type="hidden" id="latitude" name="latitude" value="<%= address.latitude ?? "" %>" />
+              <input type="hidden" id="longitude" name="longitude" value="<%= address.longitude ?? "" %>" />
+              <input type="hidden" id="providerName" name="providerName" value="<%= address.providerName || "" %>" />
+              <input type="hidden" id="providerPlaceId" name="providerPlaceId" value="<%= address.providerPlaceId || "" %>" />
               <p class="form-hint">Coordinates are kept only while the stored place is still verified. Saving an edited address without a verified place clears dead-mileage coordinates.</p>
             <% } else { %>
               <input type="hidden" name="latitude" value="" />
@@ -154,6 +162,8 @@
           </form>
         </section>
       <% }) %>
+      <script src="/js/google-map-preview.js" defer></script>
+      <script src="/js/setup-address-autocomplete.js" defer></script>
 
       <section class="panel rm-card">
         <h2>PHO licence</h2>
