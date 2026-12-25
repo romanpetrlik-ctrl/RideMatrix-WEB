@@ -4679,27 +4679,12 @@ button:visited,
   background: rgba(0, 0, 0, 0.45);
 }
 
-@media (min-width: 80rem) {
-  .airport-fees__form {
-    grid-template-columns: minmax(12rem, 1fr) minmax(25rem, 2fr) minmax(25rem, 2fr) max-content;
-    align-items: start;
-    gap: 0.75rem;
-  }
-
-  .airport-fees__actions {
-    align-self: center;
-  }
+.airport-fees__form > .airport-fees__operation {
+  width: 100%;
 }
 
-@media (min-width: 52.01rem) and (max-width: 79.99rem) {
-  .airport-fees__form {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .airport-fees__form > .airport-fees__field,
-  .airport-fees__form > .airport-fees__actions {
-    grid-column: 1 / -1;
-  }
+.airport-fees__actions {
+  justify-content: flex-start;
 }
 
 @media (max-width: 40rem) {
