@@ -625,3 +625,19 @@ test("an excluded airport still blocks the return discount for a customer with a
   );
   assert.equal(price.lines.some((line) => line.label.startsWith("Return ride discount")), false);
 });
+
+test("the congestion zone risk fee follows the operator amount and applies only when the route enters the CC zone", () => {
+  const risk = { congestionZoneRiskSurcharge: { enabled: true, amount: "7.50" } };
+  const inZone = priceBooking(inputs(), context({
+    configuration: risk,
+    route: route("12", { zones: [zoneHit("london-congestion-charge", "Congestion Charge zone")] })
+  }));
+  assert.equal(one(inZone.lines, "congestion-zone-risk-fee").amount, "7.50");
+  const outside = priceBooking(inputs(), context({ configuration: risk, route: route("12") }));
+  assert.equal(outside.lines.some((line) => line.type === "congestion-zone-risk-fee"), false);
+  const disabled = priceBooking(inputs(), context({
+    configuration: { congestionZoneRiskSurcharge: { enabled: false, amount: "7.50" } },
+    route: route("12", { zones: [zoneHit("london-congestion-charge", "Congestion Charge zone")] })
+  }));
+  assert.equal(disabled.lines.some((line) => line.type === "congestion-zone-risk-fee"), false);
+});

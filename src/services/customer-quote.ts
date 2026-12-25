@@ -30,6 +30,7 @@ const CUSTOMER_LINE_TYPES: ReadonlySet<PriceLineType> = new Set<PriceLineType>([
   "poi-fee",
   "toll",
   "road-charge",
+  "congestion-zone-risk-fee",
   "time-surcharge"
 ]);
 
