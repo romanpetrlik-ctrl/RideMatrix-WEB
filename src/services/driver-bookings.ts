@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { parsePhoneNumberFromString } from "libphonenumber-js";
 import { query, withTransaction } from "../database/connection";
+import { recordAuditEvent } from "./audit-log";
 import { BOOKING_LIVE_STATUSES, changeBookingStatus, type BookingLiveStatus } from "./booking-dashboard";
 import { loadSendableWhatsAppSettings } from "./whatsapp-booking-notifications";
 import { enqueueSmsLiveStatus } from "./firetext-sms";
@@ -361,6 +362,15 @@ export async function updateDriverBookingStatus(input: {
        VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8)`,
       [eventId, input.bookingId, current.live_status, input.status, JSON.stringify(details), input.driverId, input.actorEmail, occurredAt]
     );
+    await recordAuditEvent(client, {
+      category: "driver_ride",
+      eventType: "live_status",
+      summary: `Journey ${current.live_status ?? "Not started"} → ${input.status}`,
+      actorEmail: input.actorEmail,
+      bookingId: input.bookingId,
+      details,
+      occurredAt: new Date(occurredAt)
+    });
     await client.query(
       `UPDATE customer_bookings
           SET live_status = $2,

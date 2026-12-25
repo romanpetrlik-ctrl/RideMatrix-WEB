@@ -1,5 +1,6 @@
 import { query, withTransaction } from "../database/connection";
 import { formatEuropeanServiceDateTime } from "./date-time-format";
+import { recordAuditEvent } from "./audit-log";
 import { changeBookingStatus } from "./booking-dashboard";
 import { formatFareTotal } from "./booking-pricing";
 import { scheduleEventKey } from "./booking-schedule";
@@ -136,6 +137,13 @@ async function cancelForUnpaidPayment(bookingId: string): Promise<boolean> {
           AND delivery_status IN ('pending', 'failed')`,
       [bookingId]
     );
+    await recordAuditEvent(client, {
+      category: "booking",
+      eventType: "payment_expired",
+      summary: `Payment link not paid by the payment deadline (previous payment status: ${booking.payment_status}); booking cancelled automatically.`,
+      actorEmail: "booking-integrations@system.invalid",
+      bookingId
+    });
     return true;
   });
 }

@@ -3123,6 +3123,36 @@ export const MIGRATIONS: Migration[] = [
         ));
     `
   }
+  ,{
+    id: "0085_unified_audit_log",
+    sql: `
+      CREATE TABLE IF NOT EXISTS audit_log (
+        id TEXT PRIMARY KEY,
+        occurred_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        category TEXT NOT NULL CHECK (category IN ('booking', 'driver_ride', 'customer', 'account', 'system')),
+        event_type TEXT NOT NULL CHECK (btrim(event_type) <> ''),
+        booking_id TEXT REFERENCES customer_bookings(id),
+        actor_email TEXT NOT NULL,
+        summary TEXT NOT NULL CHECK (btrim(summary) <> ''),
+        details JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(details) = 'object')
+      );
+      CREATE INDEX IF NOT EXISTS idx_audit_log_booking ON audit_log (booking_id, occurred_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_audit_log_category ON audit_log (category, occurred_at DESC);
+      CREATE OR REPLACE FUNCTION rm_reject_audit_log_mutation() RETURNS trigger AS $$
+      BEGIN
+        -- Only the retention job may delete rows, and only inside its own transaction.
+        IF TG_OP = 'DELETE' AND current_setting('ridematrix.audit_retention', true) = 'on' THEN
+          RETURN OLD;
+        END IF;
+        RAISE EXCEPTION 'Audit log entries are append-only.';
+      END;
+      $$ LANGUAGE plpgsql;
+      DROP TRIGGER IF EXISTS audit_log_append_only ON audit_log;
+      CREATE TRIGGER audit_log_append_only
+        BEFORE UPDATE OR DELETE ON audit_log
+        FOR EACH ROW EXECUTE FUNCTION rm_reject_audit_log_mutation();
+    `
+  }
 ];
 
 async function ensureMigrationsTable(client: Queryable): Promise<void> {

@@ -1,7 +1,8 @@
 import type { PoolClient } from "pg";
 import { randomUUID } from "node:crypto";
 import { parsePhoneNumberFromString } from "libphonenumber-js";
-import { query } from "../database/connection";
+import { query, withTransaction } from "../database/connection";
+import { recordAuditEvent } from "./audit-log";
 import { BOOKING_LIVE_STATUSES } from "./booking-dashboard";
 import {
   decryptIntegrationConfig,
@@ -177,6 +178,12 @@ export async function saveSmsSettings(input: {
       [item.status, item.enabled, item.template]
     );
   }
+  await withTransaction((client) => recordAuditEvent(client, {
+    category: "system",
+    eventType: "sms_settings_saved",
+    summary: `SMS settings saved: ${input.enabled ? "enabled" : "disabled"}, sender ${sender}${newKey ? ", API key replaced" : ""}`,
+    actorEmail: input.actorEmail
+  }));
 }
 
 async function getFiretextApiKey(): Promise<string | null> {

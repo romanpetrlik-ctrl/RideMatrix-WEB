@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { withTransaction } from "../database/connection";
 import { BOOKING_LIVE_STATUSES, changeBookingStatus, type BookingLiveStatus } from "./booking-dashboard";
+import { recordAuditEvent } from "./audit-log";
 import { enqueueSmsStatusCorrection } from "./firetext-sms";
 import { getOperatorBrandingSettings } from "./operator-branding";
 
@@ -77,6 +78,14 @@ export async function resetBookingLiveStatus(input: {
       [eventId, input.bookingId, current.live_status,
         JSON.stringify({ manualOverride: true, reset: true, reason }), input.actorId, input.actorEmail, occurredAt]
     );
+    await recordAuditEvent(client, {
+      category: "driver_ride",
+      eventType: "live_status_reset",
+      summary: `Dispatcher reset journey ${current.live_status ?? "Not started"} → Not started: ${reason}`,
+      actorEmail: input.actorEmail,
+      bookingId: input.bookingId,
+      occurredAt: new Date(occurredAt)
+    });
     const branding = await getOperatorBrandingSettings(client);
     await enqueueSmsStatusCorrection(client, {
       bookingId: input.bookingId,
@@ -131,6 +140,14 @@ export async function overrideBookingLiveStatus(input: {
       [randomUUID(), input.bookingId, current.live_status, status,
         JSON.stringify({ manualOverride: true, reason }), input.actorId, input.actorEmail, occurredAt]
     );
+    await recordAuditEvent(client, {
+      category: "driver_ride",
+      eventType: "live_status_override",
+      summary: `Dispatcher set journey ${current.live_status ?? "Not started"} → ${status}: ${reason}`,
+      actorEmail: input.actorEmail,
+      bookingId: input.bookingId,
+      occurredAt: new Date(occurredAt)
+    });
     if (status === "Ride finished") {
       await changeBookingStatus({
         bookingId: input.bookingId,
