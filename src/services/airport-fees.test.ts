@@ -22,7 +22,8 @@ function validForm() {
     pickupTimeReference: "ALT",
     pickupDeferredPolicy: "no",
     pickupDeferredMinutes: "0",
-    pickupFeeCoveredMinutes: "30"
+    pickupFeeCoveredMinutes: "30",
+    excludeFromReturnDiscount: "no"
   };
 }
 
@@ -168,6 +169,7 @@ test("pick-up timing rule describes the complete relative window without changin
     pickupDeferredEnabled: true,
     pickupDeferredMinutes: 30,
     pickupFeeCoveredMinutes: 30,
+    excludedFromReturnDiscount: false,
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z"
   };

@@ -61,6 +61,7 @@ function managedAirport(overrides: Partial<AirportFeeRecord> = {}): AirportFeeRe
     pickupDeferredEnabled: false,
     pickupDeferredMinutes: 0,
     pickupFeeCoveredMinutes: 10,
+    excludedFromReturnDiscount: false,
     createdAt: "2026-11-01T00:00:00.000Z",
     updatedAt: "2026-11-01T00:00:00.000Z",
     ...overrides

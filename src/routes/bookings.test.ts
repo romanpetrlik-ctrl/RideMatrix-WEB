@@ -28,7 +28,7 @@ const airport: AirportFeeRecord = {
   id: "airport-x", displayName: "Airport X", dropoffPlaceId: "d", dropoffLocationLabel: "Departures", dropoffLatitude: 51.47,
   dropoffLongitude: -0.45, dropoffFee: "6.00", pickupPlaceId: "p", pickupLocationLabel: "Arrivals", pickupLatitude: 51.471,
   pickupLongitude: -0.451, pickupFee: "7.00", pickupTimeReference: "ALT", pickupDeferredEnabled: false, pickupDeferredMinutes: null,
-  pickupFeeCoveredMinutes: 60, createdAt: timestamp, updatedAt: timestamp
+  pickupFeeCoveredMinutes: 60, excludedFromReturnDiscount: false, createdAt: timestamp, updatedAt: timestamp
 };
 const managers: BookingManagerCandidate[] = [
   { customerId: "cust-a", name: "Alex Example", phone: "+44 7700 900001", email: "alex@example.test", company: null, isBusiness: false },
