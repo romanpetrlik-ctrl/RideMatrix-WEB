@@ -21,7 +21,14 @@ export type VerifiedOperationalPlace = {
 export type OperationalPlaceVerification =
   | { status: "verified"; address: VerifiedOperationalPlace }
   | { status: "outside_uk" }
-  | { status: "unverified" };
+  | { status: "unverified"; reason?: OperationalUnverifiedReason };
+
+export type OperationalUnverifiedReason =
+  | "no-place-id"
+  | "api-key-missing"
+  | "google-error"
+  | "timeout-or-network"
+  | "incomplete-place";
 
 type PlacesResponse = {
   formattedAddress?: unknown;
@@ -112,7 +119,8 @@ export async function verifyGoogleOperationalPlace(
 ): Promise<OperationalPlaceVerification> {
   const normalizedPlaceId = text(placeId);
   const apiKey = text(options.apiKey ?? readMapConfiguration().serverApiKey);
-  if (!normalizedPlaceId || !apiKey) return { status: "unverified" };
+  if (!normalizedPlaceId) return { status: "unverified", reason: "no-place-id" };
+  if (!apiKey) return { status: "unverified", reason: "api-key-missing" };
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), Math.max(1, options.timeoutMs ?? 5000));
@@ -125,15 +133,15 @@ export async function verifyGoogleOperationalPlace(
         "X-Goog-FieldMask": "formattedAddress,displayName,addressComponents,location"
       }
     });
-    if (!response.ok) return { status: "unverified" };
+    if (!response.ok) return { status: "unverified", reason: "google-error" };
     const place = await response.json() as PlacesResponse;
     const countryCode = component(place, "country", "shortText").toUpperCase();
     if (countryCode && countryCode !== "GB") return { status: "outside_uk" };
     const address = verifiedAddress(normalizedPlaceId, place);
-    return address ? { status: "verified", address } : { status: "unverified" };
+    return address ? { status: "verified", address } : { status: "unverified", reason: "incomplete-place" };
   } catch (error) {
     console.warn("[google-places] Place verification failed.", error instanceof Error ? error.message : "unknown error");
-    return { status: "unverified" };
+    return { status: "unverified", reason: "timeout-or-network" };
   } finally {
     clearTimeout(timeout);
   }

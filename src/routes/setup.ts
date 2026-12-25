@@ -432,7 +432,7 @@ export function createSetupRouter(options: SetupRouterOptions): Router {
         return res.status(403).render("pages/unavailable", { title: "Unavailable", appTitle: options.appTitle });
       }
 
-      const coordinatesVerified = await saveOperatorAddress(toActor(session), {
+      const { verified: coordinatesVerified } = await saveOperatorAddress(toActor(session), {
         addressType: "operational",
         formattedAddress: normalizeText(req.body.formattedAddress),
         houseNameNumber: normalizeOptionalText(req.body.houseNameNumber),
