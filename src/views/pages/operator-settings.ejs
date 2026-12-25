@@ -115,9 +115,41 @@
         </form>
       </section>
 
+      <section class="panel rm-card">
+        <h2>PHO licence</h2>
+        <p><strong>Status:</strong> <%= licence ? licence.status : "not set up" %></p>
+        <% if (licenceReason) { %><p class="notice notice--warning" role="status"><%= licenceReason %></p><% } %>
+        <form method="post" action="/settings/operator">
+          <%- locals.csrfField || "" %>
+          <input type="hidden" name="section" value="licence" />
+          <div class="form-field">
+            <label for="licenceNumber">PHO licence number *</label>
+            <input id="licenceNumber" name="licenceNumber" required value="<%= licence ? licence.licenceNumber : "" %>" />
+          </div>
+          <div class="form-field">
+            <label for="licensingAuthorityId">Licensing authority *</label>
+            <select id="licensingAuthorityId" name="licensingAuthorityId" required>
+              <option value="">Select authority</option>
+              <% authorities.forEach((authority) => { %>
+                <option value="<%= authority.id %>" <%= licence && licence.licensingAuthorityId === authority.id ? "selected" : "" %>><%= authority.name %></option>
+              <% }) %>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="validFrom">Licence valid from *</label>
+            <input id="validFrom" name="validFrom" type="date" required value="<%= licence ? licence.validFrom : "" %>" />
+          </div>
+          <div class="form-field">
+            <label for="validTo">Licence valid to</label>
+            <input id="validTo" name="validTo" type="date" value="<%= licence && licence.validTo ? licence.validTo : "" %>" />
+          </div>
+          <button class="button" type="submit">Save licence</button>
+        </form>
+      </section>
+
       <% [
-        ["registered_pho", "Registered PHO address", registered],
-        ["operational", "Operational address", operational]
+        ["operational", "Operational address", operational],
+        ["registered_pho", "Registered PHO address", registered]
       ].forEach(([addressType, heading, address]) => { %>
         <section class="panel rm-card">
           <h2><%= heading %></h2>
@@ -171,38 +203,6 @@
       <% }) %>
       <script src="/js/google-map-preview.js" defer></script>
       <script src="/js/setup-address-autocomplete.js" defer></script>
-
-      <section class="panel rm-card">
-        <h2>PHO licence</h2>
-        <p><strong>Status:</strong> <%= licence ? licence.status : "not set up" %></p>
-        <% if (licenceReason) { %><p class="notice notice--warning" role="status"><%= licenceReason %></p><% } %>
-        <form method="post" action="/settings/operator">
-          <%- locals.csrfField || "" %>
-          <input type="hidden" name="section" value="licence" />
-          <div class="form-field">
-            <label for="licenceNumber">PHO licence number *</label>
-            <input id="licenceNumber" name="licenceNumber" required value="<%= licence ? licence.licenceNumber : "" %>" />
-          </div>
-          <div class="form-field">
-            <label for="licensingAuthorityId">Licensing authority *</label>
-            <select id="licensingAuthorityId" name="licensingAuthorityId" required>
-              <option value="">Select authority</option>
-              <% authorities.forEach((authority) => { %>
-                <option value="<%= authority.id %>" <%= licence && licence.licensingAuthorityId === authority.id ? "selected" : "" %>><%= authority.name %></option>
-              <% }) %>
-            </select>
-          </div>
-          <div class="form-field">
-            <label for="validFrom">Licence valid from *</label>
-            <input id="validFrom" name="validFrom" type="date" required value="<%= licence ? licence.validFrom : "" %>" />
-          </div>
-          <div class="form-field">
-            <label for="validTo">Licence valid to</label>
-            <input id="validTo" name="validTo" type="date" value="<%= licence && licence.validTo ? licence.validTo : "" %>" />
-          </div>
-          <button class="button" type="submit">Save licence</button>
-        </form>
-      </section>
 
       <section class="panel rm-card">
         <h2>Licence document</h2>
