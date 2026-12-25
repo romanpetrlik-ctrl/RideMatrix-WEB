@@ -5996,7 +5996,22 @@ main.public-booking-page .new-booking-columns {
 }
 
 .operator-settings {
-  max-width: 56rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.operator-settings > header,
+.operator-settings > .notice,
+.operator-settings > .notice--critical {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 52rem) {
+  .operator-settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .operator-settings .panel {
