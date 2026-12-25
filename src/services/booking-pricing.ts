@@ -327,11 +327,18 @@ function activeCustomerDiscount(value: string | null | undefined): string | null
   return value && Number(value) > 0 ? value : null;
 }
 
+/** True when the pick-up or drop-off managed airport is ticked "Exclude from the return ride discount". */
+function returnDiscountExcludedByAirport(inputs: BookingPricingInputs, context: BookingPricingContext): boolean {
+  return [inputs.stops.pickup, inputs.stops.dropoff].some((stop) => stop.kind === "airport" && Boolean(stop.managedId)
+    && context.airports.some((airport) => airport.id === stop.managedId && airport.excludedFromReturnDiscount));
+}
+
 function discountLine(inputs: BookingPricingInputs, context: BookingPricingContext, ride: PriceLine): PriceLine {
   const customerDiscount = activeCustomerDiscount(inputs.customerDiscountPercentage);
   const floor = minimumFareFloor(matchingMinimumFareRules(inputs, context));
   const returnDiscount = context.configuration.returnRideDiscount;
-  if (!customerDiscount && inputs.journeyLeg === "return" && returnDiscount?.enabled) {
+  if (!customerDiscount && inputs.journeyLeg === "return" && returnDiscount?.enabled
+    && !returnDiscountExcludedByAirport(inputs, context)) {
     const percentage = returnDiscount.percentage;
     const label = `Return ride discount (${percentage}%)`;
     const source = { source: "return-ride-discount", discountPercentage: percentage };

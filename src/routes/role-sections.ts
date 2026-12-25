@@ -234,7 +234,8 @@ const emptyAirportFeeForm: AirportFeeFormValues = {
   pickupTimeReference: "",
   pickupDeferredPolicy: "",
   pickupDeferredMinutes: "",
-  pickupFeeCoveredMinutes: ""
+  pickupFeeCoveredMinutes: "",
+  excludeFromReturnDiscount: "no"
 };
 
 function escapeHtml(value: string): string {

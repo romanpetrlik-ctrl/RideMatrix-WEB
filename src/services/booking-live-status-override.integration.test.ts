@@ -36,7 +36,8 @@ before(async () => {
     id: "", displayName: "Test Airport", dropoffPlaceId: "drop-place", dropoffLocationLabel: "Departures", dropoffLatitude: "51.47",
     dropoffLongitude: "-0.45", dropoffFee: "0.00", pickupPlaceId: "pick-place", pickupLocationLabel: "Arrivals", pickupLatitude: "51.471",
     pickupLongitude: "-0.451", pickupFee: "7.00", pickupTimeReference: "ALT", pickupDeferredPolicy: "no", pickupDeferredMinutes: "0",
-    pickupFeeCoveredMinutes: "60"
+    pickupFeeCoveredMinutes: "60",
+    excludeFromReturnDiscount: "no"
   }, actor);
   assert.ok(airport);
   airportId = airport.id;

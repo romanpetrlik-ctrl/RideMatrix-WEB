@@ -3153,6 +3153,13 @@ export const MIGRATIONS: Migration[] = [
         FOR EACH ROW EXECUTE FUNCTION rm_reject_audit_log_mutation();
     `
   }
+  ,{
+    id: "0086_airport_exclude_return_discount",
+    sql: `
+      ALTER TABLE airport_fee_configurations
+        ADD COLUMN IF NOT EXISTS exclude_from_return_discount BOOLEAN NOT NULL DEFAULT FALSE;
+    `
+  }
 ];
 
 async function ensureMigrationsTable(client: Queryable): Promise<void> {

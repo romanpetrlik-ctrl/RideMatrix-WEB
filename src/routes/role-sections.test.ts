@@ -121,6 +121,7 @@ function createMemoryAirportFeeStore(): { store: AirportFeeStore; reset: () => v
     pickupDeferredEnabled: values.pickupDeferredPolicy === "yes" ? true : values.pickupDeferredPolicy === "no" ? false : null,
     pickupDeferredMinutes: values.pickupDeferredMinutes ? Number(values.pickupDeferredMinutes) : null,
     pickupFeeCoveredMinutes: values.pickupFeeCoveredMinutes ? Number(values.pickupFeeCoveredMinutes) : null,
+    excludedFromReturnDiscount: values.excludeFromReturnDiscount === "yes",
     createdAt: "2026-11-04T00:00:00.000Z",
     updatedAt: "2026-11-04T00:00:00.000Z"
   });
@@ -999,7 +1000,8 @@ describe("role workspaces authorize against the /auth/session role contract", ()
         pickupTimeReference: "AGA",
         pickupDeferredPolicy: "yes",
         pickupDeferredMinutes: "30",
-        pickupFeeCoveredMinutes: "30"
+        pickupFeeCoveredMinutes: "30",
+        excludeFromReturnDiscount: "no"
       };
       const submit = (values: Record<string, string>, url = airportPath) => fetch(`${baseUrl}${url}`, {
         method: "POST",
@@ -1078,7 +1080,8 @@ describe("role workspaces authorize against the /auth/session role contract", ()
         pickupTimeReference: null,
         pickupDeferredEnabled: null,
         pickupDeferredMinutes: null,
-        pickupFeeCoveredMinutes: null
+        pickupFeeCoveredMinutes: null,
+        excludedFromReturnDiscount: false
       });
       const legacyEdit = await fetch(`${baseUrl}${airportPath}?edit=legacy-airport`, { headers });
       const legacyBody = await legacyEdit.text();
@@ -1822,6 +1825,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
       pickupDeferredEnabled: false,
       pickupDeferredMinutes: 0,
       pickupFeeCoveredMinutes: 10,
+      excludedFromReturnDiscount: false,
       createdAt: "2026-11-01T00:00:00.000Z",
       updatedAt: "2026-11-01T00:00:00.000Z"
     };
@@ -1944,6 +1948,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
       pickupDeferredEnabled: false,
       pickupDeferredMinutes: 0,
       pickupFeeCoveredMinutes: 10,
+      excludedFromReturnDiscount: false,
       createdAt: "2026-11-01T00:00:00.000Z",
       updatedAt: "2026-11-01T00:00:00.000Z"
     });
@@ -2130,7 +2135,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     id, displayName,
     dropoffPlaceId: "google-dropoff", dropoffLocationLabel: "Google drop-off label", dropoffLatitude: 0, dropoffLongitude: 0, dropoffFee: "0.00",
     pickupPlaceId: "google-pickup", pickupLocationLabel: "Google pickup label", pickupLatitude: 1, pickupLongitude: 1, pickupFee: "0.00",
-    pickupTimeReference: "ALT", pickupDeferredEnabled: false, pickupDeferredMinutes: 0, pickupFeeCoveredMinutes: 10,
+    pickupTimeReference: "ALT", pickupDeferredEnabled: false, pickupDeferredMinutes: 0, pickupFeeCoveredMinutes: 10, excludedFromReturnDiscount: false,
     createdAt: "2026-11-01T00:00:00.000Z", updatedAt: "2026-11-01T00:00:00.000Z"
   });
   const slabPoi = (id: string, displayName: string): PoiRecord => ({

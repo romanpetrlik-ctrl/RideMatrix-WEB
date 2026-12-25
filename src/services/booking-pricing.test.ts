@@ -38,6 +38,7 @@ function airport(id: string, overrides: Partial<AirportFeeRecord> = {}): Airport
     pickupDeferredEnabled: false,
     pickupDeferredMinutes: null,
     pickupFeeCoveredMinutes: 60,
+    excludedFromReturnDiscount: false,
     createdAt: timestamp,
     updatedAt: timestamp,
     ...overrides
@@ -597,4 +598,30 @@ test("a customer stored with a 0.00 discount still gets the return ride discount
   const discount = one(price.lines, "location-discount");
   assert.equal(discount.label, "Return ride discount (5%)");
   assert.equal(discount.amount, "-3.00");
+});
+
+test("an airport ticked as excluded from the return ride discount keeps the return leg at full price", () => {
+  const returnDiscount = { returnRideDiscount: { enabled: true, percentage: "5" } };
+  const returnLeg = (excludedAirport: boolean) => priceBooking(
+    inputs({ journeyLeg: "return", stops: { pickup: airportStop("rm-lhr"), vias: [], dropoff: addressStop(northOfBase(2), "BH21 1AA") } }),
+    context({
+      configuration: returnDiscount,
+      route: route("40"),
+      airports: [airport("rm-lhr", { excludedFromReturnDiscount: excludedAirport }), airport("rm-lgw")]
+    })
+  );
+  assert.equal(returnLeg(false).lines.some((line) => line.label.startsWith("Return ride discount")), true);
+  assert.equal(returnLeg(true).lines.some((line) => line.label.startsWith("Return ride discount")), false);
+});
+
+test("an excluded airport still blocks the return discount for a customer with a 0.00 discount", () => {
+  const price = priceBooking(
+    inputs({ journeyLeg: "return", customerId: "cust-zero", customerDiscountPercentage: "0.00", stops: { pickup: airportStop("rm-lhr"), vias: [], dropoff: addressStop(northOfBase(2), "BH21 1AA") } }),
+    context({
+      configuration: { returnRideDiscount: { enabled: true, percentage: "5" } },
+      route: route("40"),
+      airports: [airport("rm-lhr", { excludedFromReturnDiscount: true }), airport("rm-lgw")]
+    })
+  );
+  assert.equal(price.lines.some((line) => line.label.startsWith("Return ride discount")), false);
 });
