@@ -1138,15 +1138,11 @@ function checksumSha256(data: Buffer): string {
 export type OperationalVerificationOutcome = { verified: boolean; reason: string | null };
 
 /** Human-readable reason why the operational address is not verified; null when it is verified. */
-export function operationalVerificationReason(
-  verification: OperationalPlaceVerification | { status: "no-place-id" }
-): string | null {
+export function operationalVerificationReason(verification: OperationalPlaceVerification): string | null {
   if (verification.status === "verified") return null;
-  if (verification.status === "no-place-id") {
-    return "Select the address from the Google suggestions. Typed addresses cannot be verified.";
-  }
   if (verification.status === "outside_uk") return "The address is outside the United Kingdom.";
   switch (verification.reason) {
+    case "no-place-id": return "Select the address from the Google suggestions. Typed addresses cannot be verified.";
     case "api-key-missing": return "The Google Maps server key is not configured on the server (GOOGLE_MAPS_API_KEY).";
     case "google-error": return "Google rejected the place lookup. Check the server key and that Places API (New) is enabled.";
     case "timeout-or-network": return "The server could not reach Google Places. Try again.";

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { verifyGoogleOperationalPlace } from "./google-places";
+import { operationalVerificationReason } from "./system-setup";
 
 function response(body: unknown, ok = true): Response {
   return { ok, async json() { return body; } } as Response;
@@ -91,4 +92,11 @@ test("a verified place without a postal_code component keeps the postcode found 
   assert.equal(result.status, "verified");
   if (result.status !== "verified") return;
   assert.equal(result.address.postcode, "SO41 5SB");
+});
+
+test("an operational address typed without a Places selection reports that a suggestion is needed", () => {
+  assert.equal(
+    operationalVerificationReason({ status: "unverified", reason: "no-place-id" }),
+    "Select the address from the Google suggestions. Typed addresses cannot be verified."
+  );
 });
