@@ -2,6 +2,9 @@
   "use strict";
 
   var PLACE_FIELDS = ["id", "formattedAddress", "addressComponents", "location", "displayName"];
+  // Corrections to these fields do not move the place, so they keep the Google selection.
+  var DETAIL_FIELDS = ["houseNameNumber", "addressLine2", "addressLine3", "county", "state"];
+  var LOCATION_FIELDS = ["addressLine1", "cityTown", "postcode", "countryCode", "countryName"];
 
   function text(value) {
     return typeof value === "string" ? value.trim() : "";
@@ -15,6 +18,17 @@
     var value = match[property];
     if (value && typeof value === "object" && typeof value.text === "string") return text(value.text);
     return text(value);
+  }
+
+  function displayNameText(place) {
+    var name = place.displayName;
+    return text(name && typeof name === "object" ? name.text : name);
+  }
+
+  // Google sometimes omits the postal_code component but keeps the postcode in the formatted address.
+  function postcodeFromFormattedAddress(formattedAddress) {
+    var match = /\b([A-Z]{1,2}[0-9][A-Z0-9]?\s*[0-9][A-Z]{2})\b/i.exec(formattedAddress);
+    return match ? match[1].toUpperCase().replace(/\s+/, " ") : "";
   }
 
   function readLocation(place) {
@@ -50,6 +64,12 @@
       providerName: form.querySelector("#providerName"),
       providerPlaceId: form.querySelector("#providerPlaceId")
     };
+    var formattedAddress = form.querySelector("#operational-formattedAddress");
+    var editedDetailsField = form.querySelector("#editedAddressDetails");
+    // Details stored with an already verified place may be earlier corrections, so they are kept.
+    var editedDetails = placeFields.providerPlaceId && placeFields.providerPlaceId.value
+      ? DETAIL_FIELDS.slice()
+      : [];
 
     function setStatus(message) {
       if (status) status.textContent = message;
@@ -62,14 +82,31 @@
       if (placeFields.providerName) placeFields.providerName.value = "";
     }
 
-    if (search) {
-      search.addEventListener("input", clearSelection);
+    function setEditedDetails(names) {
+      editedDetails = names;
+      if (editedDetailsField) editedDetailsField.value = names.join(",");
     }
-    [
-      "houseNameNumber", "addressLine1", "addressLine2", "addressLine3", "cityTown",
-      "county", "state", "postcode", "countryCode", "countryName"
-    ].forEach(function (name) {
-      if (placeFields[name]) placeFields[name].addEventListener("input", clearSelection);
+
+    function invalidateSelection() {
+      var hadSelection = Boolean(placeFields.providerPlaceId && placeFields.providerPlaceId.value);
+      clearSelection();
+      if (hadSelection) {
+        setStatus("This address is no longer verified. Select it from the Google Places suggestions again to keep dead-mileage available.");
+      }
+    }
+
+    setEditedDetails(editedDetails);
+    if (search) {
+      search.addEventListener("input", invalidateSelection);
+    }
+    LOCATION_FIELDS.forEach(function (name) {
+      if (placeFields[name]) placeFields[name].addEventListener("input", invalidateSelection);
+    });
+    DETAIL_FIELDS.forEach(function (name) {
+      if (!placeFields[name]) return;
+      placeFields[name].addEventListener("input", function () {
+        if (editedDetails.indexOf(name) === -1) setEditedDetails(editedDetails.concat(name));
+      });
     });
     if (!browserKey || !window.RideMatrixMaps || typeof window.RideMatrixMaps.load !== "function") {
       setStatus("Google Places is unavailable. You can enter the address manually; coordinates will not be verified and dead-mileage will remain unavailable.");
@@ -126,7 +163,7 @@
               houseNameNumber: [componentValue(components, "subpremise", "longText"), premise, streetNumber]
                 .filter(function (value, index, list) { return value && list.indexOf(value) === index; })
                 .join(", "),
-              addressLine1: route || premise || text(place.displayName && place.displayName.text),
+              addressLine1: route || premise || displayNameText(place),
               addressLine2: componentValue(components, "sublocality_level_1", "longText")
                 || componentValue(components, "sublocality", "longText"),
               addressLine3: componentValue(components, "administrative_area_level_2", "longText"),
@@ -136,7 +173,8 @@
               county: componentValue(components, "administrative_area_level_2", "longText"),
               state: componentValue(components, "administrative_area_level_1", "longText"),
               postcode: [componentValue(components, "postal_code", "longText"),
-                componentValue(components, "postal_code_suffix", "longText")].filter(Boolean).join(" "),
+                componentValue(components, "postal_code_suffix", "longText")].filter(Boolean).join(" ")
+                || postcodeFromFormattedAddress(text(place.formattedAddress)),
               countryCode: countryCode,
               countryName: countryName
             };
@@ -154,7 +192,9 @@
             placeFields.longitude.value = location.longitude;
             placeFields.providerName.value = "google";
             placeFields.providerPlaceId.value = placeId;
+            setEditedDetails([]);
             if (search) search.value = text(place.formattedAddress);
+            if (formattedAddress) formattedAddress.value = text(place.formattedAddress);
             setStatus("Google Place selected. The server will verify the UK address and coordinates when you save.");
           }).catch(function () {
             clearSelection();

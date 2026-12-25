@@ -23,8 +23,11 @@ a browser key is configured, and a valid default center is provided through
 available with the `NEXT_PUBLIC_GOOGLE_MAPS_` prefix). Missing or invalid map
 settings leave the form usable and show its non-blocking fallback.
 
-Enable only Geocoding API and Maps JavaScript API. Restrict the server key to
-those server-side APIs and restrict the browser key by allowed HTTP referrers.
+Enable Maps JavaScript API, Geocoding API, Places API (New), and Routes API.
+Restrict the server key to Geocoding API, Places API (New), and Routes API.
+Restrict the browser key to Maps JavaScript API and Places API (New), and by
+allowed HTTP referrers. Without Places API (New) on the server key the
+operational address cannot be verified and dead mileage stays unavailable.
 Configure billing, quotas, alerts, and budgets in Google Cloud; Google Maps is
 pay-as-you-go.
 

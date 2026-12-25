@@ -153,6 +153,7 @@
             <% if (addressType === "operational") { %>
               <input type="hidden" id="providerName" name="providerName" value="<%= formData.providerName %>" />
               <input type="hidden" id="providerPlaceId" name="providerPlaceId" value="<%= formData.providerPlaceId %>" />
+              <input type="hidden" id="editedAddressDetails" name="editedAddressDetails" value="" />
             <% } %>
             <% if (addressType === "registered_pho") { %>
               <input type="hidden" name="providerName" value="<%= formData.providerName %>" />

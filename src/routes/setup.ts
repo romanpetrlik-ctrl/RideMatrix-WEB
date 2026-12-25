@@ -448,7 +448,8 @@ export function createSetupRouter(options: SetupRouterOptions): Router {
         latitude: normalizeOptionalText(req.body.latitude) ? Number(req.body.latitude) : null,
         longitude: normalizeOptionalText(req.body.longitude) ? Number(req.body.longitude) : null,
         providerName: normalizeOptionalText(req.body.providerName),
-        providerPlaceId: normalizeOptionalText(req.body.providerPlaceId)
+        providerPlaceId: normalizeOptionalText(req.body.providerPlaceId),
+        editedDetails: normalizeText(req.body.editedAddressDetails).split(",")
       }, options.verifyOperationalPlace);
 
       if (!coordinatesVerified) {
