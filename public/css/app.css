@@ -4909,6 +4909,20 @@ button:visited,
   background: #fffdf9;
 }
 
+.airport-fees__checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+}
+
+.airport-fees__checkbox input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+}
+
 .fare-settings__target-list .form-field--checkbox {
   margin: 0.2rem 0;
 }
