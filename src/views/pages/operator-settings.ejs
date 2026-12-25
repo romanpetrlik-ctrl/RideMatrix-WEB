@@ -20,6 +20,7 @@
         </section>
       <% } %>
 
+      <% const fieldId = (type, name) => (type === "operational" ? name : `${type}-${name}`); %>
       <% const operator = overview.operator; %>
       <% const registered = overview.addressDetails.registeredPho || {}; %>
       <% const operational = overview.addressDetails.operational || {}; %>
