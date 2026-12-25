@@ -130,6 +130,7 @@ async function withApp(
     ...(options.resetBookingLiveStatus ? { resetBookingLiveStatus: options.resetBookingLiveStatus } : {}),
     ...(options.resendNotification ? { resendNotification: options.resendNotification } : {}),
     listPublicVehicleClasses: options.listPublicVehicleClasses ?? (async () => reference().vehicleClasses),
+    listBookingAuditEntries: async () => [],
     loadOperatorBranding: options.loadOperatorBranding ?? (async () => null),
     loadMinimumOnlineBookingNoticeHours: options.loadMinimumOnlineBookingNoticeHours ?? (async () => 12),
     listEnabledPaymentMethods: options.listEnabledPaymentMethods ?? (async () => BOOKING_PAYMENT_METHODS.map(({ value }) => value)),

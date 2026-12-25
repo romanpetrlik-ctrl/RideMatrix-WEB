@@ -1,4 +1,5 @@
 import { query, withTransaction } from "../database/connection";
+import { recordAuditEvent } from "./audit-log";
 import {
   BOOKING_PAYMENT_METHODS,
   type BookingPaymentMethod
@@ -75,6 +76,12 @@ export async function saveBookingPaymentMethodSettings(input: {
           WHERE payment_method = $1`,
         [value, enabled, input.actorId, input.actorEmail]
       );
+      await recordAuditEvent(client, {
+        category: "system",
+        eventType: "payment_method_setting",
+        summary: `Booking payment method ${value} ${enabled ? "enabled" : "disabled"}`,
+        actorEmail: input.actorEmail
+      });
       await client.query(
         `INSERT INTO booking_payment_method_settings_history
            (payment_method, enabled, actor_account_id, actor_email)

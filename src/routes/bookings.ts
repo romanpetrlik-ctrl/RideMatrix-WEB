@@ -105,6 +105,7 @@ import {
   getBookingIntegrationSettings,
   isOnlineBookingAllowed
 } from "../services/booking-integration-settings";
+import { listAuditEntries, type AuditEntry } from "../services/audit-log";
 import { getEnabledBookingPaymentMethods } from "../services/booking-payment-method-settings";
 import { getPortalCustomerIdForUser } from "../services/customer-portal";
 
@@ -117,6 +118,7 @@ export type BookingsRouterOptions = {
   getManager?: (customerId: string) => Promise<BookingManagerCandidate | null>;
   createBooking?: typeof createNewBooking;
   getBooking?: (id: string) => Promise<SavedNewBooking | null>;
+  listBookingAuditEntries?: (filter: { bookingId: string; limit: number }) => Promise<AuditEntry[]>;
   listDashboardBookings?: (view: BookingDashboardView, search: string) => Promise<BookingDashboardRecord[]>;
   listIntegrationAlerts?: typeof listOpenBookingIntegrationAlerts;
   resolveIntegrationAlert?: typeof resolveBookingIntegrationAlert;
@@ -281,6 +283,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
   const getManager = options.getManager ?? getBookingManagerCandidate;
   const saveBooking = options.createBooking ?? createNewBooking;
   const loadBooking = options.getBooking ?? getNewBooking;
+  const loadBookingAudit = options.listBookingAuditEntries ?? ((filter) => listAuditEntries(filter));
   const loadDashboardBookings = options.listDashboardBookings ?? ((view, search) => listBookingDashboard(view, search, options.now?.() ?? new Date()));
   const archiveSavedBooking = options.archiveBooking ?? archiveBookingRecord;
   const changeSavedBookingStatus = options.changeBookingStatus ?? changeBookingStatusRecord;
@@ -1528,7 +1531,9 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       const maps = mapConfiguration();
       const session = await loadSession(req.headers.cookie);
       const counts = Object.fromEntries(BOOKING_COUNT_FIELDS.map(([field]) => [field, booking.counts[field] ?? 0])) as Parameters<typeof cargoSummary>[0];
+      const auditEntries = await loadBookingAudit({ bookingId: booking.id, limit: 200 });
       return res.render("pages/bookings/detail", {
+        auditEntries,
         title: `Booking ${booking.reference}`,
         appTitle: options.appTitle,
         email: actor.email,

@@ -3,6 +3,7 @@ import type { PoolClient } from "pg";
 import { query, withTransaction } from "../database/connection";
 import { unassignBookingVehicle } from "./licensing";
 import { recordBookingCustomerChanges } from "./booking-change-notifications";
+import { recordAuditEvent } from "./audit-log";
 import { enqueueWhatsAppBookingLifecycleNotification } from "./whatsapp-booking-notifications";
 import { formatFareTotal } from "./booking-pricing";
 import { formatEuropeanDate } from "./date-time-format";
@@ -538,6 +539,14 @@ export async function changeBookingStatus(input: {
         reason || null, input.actorId, input.actorEmail, changedAt
       ]
     );
+    await recordAuditEvent(client, {
+      category: "booking",
+      eventType: "status_changed",
+      summary: `Status ${current.status} → ${input.status}${reason ? `: ${reason}` : ""}`,
+      actorEmail: input.actorEmail,
+      bookingId: input.bookingId,
+      occurredAt: new Date(changedAt)
+    });
     await recordBookingCustomerChanges(client, {
       bookingId: input.bookingId,
       actorId: input.actorId,

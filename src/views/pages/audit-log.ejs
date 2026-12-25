@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+  <%- include("../partials/head", { title, appTitle }) %>
+  <body>
+    <%- include("../partials/system-status-bar", { appTitle, systemStatus: "System status: Healthy", currentUserEmail: email, currentUserHref: "/account" }) %>
+    <%- include("../partials/header", { appTitle }) %>
+    <main class="container rm-page-shell">
+      <section class="panel">
+        <h1>Audits</h1>
+        <p class="form-hint">Every recorded action in the system. Entries are append-only. Booking and ride entries are kept 24 months; system entries 90 days.</p>
+        <form method="get" action="/settings/audits" class="form-grid">
+          <label>Category
+            <select name="category">
+              <option value="">All categories</option>
+              <% categories.forEach((category) => { %>
+                <option value="<%= category.value %>" <%= filter.category === category.value ? "selected" : "" %>><%= category.label %></option>
+              <% }) %>
+            </select>
+          </label>
+          <label>Booking ID (optional)
+            <input type="text" name="bookingId" value="<%= filter.bookingId || '' %>">
+          </label>
+          <button type="submit">Filter</button>
+          <a class="button button--secondary" href="/settings/audits/export.txt?category=<%= encodeURIComponent(filter.category || '') %>&bookingId=<%= encodeURIComponent(filter.bookingId || '') %>">Download .txt</a>
+        </form>
+        <p class="form-hint">Retention: <% retention.forEach((item, index) => { %><%= item.label %> <%= item.interval %><%= index < retention.length - 1 ? "; " : "" %><% }) %>.</p>
+        <% if (!entries.length) { %>
+          <p class="form-hint">No audit entries match this filter.</p>
+        <% } else { %>
+          <table>
+            <thead><tr><th>Time (UTC)</th><th>Category</th><th>Event</th><th>Booking</th><th>Actor</th><th>Summary</th></tr></thead>
+            <tbody>
+              <% entries.forEach((entry) => { %>
+                <tr>
+                  <td><%= entry.occurredAt %></td>
+                  <td><%= entry.category %></td>
+                  <td><%= entry.eventType %></td>
+                  <td><%= entry.bookingReference || "—" %></td>
+                  <td><%= entry.actorEmail %></td>
+                  <td><%= entry.summary %></td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        <% } %>
+      </section>
+    </main>
+    <%- include("../partials/footer") %>
+  </body>
+</html>

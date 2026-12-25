@@ -7,6 +7,7 @@ import {
 } from "../services/booking-automation";
 import { deliverPendingBookingMessages } from "../services/booking-delivery";
 import { syncBookingCalendars } from "../services/booking-calendars";
+import { purgeExpiredAuditEntries } from "../services/audit-log";
 
 dotenv.config();
 
@@ -17,7 +18,8 @@ async function run(): Promise<void> {
     const reminders = await scheduleBookingReminders();
     const calendarEvents = await syncBookingCalendars();
     const deliveredMessages = await deliverPendingBookingMessages();
-    console.log(`[booking-integrations] Payment links: ${paymentLinks}; cancelled: ${cancelledBookings}; reminders queued: ${reminders}; calendar events synced: ${calendarEvents}; messages delivered: ${deliveredMessages}.`);
+    const purgedAuditEntries = await purgeExpiredAuditEntries();
+    console.log(`[booking-integrations] Payment links: ${paymentLinks}; cancelled: ${cancelledBookings}; reminders queued: ${reminders}; calendar events synced: ${calendarEvents}; messages delivered: ${deliveredMessages}; audit entries purged: ${purgedAuditEntries}.`);
   } finally {
     await closeDatabase();
   }

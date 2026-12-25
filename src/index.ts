@@ -22,6 +22,7 @@ import { createVehiclesRouter } from "./routes/vehicles";
 import { createDriversRouter } from "./routes/drivers";
 import { createDriverBookingsRouter } from "./routes/driver-bookings";
 import { createBookingIntegrationSettingsRouter } from "./routes/booking-integration-settings";
+import { createAuditLogRouter } from "./routes/audit-log";
 import { createStripeSettingsRouter } from "./routes/stripe-settings";
 import { createBookingPaymentMethodSettingsRouter } from "./routes/booking-payment-method-settings";
 import { createPartnerOperatorsRouter } from "./routes/partner-operators";
@@ -99,6 +100,7 @@ async function startServer() {
   app.use(createBookingCalendarRouter({ appTitle }));
   app.use(createDriverBookingsRouter({ appTitle }));
   app.use(createBookingIntegrationSettingsRouter({ appTitle }));
+  app.use(createAuditLogRouter({ appTitle }));
   app.use(createBookingPaymentMethodSettingsRouter({ appTitle }));
   app.use(createPartnerOperatorsRouter({ appTitle }));
   app.use(createStripeSettingsRouter({ appTitle }));

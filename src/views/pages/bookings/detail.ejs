@@ -331,6 +331,28 @@
           <p class="notice notice--warning" data-customer-quote-unavailable>No customer quote is available because no price snapshot was recorded for this booking.</p>
         <% } %>
       </section>
+
+      <section class="panel" aria-labelledby="detail-audit-title">
+        <h2 id="detail-audit-title">7. Audit timeline</h2>
+        <p class="form-hint">Every recorded change for this booking, newest first, including automatic cancellations. <a href="/settings/audits?bookingId=<%= encodeURIComponent(booking.id) %>">Open in Audits</a>.</p>
+        <% if (!auditEntries.length) { %>
+          <p class="form-hint">No audit entries recorded for this booking yet.</p>
+        <% } else { %>
+          <table>
+            <thead><tr><th>Time (UTC)</th><th>Event</th><th>Actor</th><th>Summary</th></tr></thead>
+            <tbody>
+              <% auditEntries.forEach((entry) => { %>
+                <tr>
+                  <td><%= entry.occurredAt %></td>
+                  <td><%= entry.eventType %></td>
+                  <td><%= entry.actorEmail %></td>
+                  <td><%= entry.summary %></td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        <% } %>
+      </section>
     </main>
 
     <%- include("../../partials/footer") %>
