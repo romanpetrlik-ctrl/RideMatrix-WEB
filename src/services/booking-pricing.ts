@@ -322,6 +322,11 @@ function floorSource(limited: boolean, floor: bigint | null) {
   return { minimumFareFloor: floor === null ? null : formatPennies(floor), limitedToMinimumFare: limited };
 }
 
+/** A stored customer discount of "0.00" is no discount, so it must not block return or location discounts. */
+function activeCustomerDiscount(value: string | null | undefined): string | null {
+  return value && Number(value) > 0 ? value : null;
+}
+
 /** True when the pick-up or drop-off managed airport is ticked "Exclude from the return ride discount". */
 function returnDiscountExcludedByAirport(inputs: BookingPricingInputs, context: BookingPricingContext): boolean {
   return [inputs.stops.pickup, inputs.stops.dropoff].some((stop) => stop.kind === "airport" && Boolean(stop.managedId)
@@ -329,7 +334,7 @@ function returnDiscountExcludedByAirport(inputs: BookingPricingInputs, context: 
 }
 
 function discountLine(inputs: BookingPricingInputs, context: BookingPricingContext, ride: PriceLine): PriceLine {
-  const customerDiscount = inputs.customerDiscountPercentage;
+  const customerDiscount = activeCustomerDiscount(inputs.customerDiscountPercentage);
   const floor = minimumFareFloor(matchingMinimumFareRules(inputs, context));
   const returnDiscount = context.configuration.returnRideDiscount;
   if (!customerDiscount && inputs.journeyLeg === "return" && returnDiscount?.enabled
