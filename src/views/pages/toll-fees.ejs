@@ -135,6 +135,7 @@
                 <article class="airport-fees__record">
                   <div class="airport-fees__record-heading">
                     <h3>${record.displayName}</h3>
+                    ${record.excludedFromReturnDiscount ? `<span class="status-pill status-pill--critical" data-airport-return-discount-excluded>Excluded from return discount</span>` : ""}
                     <div class="airport-fees__actions">
                       <a class="button button--secondary button--small" href="${leafPath}?edit=${encodeURIComponent(record.id)}">Edit</a>
                       <button class="button button--secondary button--small" type="button" data-airport-delete-open="airport-delete-${record.id}">Delete</button>
@@ -144,6 +145,7 @@
                     <div><dt>Drop-off</dt><dd>${record.dropoffLocationLabel} — £${record.dropoffFee}</dd></div>
                     <div><dt>Pick-up</dt><dd>${record.pickupLocationLabel} — £${record.pickupFee}</dd></div>
                     <div><dt>Pick-up timing rule</dt><dd>${record.pickupTimingSummary}</dd></div>
+                    ${record.excludedFromReturnDiscount ? `<div><dt>Return ride discount</dt><dd>Not applied to bookings using this airport</dd></div>` : ""}
                   </dl>
                   <dialog id="airport-delete-${record.id}" aria-labelledby="airport-delete-title-${record.id}">
                     <form method="post" action="${leafPath}/${encodeURIComponent(record.id)}/delete">
