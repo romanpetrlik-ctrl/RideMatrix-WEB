@@ -73,8 +73,8 @@ test("does not claim coordinates are verified when Place Details cannot be check
     fetch: async () => { requests += 1; return response({}, false); }
   });
 
-  assert.deepEqual(noKey, { status: "unverified" });
-  assert.deepEqual(failedRequest, { status: "unverified" });
+  assert.deepEqual(noKey, { status: "unverified", reason: "api-key-missing" });
+  assert.deepEqual(failedRequest, { status: "unverified", reason: "google-error" });
   assert.equal(requests, 1);
 });
 

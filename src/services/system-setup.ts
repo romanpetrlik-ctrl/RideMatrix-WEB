@@ -1135,20 +1135,42 @@ function checksumSha256(data: Buffer): string {
   return `sha256:${createHash("sha256").update(data).digest("hex")}`;
 }
 
+export type OperationalVerificationOutcome = { verified: boolean; reason: string | null };
+
+/** Human-readable reason why the operational address is not verified; null when it is verified. */
+export function operationalVerificationReason(
+  verification: OperationalPlaceVerification | { status: "no-place-id" }
+): string | null {
+  if (verification.status === "verified") return null;
+  if (verification.status === "no-place-id") {
+    return "Select the address from the Google suggestions. Typed addresses cannot be verified.";
+  }
+  if (verification.status === "outside_uk") return "The address is outside the United Kingdom.";
+  switch (verification.reason) {
+    case "api-key-missing": return "The Google Maps server key is not configured on the server (GOOGLE_MAPS_API_KEY).";
+    case "google-error": return "Google rejected the place lookup. Check the server key and that Places API (New) is enabled.";
+    case "timeout-or-network": return "The server could not reach Google Places. Try again.";
+    case "incomplete-place": return "Google returned no usable address details for this place. Select another suggestion.";
+    default: return "The address could not be verified.";
+  }
+}
+
 export async function saveOperatorAddress(
   actorInput: SetupActor,
   inputAddress: OperatorAddressInput,
   verifyPlace: (placeId: string) => Promise<OperationalPlaceVerification> = verifyGoogleOperationalPlace,
   options?: SetupEditOptions
-): Promise<boolean> {
+): Promise<OperationalVerificationOutcome> {
   const actor = normalizeActor(actorInput);
   let addressInput = inputAddress;
   let coordinatesVerified = false;
+  let lastVerificationReason: string | null = null;
   if (inputAddress.addressType === "operational") {
     const submittedPlaceId = normalizeOptionalText(inputAddress.providerPlaceId);
     const verification = submittedPlaceId
       ? await verifyPlace(submittedPlaceId)
-      : { status: "unverified" as const };
+      : { status: "unverified" as const, reason: "no-place-id" as const };
+    lastVerificationReason = operationalVerificationReason(verification);
     if (verification.status === "outside_uk") {
       throw new SetupValidationError("Select an operational address in the United Kingdom.");
     }
@@ -1258,7 +1280,7 @@ export async function saveOperatorAddress(
       client
     });
   });
-  return coordinatesVerified;
+  return { verified: coordinatesVerified, reason: lastVerificationReason };
 }
 
 export async function saveOperatorLicence(

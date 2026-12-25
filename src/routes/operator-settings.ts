@@ -26,6 +26,7 @@ import {
 } from "../services/booking-reference-settings";
 import { canAccessWorkspace, systemSettingsModule } from "./role-sections";
 
+
 type Options = {
   appTitle: string;
   loadSession?: (cookieHeader?: string) => Promise<SessionAccount>;
@@ -117,7 +118,7 @@ export function createOperatorSettingsRouter(options: Options): Router {
     });
   };
 
-  async function renderPage(res: Response, email: string, errors: string[] = [], notice = "", status = 200) {
+  async function renderPage(res: Response, email: string, errors: string[] = [], notice = "", status = 200, addressNotVerified = "") {
     const [overview, authorities, branding, bookingReferenceSettings] = await Promise.all([
       getSetupOverview(),
       listLicensingAuthorities(),
@@ -135,7 +136,8 @@ export function createOperatorSettingsRouter(options: Options): Router {
       mapBrowserApiKey: readMapConfiguration().browserApiKey || "",
       licenceReason: licenceStatusReason(overview),
       errors,
-      notice
+      notice,
+      addressNotVerified
     });
   }
 
@@ -161,7 +163,7 @@ export function createOperatorSettingsRouter(options: Options): Router {
         }, postSetup);
       } else if (section === "address") {
         const addressType = text(req.body.addressType) === "operational" ? "operational" : "registered_pho";
-        await saveOperatorAddress(actor, {
+        const outcome = await saveOperatorAddress(actor, {
           addressType,
           formattedAddress: text(req.body.formattedAddress),
           houseNameNumber: optionalText(req.body.houseNameNumber),
@@ -179,6 +181,9 @@ export function createOperatorSettingsRouter(options: Options): Router {
           providerName: optionalText(req.body.providerName),
           providerPlaceId: optionalText(req.body.providerPlaceId)
         }, undefined, postSetup);
+        if (addressType === "operational" && !outcome.verified) {
+          return await renderPage(res, actor.email, [], "saved", 200, outcome.reason ?? "The address could not be verified.");
+        }
       } else if (section === "licence") {
         await saveOperatorLicence(actor, {
           licenceNumber: text(req.body.licenceNumber),
