@@ -182,3 +182,9 @@ test("pick-up timing rule describes the complete relative window without changin
   record.pickupTimeReference = null;
   assert.equal(formatAirportPickupTimingRule(record), "Setup incomplete: pick-up timing policy is not configured.");
 });
+
+test("the return discount exclusion is read from a single tick and from a repeated checkbox", () => {
+  assert.equal(validateAirportFeeForm({ ...validForm(), excludeFromReturnDiscount: "yes" }).values.excludeFromReturnDiscount, "yes");
+  assert.equal(validateAirportFeeForm({ ...validForm(), excludeFromReturnDiscount: ["yes", "yes"] }).values.excludeFromReturnDiscount, "yes");
+  assert.equal(validateAirportFeeForm({ ...validForm(), excludeFromReturnDiscount: undefined }).values.excludeFromReturnDiscount, "no");
+});
