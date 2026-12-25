@@ -66,7 +66,8 @@ test("a new booking persists its stops and itemized price snapshot transactional
     id: "", displayName: "Test Airport", dropoffPlaceId: "drop-place", dropoffLocationLabel: "Departures", dropoffLatitude: "51.47",
     dropoffLongitude: "-0.45", dropoffFee: "0.00", pickupPlaceId: "pick-place", pickupLocationLabel: "Arrivals", pickupLatitude: "51.471",
     pickupLongitude: "-0.451", pickupFee: "7.00", pickupTimeReference: "ALT", pickupDeferredPolicy: "no", pickupDeferredMinutes: "0",
-    pickupFeeCoveredMinutes: "60"
+    pickupFeeCoveredMinutes: "60",
+    excludeFromReturnDiscount: "no"
   }, actor);
   assert.ok(airport);
 
@@ -154,7 +155,8 @@ test("a new booking persists its stops and itemized price snapshot transactional
     id: airport.id, displayName: "Test Airport", dropoffPlaceId: "drop-place", dropoffLocationLabel: "Departures", dropoffLatitude: "51.47",
     dropoffLongitude: "-0.45", dropoffFee: "3.00", pickupPlaceId: "pick-place", pickupLocationLabel: "Arrivals", pickupLatitude: "51.471",
     pickupLongitude: "-0.451", pickupFee: "11.00", pickupTimeReference: "ALT", pickupDeferredPolicy: "no", pickupDeferredMinutes: "0",
-    pickupFeeCoveredMinutes: "60"
+    pickupFeeCoveredMinutes: "60",
+    excludeFromReturnDiscount: "no"
   }, actor);
   assert.equal((await priceFor(customer.id, airport.id)).quote.price.total, "104.00");
   const reloaded = await getNewBooking(saved.id);
@@ -439,7 +441,8 @@ test("road charges are quoted from the active schedule and the saved snapshot ke
     id: "", displayName: "Road Charge Airport", dropoffPlaceId: "rc-drop", dropoffLocationLabel: "Departures", dropoffLatitude: "51.47",
     dropoffLongitude: "-0.45", dropoffFee: "0.00", pickupPlaceId: "rc-pick", pickupLocationLabel: "Arrivals", pickupLatitude: "51.471",
     pickupLongitude: "-0.451", pickupFee: "0.00", pickupTimeReference: "ALT", pickupDeferredPolicy: "no", pickupDeferredMinutes: "0",
-    pickupFeeCoveredMinutes: "60"
+    pickupFeeCoveredMinutes: "60",
+    excludeFromReturnDiscount: "no"
   }, actor);
   assert.ok(airport);
 

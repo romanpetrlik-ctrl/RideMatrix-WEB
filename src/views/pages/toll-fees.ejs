@@ -109,6 +109,10 @@
                         <p id="airport-pickup-fee-covered-minutes-error" class="airport-fees__field-error${airportFeeErrors.pickupFeeCoveredMinutes ? " airport-fees__field-error--invalid" : ""}" ${airportFeeErrors.pickupFeeCoveredMinutes ? 'role="alert"' : ""}>${airportFeeErrors.pickupFeeCoveredMinutes || "Select the period covered by the pick-up fee."}</p>
                       </div>
                     ` : ""}
+                    <div class="airport-fees__field">
+                      <label class="airport-fees__checkbox"><input type="checkbox" name="excludeFromReturnDiscount" value="yes" ${airportFeeForm.excludeFromReturnDiscount === "yes" ? "checked" : ""}> Exclude from the return ride discount</label>
+                      <p class="airport-fees__help">When ticked, the return ride discount is not applied to bookings that use this airport as pick-up or drop-off.</p>
+                    </div>
                   </fieldset>
                 `;
               }).join("")}

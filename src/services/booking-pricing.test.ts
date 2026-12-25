@@ -38,6 +38,7 @@ function airport(id: string, overrides: Partial<AirportFeeRecord> = {}): Airport
     pickupDeferredEnabled: false,
     pickupDeferredMinutes: null,
     pickupFeeCoveredMinutes: 60,
+    excludedFromReturnDiscount: false,
     createdAt: timestamp,
     updatedAt: timestamp,
     ...overrides
@@ -586,4 +587,18 @@ test("an address without a postcode makes the location discount unresolved and n
   assert.match(discount.basis, /has none\. Select the address again/);
   assert.match(discount.basis, /"Undershore Road, Lymington SO41 5SB, UK"/);
   assert.equal(price.status, "incomplete");
+});
+
+test("an airport ticked as excluded from the return ride discount keeps the return leg at full price", () => {
+  const returnDiscount = { returnRideDiscount: { enabled: true, percentage: "5" } };
+  const returnLeg = (excludedAirport: boolean) => priceBooking(
+    inputs({ journeyLeg: "return", stops: { pickup: airportStop("rm-lhr"), vias: [], dropoff: addressStop(northOfBase(2), "BH21 1AA") } }),
+    context({
+      configuration: returnDiscount,
+      route: route("40"),
+      airports: [airport("rm-lhr", { excludedFromReturnDiscount: excludedAirport }), airport("rm-lgw")]
+    })
+  );
+  assert.equal(returnLeg(false).lines.some((line) => line.label.startsWith("Return ride discount")), true);
+  assert.equal(returnLeg(true).lines.some((line) => line.label.startsWith("Return ride discount")), false);
 });

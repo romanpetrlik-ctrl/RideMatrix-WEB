@@ -31,7 +31,8 @@ function validAirport(): AirportFeeFormValues {
     pickupTimeReference: "AGA",
     pickupDeferredPolicy: "yes",
     pickupDeferredMinutes: "30",
-    pickupFeeCoveredMinutes: "30"
+    pickupFeeCoveredMinutes: "30",
+    excludeFromReturnDiscount: "no"
   };
 }
 

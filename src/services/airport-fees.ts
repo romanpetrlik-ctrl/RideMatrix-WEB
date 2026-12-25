@@ -19,6 +19,7 @@ export type AirportFeeRecord = {
   pickupDeferredEnabled: boolean | null;
   pickupDeferredMinutes: number | null;
   pickupFeeCoveredMinutes: number | null;
+  excludedFromReturnDiscount: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -40,6 +41,7 @@ export type AirportFeeFormValues = {
   pickupDeferredPolicy: string;
   pickupDeferredMinutes: string;
   pickupFeeCoveredMinutes: string;
+  excludeFromReturnDiscount: string;
 };
 
 export type AirportFeeActor = {
@@ -75,7 +77,8 @@ const EMPTY_FORM: AirportFeeFormValues = {
   pickupTimeReference: "",
   pickupDeferredPolicy: "",
   pickupDeferredMinutes: "",
-  pickupFeeCoveredMinutes: ""
+  pickupFeeCoveredMinutes: "",
+  excludeFromReturnDiscount: "no"
 };
 
 function submittedText(body: Record<string, unknown>, key: keyof AirportFeeFormValues): string {
@@ -201,6 +204,7 @@ type AirportFeeRow = {
   pickup_deferred_enabled: boolean | null;
   pickup_deferred_minutes: number | null;
   pickup_fee_covered_minutes: number | null;
+  exclude_from_return_discount: boolean;
   created_at: string | Date;
   updated_at: string | Date;
 };
@@ -223,6 +227,7 @@ function toRecord(row: AirportFeeRow): AirportFeeRecord {
     pickupDeferredEnabled: row.pickup_deferred_enabled,
     pickupDeferredMinutes: row.pickup_deferred_minutes,
     pickupFeeCoveredMinutes: row.pickup_fee_covered_minutes,
+    excludedFromReturnDiscount: row.exclude_from_return_discount,
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at).toISOString()
   };
@@ -232,7 +237,7 @@ const RETURNING_COLUMNS = `id, display_name, dropoff_place_id, dropoff_location_
   dropoff_latitude, dropoff_longitude, dropoff_fee, pickup_place_id,
   pickup_location_label, pickup_latitude, pickup_longitude, pickup_fee,
   pickup_time_reference, pickup_deferred_enabled, pickup_deferred_minutes,
-  pickup_fee_covered_minutes, created_at, updated_at`;
+  pickup_fee_covered_minutes, exclude_from_return_discount, created_at, updated_at`;
 
 export const airportFeeStore: AirportFeeStore = {
   async list() {
@@ -274,7 +279,8 @@ export const airportFeeStore: AirportFeeStore = {
         Number(values.pickupDeferredMinutes),
         Number(values.pickupFeeCoveredMinutes),
         actor.accountId,
-        actor.email
+        actor.email,
+        values.excludeFromReturnDiscount === "yes"
       ];
       const result = id
         ? await client.query<AirportFeeRow>(
@@ -285,7 +291,7 @@ export const airportFeeStore: AirportFeeStore = {
                   pickup_longitude = $11, pickup_fee = $12, pickup_time_reference = $13,
                   pickup_deferred_enabled = $14, pickup_deferred_minutes = $15,
                   pickup_fee_covered_minutes = $16, updated_by_account_id = $17,
-                  updated_by_email = $18, updated_at = CURRENT_TIMESTAMP
+                  updated_by_email = $18, exclude_from_return_discount = $19, updated_at = CURRENT_TIMESTAMP
             WHERE id = $1 AND archived_at IS NULL
             RETURNING ${RETURNING_COLUMNS}`,
           [id, ...params]
@@ -296,8 +302,8 @@ export const airportFeeStore: AirportFeeStore = {
              dropoff_longitude, dropoff_fee, pickup_place_id, pickup_location_label,
              pickup_latitude, pickup_longitude, pickup_fee, pickup_time_reference,
              pickup_deferred_enabled, pickup_deferred_minutes, pickup_fee_covered_minutes,
-             created_by_account_id, created_by_email, updated_by_account_id, updated_by_email
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $17, $18)
+             created_by_account_id, created_by_email, updated_by_account_id, updated_by_email, exclude_from_return_discount
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $17, $18, $19)
            RETURNING ${RETURNING_COLUMNS}`,
           [randomUUID(), ...params]
         );
@@ -353,7 +359,8 @@ export function airportFeeRecordToForm(record: AirportFeeRecord): AirportFeeForm
     pickupTimeReference: record.pickupTimeReference ?? "",
     pickupDeferredPolicy: record.pickupDeferredEnabled === null ? "" : record.pickupDeferredEnabled ? "yes" : "no",
     pickupDeferredMinutes: record.pickupDeferredMinutes === null ? "" : String(record.pickupDeferredMinutes),
-    pickupFeeCoveredMinutes: record.pickupFeeCoveredMinutes === null ? "" : String(record.pickupFeeCoveredMinutes)
+    pickupFeeCoveredMinutes: record.pickupFeeCoveredMinutes === null ? "" : String(record.pickupFeeCoveredMinutes),
+    excludeFromReturnDiscount: record.excludedFromReturnDiscount ? "yes" : "no"
   };
 }
 
