@@ -1022,3 +1022,12 @@ test("radius discount configuration is preserved by other category saves", () =>
   const current: FareSettingsConfiguration = { ...EMPTY_FARE_SETTINGS, radiusLocationDiscounts: [rule] };
   assert.deepEqual(validateFareSettingsForm(dailyAndBankDisabled, current).configuration.radiusLocationDiscounts, [rule]);
 });
+
+test("the congestion zone risk fee is saved as an editable operator amount", () => {
+  const current = EMPTY_FARE_SETTINGS;
+  const set = validateFareSettingsForm({ congestionRiskEnabled: "yes", congestionRiskAmount: "12.5", dailyEnabled: "no", bankHolidayEnabled: "no" }, current);
+  assert.deepEqual(set.errors, {});
+  assert.deepEqual(set.configuration.congestionZoneRiskSurcharge, { enabled: true, amount: "12.5" });
+  const bad = validateFareSettingsForm({ congestionRiskEnabled: "yes", congestionRiskAmount: "abc", dailyEnabled: "no", bankHolidayEnabled: "no" }, current);
+  assert.ok(bad.errors.congestionRiskAmount);
+});
