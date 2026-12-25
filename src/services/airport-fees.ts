@@ -102,6 +102,9 @@ export function validateAirportFeeForm(submitted: unknown): AirportFeeValidation
   (Object.keys(values) as (keyof AirportFeeFormValues)[]).forEach((key) => {
     values[key] = submittedText(body, key);
   });
+  // A repeated checkbox posts an array; any ticked copy means "yes".
+  const excluded = [body.excludeFromReturnDiscount].flat().includes("yes");
+  values.excludeFromReturnDiscount = excluded ? "yes" : "no";
 
   const errors: Record<string, string> = {};
   const displayName = values.displayName.trim();
