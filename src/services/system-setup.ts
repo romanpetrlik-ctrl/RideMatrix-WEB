@@ -3,7 +3,11 @@ import type { Pool, PoolClient } from "pg";
 import { query, withTransaction } from "../database/connection";
 import { normalizeUserEmail, updateStaffDisplayName } from "./staff-users";
 import { normalizeStaffDisplayName } from "./staff";
-import { verifyGoogleOperationalPlace, type OperationalPlaceVerification } from "./google-places";
+import {
+  verifyGoogleOperationalPlace,
+  type OperationalPlaceVerification,
+  type VerifiedOperationalPlace
+} from "./google-places";
 import { createOrReuseAuthUserByEmail } from "./auth-user-provisioning";
 
 type Queryable = Pool | PoolClient;
@@ -54,6 +58,8 @@ export type OperatorAddressInput = {
   longitude: number | null;
   providerName: string | null;
   providerPlaceId: string | null;
+  /** Names of the details the operator corrected by hand after selecting the Google place. */
+  editedDetails?: string[];
 };
 
 export type OperatorLicenceInput = {
@@ -1143,12 +1149,31 @@ export function operationalVerificationReason(verification: OperationalPlaceVeri
   if (verification.status === "outside_uk") return "The address is outside the United Kingdom.";
   switch (verification.reason) {
     case "no-place-id": return "Select the address from the Google suggestions. Typed addresses cannot be verified.";
-    case "api-key-missing": return "The Google Maps server key is not configured on the server (GOOGLE_MAPS_API_KEY).";
+    case "api-key-missing": return "The Google Maps server key is not configured on the server (GOOGLE_MAPS_SERVER_API_KEY).";
     case "google-error": return "Google rejected the place lookup. Check the server key and that Places API (New) is enabled.";
     case "timeout-or-network": return "The server could not reach Google Places. Try again.";
     case "incomplete-place": return "Google returned no usable address details for this place. Select another suggestion.";
     default: return "The address could not be verified.";
   }
+}
+
+const EDITABLE_PLACE_DETAILS = ["houseNameNumber", "addressLine2", "addressLine3", "county", "state"] as const;
+
+/**
+ * Uses the server-verified place, keeping only the details the operator corrected by hand. Other submitted
+ * values are ignored because the browser may have received them from Google in another language.
+ */
+function withEditedDetails(input: OperatorAddressInput, place: VerifiedOperationalPlace): OperatorAddressInput {
+  const address: OperatorAddressInput = { addressType: "operational", ...place };
+  for (const field of EDITABLE_PLACE_DETAILS) {
+    if (!input.editedDetails?.includes(field)) continue;
+    const value = normalizeOptionalText(input[field]);
+    if (value === normalizeOptionalText(place[field])) continue;
+    address[field] = value;
+    // Google's formatted address no longer matches; validateAddress composes a new one.
+    address.formattedAddress = "";
+  }
+  return address;
 }
 
 export async function saveOperatorAddress(
@@ -1171,7 +1196,7 @@ export async function saveOperatorAddress(
       throw new SetupValidationError("Select an operational address in the United Kingdom.");
     }
     if (verification.status === "verified") {
-      addressInput = { addressType: "operational", ...verification.address };
+      addressInput = withEditedDetails(inputAddress, verification.address);
       coordinatesVerified = true;
     } else {
       addressInput = {

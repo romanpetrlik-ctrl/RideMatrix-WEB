@@ -179,7 +179,8 @@ export function createOperatorSettingsRouter(options: Options): Router {
           latitude: optionalNumber(req.body.latitude),
           longitude: optionalNumber(req.body.longitude),
           providerName: optionalText(req.body.providerName),
-          providerPlaceId: optionalText(req.body.providerPlaceId)
+          providerPlaceId: optionalText(req.body.providerPlaceId),
+          editedDetails: text(req.body.editedAddressDetails).split(",")
         }, undefined, postSetup);
         if (addressType === "operational" && !outcome.verified) {
           return await renderPage(res, actor.email, [], "saved", 200, outcome.reason ?? "The address could not be verified.");

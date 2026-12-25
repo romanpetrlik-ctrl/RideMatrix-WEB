@@ -159,7 +159,8 @@
               <input type="hidden" id="longitude" name="longitude" value="<%= address.longitude ?? "" %>" />
               <input type="hidden" id="providerName" name="providerName" value="<%= address.providerName || "" %>" />
               <input type="hidden" id="providerPlaceId" name="providerPlaceId" value="<%= address.providerPlaceId || "" %>" />
-              <p class="form-hint">Coordinates are kept only while the stored place is still verified. Saving an edited address without a verified place clears dead-mileage coordinates.</p>
+              <input type="hidden" id="editedAddressDetails" name="editedAddressDetails" value="" />
+              <p class="form-hint">You can correct the house name / number, address lines 2 and 3, county and state without losing verification. Changing the street, town, postcode or country requires a new Google Places selection; otherwise saving clears the dead-mileage coordinates.</p>
             <% } else { %>
               <input type="hidden" name="latitude" value="" />
               <input type="hidden" name="longitude" value="" />
