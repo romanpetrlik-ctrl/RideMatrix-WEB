@@ -4683,6 +4683,10 @@ button:visited,
   width: 100%;
 }
 
+.airport-fees__form > .airport-fees__field {
+  max-width: 32rem;
+}
+
 .airport-fees__actions {
   justify-content: flex-start;
 }
