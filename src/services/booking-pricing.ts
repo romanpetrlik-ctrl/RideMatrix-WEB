@@ -51,7 +51,8 @@ export type PriceLineType =
   | "time-surcharge"
   | "fixed-fare"
   | "dead-mileage"
-  | "fare-adjustment";
+  | "fare-adjustment"
+  | "congestion-zone-risk-fee";
 
 export type PriceLine = {
   type: PriceLineType;
@@ -554,6 +555,24 @@ function percentageSurchargeLine(
   };
 }
 
+/**
+ * Flat operator-set risk fee for any journey whose route enters the London Congestion Charge zone (the same zone
+ * detection as the TfL charge). Its amount is set in Fare settings and does not follow TfL prices.
+ */
+function congestionZoneRiskLine(context: BookingPricingContext): PriceLine | null {
+  const setting = context.configuration.congestionZoneRiskSurcharge;
+  if (!setting?.enabled) return null;
+  const label = "Congestion zone risk fee";
+  const source = { source: "congestion-zone-risk-fee" };
+  if (context.route.status !== "resolved") {
+    return { type: "congestion-zone-risk-fee", label, status: "unresolved", amount: null, basis: "The route is unresolved, so it cannot be checked for the London Congestion Charge zone.", source };
+  }
+  const entered = context.route.zones.some((zone) => zone.zone === "london-congestion-charge");
+  if (!entered) return null;
+  return feeLine("congestion-zone-risk-fee", label, setting.amount,
+    "The journey enters the London Congestion Charge zone. This operator risk fee is independent of the TfL charge.", source);
+}
+
 function surchargeLine(inputs: BookingPricingInputs, context: BookingPricingContext, ride: PriceLine): PriceLine {
   const label = "Time-based fare surcharge";
   const local = `${inputs.serviceDate}T${inputs.serviceTime}`;
@@ -635,6 +654,8 @@ export function priceBooking(inputs: BookingPricingInputs, context: BookingPrici
     fixedFareLine(inputs, context),
     deadMileageLine(inputs, context),
   ];
+  const riskLine = congestionZoneRiskLine(context);
+  if (riskLine) lines.push(riskLine);
   const unresolvedCount = lines.filter((line) => line.status === "unresolved").length;
   const unroundedTotal = unresolvedCount
     ? null

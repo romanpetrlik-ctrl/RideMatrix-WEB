@@ -582,6 +582,17 @@
                 <p class="fare-settings__field-error${errors.returnDiscountPercentage ? " fare-settings__field-error--invalid" : ""}" ${errors.returnDiscountPercentage ? 'role="alert"' : ""}>${errors.returnDiscountPercentage || ""}</p>
               </div>
             </fieldset>
+            <fieldset class="fare-settings__choice" aria-describedby="congestion-risk-enabled-help">
+              <legend>Congestion zone risk fee</legend>
+              <p id="congestion-risk-enabled-help" class="fare-settings__help">A flat operator fee added to any journey whose route enters the London Congestion Charge zone. It is set here and does not follow the TfL charge, so change it whenever needed.</p>
+              <label><input type="radio" name="congestionRiskEnabled" value="yes" ${configuration.congestionZoneRiskSurcharge?.enabled ? "checked" : ""} required /> Yes</label>
+              <label><input type="radio" name="congestionRiskEnabled" value="no" ${configuration.congestionZoneRiskSurcharge?.enabled ? "" : "checked"} required /> No</label>
+              <div class="fare-settings__field">
+                <label for="congestion-risk-amount">Fee per journey (GBP)</label>
+                <input id="congestion-risk-amount" name="congestionRiskAmount" type="number" min="0" step="0.01" inputmode="decimal" value="${configuration.congestionZoneRiskSurcharge?.amount ?? ""}" aria-invalid="${errors.congestionRiskAmount ? "true" : "false"}" aria-describedby="congestion-risk-amount-error" />
+                <p id="congestion-risk-amount-error" class="fare-settings__field-error${errors.congestionRiskAmount ? " fare-settings__field-error--invalid" : ""}" ${errors.congestionRiskAmount ? 'role="alert"' : ""}>${errors.congestionRiskAmount || ""}</p>
+              </div>
+            </fieldset>
             <div class="notice fare-settings__configuration-only" role="status">
               Time values use <strong>Europe/London</strong> local time. The percentage is calculated from the ride fare (Distance Slabs after any minimum fare), before discounts. Airport, POI, road, tunnel, dead-mileage and other separate fees or charges are excluded.
             </div>

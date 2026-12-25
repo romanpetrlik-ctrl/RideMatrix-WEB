@@ -205,11 +205,18 @@ export type FareSettingsConfiguration = {
   bankHolidaySurcharge: BankHolidayFareSettings;
   /** Discount on the ride fare of a return leg only; not applied when the customer has a profile discount. */
   returnRideDiscount?: ReturnRideDiscountSettings;
+  congestionZoneRiskSurcharge?: CongestionZoneRiskSurchargeSettings;
 };
 
 export type ReturnRideDiscountSettings = {
   enabled: boolean;
   percentage: string;
+};
+
+/** Operator-set risk fee for journeys that enter the London Congestion Charge zone. Independent of the TfL charge. */
+export type CongestionZoneRiskSurchargeSettings = {
+  enabled: boolean;
+  amount: string;
 };
 
 export type FareSettingsHistoryEntry = ConfigurationHistoryEntry;
@@ -1264,6 +1271,20 @@ export function validateFareSettingsForm(
   if (returnRideDiscount?.enabled && (!validPercentage(returnRideDiscount.percentage) || Number(returnRideDiscount.percentage) > 100 || Number(returnRideDiscount.percentage) === 0)) {
     errors.returnDiscountPercentage = "Enter a percentage above 0 and up to 100.";
   }
+  const hasRiskSettings = Object.prototype.hasOwnProperty.call(body, "congestionRiskEnabled");
+  const riskEnabledValue = hasRiskSettings ? submittedString(body, "congestionRiskEnabled") : "";
+  const congestionZoneRiskSurcharge: CongestionZoneRiskSurchargeSettings | undefined = hasRiskSettings
+    ? {
+      enabled: riskEnabledValue === "yes",
+      amount: riskEnabledValue === "yes" ? submittedString(body, "congestionRiskAmount").trim() : ""
+    }
+    : current.congestionZoneRiskSurcharge;
+  if (hasRiskSettings && riskEnabledValue !== "yes" && riskEnabledValue !== "no") {
+    errors.congestionRiskEnabled = "Select Yes or No for the congestion zone risk fee.";
+  }
+  if (congestionZoneRiskSurcharge?.enabled && !(/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(congestionZoneRiskSurcharge.amount))) {
+    errors.congestionRiskAmount = "Enter a fee in pounds with up to 2 decimal places, for example 5.00.";
+  }
 
   if (hasDailySettings && dailyEnabled !== "yes" && dailyEnabled !== "no") {
     errors.dailyEnabled = "Select Yes or No for the daily fare surcharge.";
@@ -1371,7 +1392,8 @@ export function validateFareSettingsForm(
       ...(current.radiusLocationDiscounts ? { radiusLocationDiscounts: current.radiusLocationDiscounts } : {}),
       dailySurcharge,
       bankHolidaySurcharge,
-      ...(returnRideDiscount ? { returnRideDiscount } : {})
+      ...(returnRideDiscount ? { returnRideDiscount } : {}),
+      ...(congestionZoneRiskSurcharge ? { congestionZoneRiskSurcharge } : {})
     },
     errors
   };

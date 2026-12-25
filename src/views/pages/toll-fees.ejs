@@ -109,13 +109,13 @@
                         <p id="airport-pickup-fee-covered-minutes-error" class="airport-fees__field-error${airportFeeErrors.pickupFeeCoveredMinutes ? " airport-fees__field-error--invalid" : ""}" ${airportFeeErrors.pickupFeeCoveredMinutes ? 'role="alert"' : ""}>${airportFeeErrors.pickupFeeCoveredMinutes || "Select the period covered by the pick-up fee."}</p>
                       </div>
                     ` : ""}
-                    <div class="airport-fees__field">
-                      <label class="airport-fees__checkbox"><input type="checkbox" name="excludeFromReturnDiscount" value="yes" ${airportFeeForm.excludeFromReturnDiscount === "yes" ? "checked" : ""}> Exclude from the return ride discount</label>
-                      <p class="airport-fees__help">When ticked, the return ride discount is not applied to bookings that use this airport as pick-up or drop-off.</p>
-                    </div>
                   </fieldset>
                 `;
               }).join("")}
+              <div class="airport-fees__field">
+                <label class="airport-fees__checkbox"><input type="checkbox" name="excludeFromReturnDiscount" value="yes" ${airportFeeForm.excludeFromReturnDiscount === "yes" ? "checked" : ""}> Exclude from the return ride discount</label>
+                <p class="airport-fees__help">When ticked, the return ride discount is not applied to bookings that use this airport as pick-up or drop-off.</p>
+              </div>
               <div class="airport-fees__actions">
                 <button class="button button--primary" type="submit">${airportFeeForm.id ? "Save airport changes" : "Save airport and fees"}</button>
                 ${airportFeeForm.id ? `<a class="button button--secondary" href="${leafPath}">Cancel edit</a>` : ""}
@@ -135,6 +135,7 @@
                 <article class="airport-fees__record">
                   <div class="airport-fees__record-heading">
                     <h3>${record.displayName}</h3>
+                    ${record.excludedFromReturnDiscount ? `<span class="status-pill status-pill--critical" data-airport-return-discount-excluded>Excluded from return discount</span>` : ""}
                     <div class="airport-fees__actions">
                       <a class="button button--secondary button--small" href="${leafPath}?edit=${encodeURIComponent(record.id)}">Edit</a>
                       <button class="button button--secondary button--small" type="button" data-airport-delete-open="airport-delete-${record.id}">Delete</button>
@@ -144,6 +145,7 @@
                     <div><dt>Drop-off</dt><dd>${record.dropoffLocationLabel} — £${record.dropoffFee}</dd></div>
                     <div><dt>Pick-up</dt><dd>${record.pickupLocationLabel} — £${record.pickupFee}</dd></div>
                     <div><dt>Pick-up timing rule</dt><dd>${record.pickupTimingSummary}</dd></div>
+                    ${record.excludedFromReturnDiscount ? `<div><dt>Return ride discount</dt><dd>Not applied to bookings using this airport</dd></div>` : ""}
                   </dl>
                   <dialog id="airport-delete-${record.id}" aria-labelledby="airport-delete-title-${record.id}">
                     <form method="post" action="${leafPath}/${encodeURIComponent(record.id)}/delete">

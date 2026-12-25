@@ -89,3 +89,14 @@ test("airport configurations persist independently, edit in place, archive with 
   const afterBookings = await query<{ count: string }>("SELECT COUNT(*)::text AS count FROM customer_bookings");
   assert.equal(afterBookings.rows[0].count, beforeBookings.rows[0].count);
 });
+
+test("the return discount exclusion is saved on create and edit and returned on the airport card", async () => {
+  const actor = { accountId: "system-test-user", email: "system@example.com" };
+  const created = await airportFeeStore.save(null, { ...validAirport(), displayName: "Excluded Airport", excludeFromReturnDiscount: "yes" }, actor);
+  assert.ok(created);
+  assert.equal(created.excludedFromReturnDiscount, true);
+  const edited = await airportFeeStore.save(created.id, { ...validAirport(), displayName: "Excluded Airport", excludeFromReturnDiscount: "no" }, actor);
+  assert.equal(edited?.excludedFromReturnDiscount, false);
+  const listed = (await airportFeeStore.list()).find((record) => record.id === created.id);
+  assert.equal(listed?.excludedFromReturnDiscount, false);
+});
