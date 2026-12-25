@@ -587,3 +587,14 @@ test("an address without a postcode makes the location discount unresolved and n
   assert.match(discount.basis, /"Undershore Road, Lymington SO41 5SB, UK"/);
   assert.equal(price.status, "incomplete");
 });
+
+test("a customer stored with a 0.00 discount still gets the return ride discount", () => {
+  const returnDiscount = { returnRideDiscount: { enabled: true, percentage: "5" } };
+  const price = priceBooking(
+    inputs({ journeyLeg: "return", customerId: "cust-zero", customerDiscountPercentage: "0.00", stops: { pickup: airportStop("rm-lhr"), vias: [], dropoff: addressStop(northOfBase(2), "BH21 1AA") } }),
+    context({ configuration: returnDiscount, route: route("40") })
+  );
+  const discount = one(price.lines, "location-discount");
+  assert.equal(discount.label, "Return ride discount (5%)");
+  assert.equal(discount.amount, "-3.00");
+});

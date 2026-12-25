@@ -322,8 +322,13 @@ function floorSource(limited: boolean, floor: bigint | null) {
   return { minimumFareFloor: floor === null ? null : formatPennies(floor), limitedToMinimumFare: limited };
 }
 
+/** A stored customer discount of "0.00" is no discount, so it must not block return or location discounts. */
+function activeCustomerDiscount(value: string | null | undefined): string | null {
+  return value && Number(value) > 0 ? value : null;
+}
+
 function discountLine(inputs: BookingPricingInputs, context: BookingPricingContext, ride: PriceLine): PriceLine {
-  const customerDiscount = inputs.customerDiscountPercentage;
+  const customerDiscount = activeCustomerDiscount(inputs.customerDiscountPercentage);
   const floor = minimumFareFloor(matchingMinimumFareRules(inputs, context));
   const returnDiscount = context.configuration.returnRideDiscount;
   if (!customerDiscount && inputs.journeyLeg === "return" && returnDiscount?.enabled) {
