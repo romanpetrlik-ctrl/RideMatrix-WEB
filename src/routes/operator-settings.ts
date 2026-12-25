@@ -4,6 +4,7 @@ import { requireCsrfToken } from "../middleware/csrf";
 import { noStoreProtectedResponse } from "../middleware/no-store";
 import { getSessionAccount, type SessionAccount } from "../services/api";
 import { listLicensingAuthorities } from "../services/licensing";
+import { readMapConfiguration } from "../services/maps";
 import {
   getSetupOverview,
   saveOperatorAddress,
@@ -131,6 +132,7 @@ export function createOperatorSettingsRouter(options: Options): Router {
       authorities,
       branding,
       bookingReferenceSettings,
+      mapBrowserApiKey: readMapConfiguration().browserApiKey || "",
       licenceReason: licenceStatusReason(overview),
       errors,
       notice

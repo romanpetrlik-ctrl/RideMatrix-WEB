@@ -5995,6 +5995,45 @@ main.public-booking-page .new-booking-columns {
   object-fit: contain;
 }
 
+.operator-settings {
+  max-width: 56rem;
+}
+
+.operator-settings .panel {
+  margin-bottom: 1.5rem;
+  padding: 1.25rem 1.5rem;
+}
+
+.operator-settings .panel h2 {
+  margin: 0 0 1rem;
+  font-size: 1.25rem;
+}
+
+.operator-settings .form-field input:not([type="checkbox"]):not([type="radio"]),
+.operator-settings .form-field select,
+.operator-settings .form-field textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--rm-light-bronze);
+  border-radius: var(--rm-control-border-radius);
+  background: var(--rm-surface-muted);
+  color: var(--rm-text);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.operator-settings .form-field label {
+  font-family: inherit;
+}
+
+.operator-settings form .button {
+  margin-top: 0.5rem;
+}
+
 .operator-settings__logo {
   display: block;
   width: auto;
