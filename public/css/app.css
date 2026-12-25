@@ -6030,6 +6030,17 @@ main.public-booking-page .new-booking-columns {
   font-family: inherit;
 }
 
+.operator-settings [data-place-autocomplete-host] {
+  position: relative;
+  z-index: 10;
+  margin-top: 0.5rem;
+}
+
+.operator-settings [data-place-autocomplete-host] > gmp-place-autocomplete {
+  display: block;
+  width: 100%;
+}
+
 .operator-settings form .button {
   margin-top: 0.5rem;
 }
