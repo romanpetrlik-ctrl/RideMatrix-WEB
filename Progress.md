@@ -820,6 +820,15 @@ Widget token už není vázaný na IP (`beginPublicBookingFlow(widgetToken)`). T
 - Detailní fáze letu a notifikace (placený doplněk) nejsou součástí.
 - Změna nebyla v tomto prostředí spuštěna (chyběl Node): je nutné pustit `npm run typecheck`, `npm test`, `npm run build`.
 
+## 2026-12-29 — Platba: odkaz 24 h před pickupem, platit do pickup − 3 h
+
+**Změna**
+- Nové pravidlo (nahrazuje 36 h / pay-by pickup − 24 h): první odkaz se posílá 24 h před pickupem (nikdy dřív), zákazník musí zaplatit nejpozději 3 h před pickupem. V té chvíli se nezaplacený booking automaticky zruší (zůstává připnutý v „Next 10 live bookings“, Reinstate funguje dál) a zákazník dostane e-mail + SMS (`payment_missed`) o zrušení pro nezaplacení s výzvou, ať kontaktuje operátora.
+- Odkaz žije do pickup − 3 h (≈ 21 h, v limitech Stripe 30 min – 24 h). Krátké notice: odkaz hned, min. 30 min; pokud je pickup − 3 h už v minulosti, platí stávající chování (30 min).
+- Odstraněna úloha „payment missed v pickup − 24 h“. `payment_pay_by_at` slouží už jen jako krátká expirace u reinstate. Migrace `0090` (jen aditivní): neodeslané odkazy posune na pickup − 24 h, vynuluje staré pay-by, přepíše výchozí šablonu `payment_missed`. Bookingy, které už dostaly starou zprávu, dostanou při zrušení jen `payment_cancelled` (bez duplicit).
+
+**Otevřené / neověřeno**
+- Integrační testy s databází a reálný Stripe/Firetext nebyly spuštěny.
 ## 2026-12-12 — Platební lhůty, připnutí v „Next 10 live bookings“, Reinstate
 
 **Změna**

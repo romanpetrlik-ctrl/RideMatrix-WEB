@@ -178,7 +178,6 @@ export async function changeBookingServiceTime(input: {
   const schedule = computeInitialPaymentSchedule(serviceAt, now);
   const dueAt = schedule.linkSendAt;
   const deadlineAt = schedule.cancelAt;
-  const payByAt = schedule.payByAt;
   const previousServiceText = formatEuropeanServiceDateTime(booking.service_date, booking.service_time);
   const newServiceText = formatEuropeanServiceDateTime(input.serviceDate, input.serviceTime);
 
@@ -206,7 +205,7 @@ export async function changeBookingServiceTime(input: {
               payment_missed_notified_at = CASE WHEN $7::boolean THEN NULL ELSE payment_missed_notified_at END
         WHERE id = $1`,
       [input.bookingId, input.serviceDate, input.serviceTime, nextRevision, amended, decision.payableTotal,
-        paymentLinkPending, dueAt.toISOString(), deadlineAt?.toISOString() ?? null, payByAt?.toISOString() ?? null]
+        paymentLinkPending, dueAt.toISOString(), deadlineAt?.toISOString() ?? null, null]
     );
     if (amended) {
       await client.query(
