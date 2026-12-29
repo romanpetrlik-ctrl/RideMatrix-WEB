@@ -55,6 +55,20 @@
       <% if (notice === "notification-payment-link-unavailable") { %>
         <section class="notice notice--critical" role="alert">The current Stripe payment link is unavailable, expired, or already paid. No new link was created.</section>
       <% } %>
+      <% const recovery = locals.paymentRecovery || {}; %>
+      <% const recoveryNotices = {
+        "reinstated": ["Booking reinstated with its original driver and vehicle. A new payment link valid for 30 minutes was sent to the payer.", false],
+        "reinstated-link-failed": ["Booking reinstated, but the new payment link could not be sent. Use Send new payment link or check the integration alerts.", true],
+        "reinstate-refused": ["The booking was not reinstated. " + (locals.noticeReason || ""), true],
+        "new-link-sent": ["A new payment link was created and sent to the payer.", false],
+        "new-link-failed": ["The previous link was replaced but the new payment link could not be sent. Try again or check the integration alerts.", true],
+        "new-link-refused": ["No new payment link was sent. " + (locals.noticeReason || ""), true],
+        "payment-expiry-dismissed": ["Marked as handled.", false],
+        "payment-expiry-not-pending": ["This booking is no longer waiting for dispatcher action.", true]
+      }; %>
+      <% if (recoveryNotices[notice]) { %>
+        <section class="notice<%= recoveryNotices[notice][1] ? " notice--critical" : "" %>" role="<%= recoveryNotices[notice][1] ? "alert" : "status" %>"><%= recoveryNotices[notice][0] %></section>
+      <% } %>
       <% if (notice === "payment-method-changed") { %>
         <section class="notice" role="status">Payment method changed. Any open Stripe payment link was expired.</section>
       <% } %>
@@ -163,6 +177,37 @@
               </form>
             </div>
           <% } %>
+        </section>
+      <% } %>
+
+      <% if (canManageBooking && (recovery.canReinstate || recovery.canSendNewLink || recovery.paymentExpiredPending)) { %>
+        <section class="panel rm-card new-booking-block payment-recovery" aria-labelledby="detail-payment-recovery-title">
+          <h2 id="detail-payment-recovery-title">Payment recovery</h2>
+          <% if (recovery.paymentExpiredPending) { %>
+            <p class="notice notice--critical" role="alert">Payment expired — this booking was cancelled automatically because it was not paid.</p>
+            <% if (recovery.reinstateBlockedReason) { %><p class="form-hint"><%= recovery.reinstateBlockedReason %></p><% } %>
+          <% } %>
+          <div class="booking-notification-actions">
+            <% if (recovery.canReinstate) { %>
+              <form method="post" action="/bookings/<%= encodeURIComponent(booking.id) %>/reinstate">
+                <%- locals.csrfField || "" %>
+                <button class="button" type="submit">Reinstate booking</button>
+              </form>
+            <% } %>
+            <% if (recovery.canSendNewLink) { %>
+              <form method="post" action="/bookings/<%= encodeURIComponent(booking.id) %>/send-payment-link">
+                <%- locals.csrfField || "" %>
+                <button class="button button--secondary" type="submit">Send new payment link</button>
+              </form>
+            <% } %>
+            <% if (recovery.paymentExpiredPending) { %>
+              <form method="post" action="/bookings/<%= encodeURIComponent(booking.id) %>/payment-expiry/dismiss">
+                <%- locals.csrfField || "" %>
+                <button class="button button--secondary" type="submit">Handled / Dismiss</button>
+              </form>
+            <% } %>
+          </div>
+          <p class="form-hint">Reinstating restores the original driver and vehicle (refused if they are no longer free) and sends a payment link valid for 30 minutes. A new payment link is valid until the automatic cancellation time (at least 30 minutes).</p>
         </section>
       <% } %>
 

@@ -51,6 +51,7 @@
         <h2 id="dashboard-nearest-title">Next 10 live bookings</h2>
         <a class="button button--secondary" href="/bookings?view=all">All live bookings</a>
       </div>
+      ${locals.dashboardNotice ? `<p class="notice${locals.dashboardNotice.critical ? " notice--critical" : ""}" role="${locals.dashboardNotice.critical ? "alert" : "status"}">${esc(locals.dashboardNotice.text)}</p>` : ""}
       ${nearestBookings.length
         ? include("../partials/booking-dashboard-table", { bookings: nearestBookings, view: "all", search: "", formatEuropeanDateTime, csrfField: locals.csrfField })
         : `<p class="form-hint">No upcoming live bookings.</p>`}

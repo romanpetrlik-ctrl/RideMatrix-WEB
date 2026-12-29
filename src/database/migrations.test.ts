@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+﻿import assert from "node:assert/strict";
 import test from "node:test";
 import { MIGRATIONS, MIGRATION_ADVISORY_LOCK_KEY, runMigrations } from "./migrations";
 
@@ -103,6 +103,16 @@ test("automated booking integrations persist payment, notification, and calendar
   assert.match(migration.sql, /CREATE TABLE IF NOT EXISTS driver_calendar_connections/);
   assert.match(migration.sql, /encrypted_refresh_token TEXT NOT NULL/);
   assert.match(migration.sql, /minimum_online_notice_hours INTEGER NOT NULL DEFAULT 12/);
+});
+
+test("payment expiry recovery migration adds dismissal state and a non-overwriting missed-payment template", () => {
+  const migration = MIGRATIONS.find((item) => item.id === "0089_payment_expiry_recovery");
+  assert.ok(migration);
+  assert.match(migration.sql, /ADD COLUMN IF NOT EXISTS payment_expiry_dismissed_at TIMESTAMPTZ/);
+  assert.match(migration.sql, /ADD COLUMN IF NOT EXISTS payment_expiry_snapshot JSONB/);
+  assert.match(migration.sql, /ADD COLUMN IF NOT EXISTS payment_pay_by_at TIMESTAMPTZ/);
+  assert.match(migration.sql, /'payment_missed'/);
+  assert.match(migration.sql, /ON CONFLICT[^;]*DO NOTHING/);
 });
 
 test("WhatsApp messaging switch is persistent, audited, and defaults off", () => {

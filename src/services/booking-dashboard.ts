@@ -4,6 +4,7 @@ import { query, withTransaction } from "../database/connection";
 import { unassignBookingVehicle } from "./licensing";
 import { auditUserIdForActor, recordBookingCustomerChanges } from "./booking-change-notifications";
 import { recordAuditEvent } from "./audit-log";
+import { classifyPinnedBooking, evaluateReinstatement, type PinnedReason } from "./booking-payment-recovery";
 import { enqueueWhatsAppBookingLifecycleNotification } from "./whatsapp-booking-notifications";
 import { formatFareTotal } from "./booking-pricing";
 import { formatEuropeanDate } from "./date-time-format";
@@ -96,6 +97,10 @@ export type BookingDashboardRecord = {
   paymentIndicator?: BookingPaymentIndicator;
   operationalColor?: string;
   liveColor?: string;
+  contactEmail?: string | null;
+  /** Set for rows pinned above the normal live bookings. */
+  pinnedReason?: PinnedReason | null;
+  canReinstate?: boolean;
 };
 
 export type BookingIntegrationAlert = {
@@ -199,22 +204,33 @@ export async function listNextLiveBookings(
   now: Date,
   limit: number
 ): Promise<BookingDashboardRecord[]> {
+  const pinned = await listBookingDashboard("today", "", now, 500, { pinned: true });
+  const excludeIds = pinned.map((record) => record.id);
   const [today, upcoming] = await Promise.all([
-    listBookingDashboard("today", "", now, limit),
-    listBookingDashboard("upcoming", "", now, limit)
+    listBookingDashboard("today", "", now, limit, { excludeIds }),
+    listBookingDashboard("upcoming", "", now, limit, { excludeIds })
   ]);
-  return [...today, ...upcoming].slice(0, limit);
+  return [...pinned, ...[...today, ...upcoming].slice(0, limit)];
 }
 
 export async function listBookingDashboard(
   view: BookingDashboardView,
   search: string,
   now = new Date(),
-  limit = 250
+  limit = 250,
+  options: { pinned?: boolean; excludeIds?: string[] } = {}
 ): Promise<BookingDashboardRecord[]> {
   const selectedDate = serviceDate(now);
   const normalizedSearch = search.trim().slice(0, 100).toLocaleLowerCase("en-GB");
-  const viewCondition = view === "today"
+  // Pinned rows: unfinished bookings whose pickup passed, and payment-expired cancellations awaiting the dispatcher.
+  const pickupAtSql = "((b.service_date::date + COALESCE(b.service_time, '00:00')::time) AT TIME ZONE COALESCE(b.service_timezone, 'Europe/London'))";
+  const viewCondition = options.pinned
+    ? `b.archived_at IS NULL AND (
+         (b.status IN ('New', 'Under availability review', 'Accepted', 'Driver assigned') AND ${pickupAtSql} < $4::timestamptz)
+         OR (b.status = 'Cancelled' AND b.payment_status = 'expired'
+             AND b.payment_expiry_cancelled_at IS NOT NULL AND b.payment_expiry_dismissed_at IS NULL)
+       )`
+    : view === "today"
     ? "b.archived_at IS NULL AND b.service_date = $2 AND b.status IN ('New', 'Under availability review', 'Accepted', 'Driver assigned')"
     : view === "upcoming"
       ? "b.archived_at IS NULL AND b.service_date > $2 AND b.status IN ('New', 'Under availability review', 'Accepted', 'Driver assigned')"
@@ -238,6 +254,10 @@ export async function listBookingDashboard(
     account_type: "Private" | "Corporate";
     passenger_name: string;
     passenger_phone: string | null;
+    contact_email: string | null;
+    payment_expiry_cancelled_at: string | null;
+    payment_expiry_dismissed_at: string | null;
+    pickup_at: string;
     pickup: string;
     dropoff: string;
     status: string;
@@ -281,6 +301,9 @@ export async function listBookingDashboard(
             COALESCE(NULLIF(btrim(b.passenger_name), ''), NULLIF(btrim(b.booking_manager_name), ''),
                      NULLIF(btrim(concat_ws(' ', c.given_name, c.surname)), ''), 'Unknown passenger') AS passenger_name,
             COALESCE(NULLIF(btrim(b.passenger_phone), ''), NULLIF(btrim(c.phone), '')) AS passenger_phone,
+            COALESCE(NULLIF(btrim(b.passenger_email), ''), NULLIF(btrim(b.payer_email), ''), NULLIF(btrim(c.email), '')) AS contact_email,
+            b.payment_expiry_cancelled_at, b.payment_expiry_dismissed_at,
+            ${pickupAtSql} AS pickup_at,
             b.pickup, b.dropoff, b.status, COALESCE(b.assignment_status, 'unassigned') AS assignment_status,
             b.driver_id, dp.short_name AS driver_name, v.registration AS vehicle_registration,
             COALESCE(b.is_test_booking, FALSE) AS is_test_booking,
@@ -313,6 +336,8 @@ export async function listBookingDashboard(
           ORDER BY position DESC LIMIT 1
        ) dropoff_stop ON TRUE
       WHERE ${viewCondition}
+        AND $4::timestamptz IS NOT NULL
+        AND ($5::text[] IS NULL OR NOT (b.id = ANY($5::text[])))
         AND (
           $1 = ''
           OR position($1 in lower(concat_ws(' ', b.reference, c.given_name, c.surname, b.booking_manager_name,
@@ -320,7 +345,8 @@ export async function listBookingDashboard(
         )
       ORDER BY ${order}
       LIMIT $3`,
-    [normalizedSearch, selectedDate, limit]
+    [normalizedSearch, selectedDate, limit, now.toISOString(),
+      options.excludeIds && options.excludeIds.length ? options.excludeIds : null]
   );
   const records: BookingDashboardRecord[] = result.rows.map((row) => ({
     id: row.id,
@@ -361,7 +387,26 @@ export async function listBookingDashboard(
     driverNotes: row.driver_notes,
     flightNumber: row.flight_number,
     operationalColor: row.operational_color ?? "#FFFFFF",
-    liveColor: row.live_color ?? "transparent"
+    liveColor: row.live_color ?? "transparent",
+    contactEmail: row.contact_email,
+    pinnedReason: classifyPinnedBooking({
+      status: row.status,
+      paymentStatus: row.payment_status,
+      archivedAt: row.archived_at,
+      pickupAt: new Date(row.pickup_at),
+      now,
+      paymentExpiryCancelledAt: row.payment_expiry_cancelled_at,
+      paymentExpiryDismissedAt: row.payment_expiry_dismissed_at
+    }),
+    canReinstate: evaluateReinstatement({
+      status: row.status,
+      paymentStatus: row.payment_status,
+      archivedAt: row.archived_at,
+      pickupAt: new Date(row.pickup_at),
+      now,
+      hasAssignmentSnapshot: true,
+      paymentMethod: row.payment_method
+    }).ok
   }));
   const badgeRequests: FlightBadgeRequest[] = result.rows
     .filter((row) => row.flight_number && row.pickup_kind === "airport" && row.pickup_label)

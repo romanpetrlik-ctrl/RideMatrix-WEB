@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { query, withTransaction } from "../database/connection";
 import { formatFareTotal } from "./booking-pricing";
 import { enqueueDelivery } from "./booking-delivery";
+import { resolvePaymentLinkWindow } from "./booking-payment-timeline";
 import { getStripeCredentials, isValidStripeReturnUrl } from "./stripe-settings";
 
 type StripeCheckoutSession = {
@@ -39,7 +40,8 @@ export async function createBookingCheckoutSession(input: {
   amount: number;
   payerEmail: string;
   payerName: string;
-  deadlineAt: Date | null;
+  /** Session expiry; always sent because Stripe's default is 24 h. Must be 30 min to 24 h ahead. */
+  expiresAt: Date;
   idempotencyKey: string;
 }): Promise<StripeCheckoutSession> {
   if (!Number.isFinite(input.amount) || input.amount <= 0) throw new TypeError("Booking amount must be positive.");
@@ -59,11 +61,9 @@ export async function createBookingCheckoutSession(input: {
     "metadata[booking_reference]": input.reference,
     "payment_intent_data[metadata][booking_id]": input.bookingId,
     success_url: `${baseUrl}/payment/return?result=received`,
-    cancel_url: `${baseUrl}/payment/return?result=cancelled`
+    cancel_url: `${baseUrl}/payment/return?result=cancelled`,
+    expires_at: String(Math.floor(input.expiresAt.getTime() / 1000))
   });
-  if (input.deadlineAt && input.deadlineAt.getTime() >= Date.now() + 30 * 60_000) {
-    params.set("expires_at", String(Math.floor(input.deadlineAt.getTime() / 1000)));
-  }
   return stripeRequest<StripeCheckoutSession>("checkout/sessions", {
     method: "POST",
     headers: {
@@ -256,11 +256,15 @@ export async function sendBookingPaymentLink(input: {
     stripe_checkout_session_id: string | null;
     stripe_checkout_url: string | null;
     payment_checkout_revision: number;
+    payment_pay_by_at: string | null;
+    pickup_at: string;
   }>(
     `SELECT reference, status, archived_at, payment_method, payment_status,
             payment_due_at, payment_deadline_at, total_fare_amount,
             payer_name, payer_email, payer_phone, stripe_checkout_session_id, stripe_checkout_url,
-            payment_checkout_revision
+            payment_checkout_revision, payment_pay_by_at,
+            (service_date::date + COALESCE(service_time, '00:00')::time)
+              AT TIME ZONE COALESCE(service_timezone, 'Europe/London') AS pickup_at
        FROM customer_bookings WHERE id = $1`,
     [input.bookingId]
   );
@@ -277,13 +281,19 @@ export async function sendBookingPaymentLink(input: {
   let sessionId = booking.stripe_checkout_session_id;
   let paymentUrl = booking.stripe_checkout_url;
   if (!sessionId || !paymentUrl) {
+    const window = resolvePaymentLinkWindow({
+      now,
+      pickupAt: new Date(booking.pickup_at),
+      payByAt: booking.payment_pay_by_at ? new Date(booking.payment_pay_by_at) : null,
+      cancelAt: booking.payment_deadline_at ? new Date(booking.payment_deadline_at) : null
+    });
     const session = await createBookingCheckoutSession({
       bookingId: input.bookingId,
       reference: booking.reference,
       amount,
       payerEmail: booking.payer_email,
       payerName: booking.payer_name,
-      deadlineAt: booking.payment_deadline_at ? new Date(booking.payment_deadline_at) : null,
+      expiresAt: window.expiresAt,
       idempotencyKey: checkoutIdempotencyKey(input.bookingId, booking.payment_due_at, booking.payment_checkout_revision)
     });
     if (!session.url) throw new Error(`Stripe returned no checkout URL for booking ${input.bookingId}.`);
@@ -292,10 +302,12 @@ export async function sendBookingPaymentLink(input: {
     const updated = await query(
       `UPDATE customer_bookings
           SET stripe_checkout_session_id = $2, stripe_checkout_url = $3,
-              payment_status = 'link_sent', payment_link_sent_at = COALESCE(payment_link_sent_at, $4)
+              payment_status = 'link_sent', payment_link_sent_at = COALESCE(payment_link_sent_at, $4),
+              payment_pay_by_at = $5, payment_deadline_at = $6
         WHERE id = $1 AND status = 'Driver assigned' AND archived_at IS NULL
           AND payment_status <> 'paid'`,
-      [input.bookingId, sessionId, paymentUrl, now.toISOString()]
+      [input.bookingId, sessionId, paymentUrl, now.toISOString(),
+        window.payByAt?.toISOString() ?? null, window.cancelAt.toISOString()]
     );
     if (!updated.rowCount) return "not-payable";
   }

@@ -17,6 +17,7 @@ export const EMAIL_TEMPLATE_EVENTS = [
   "payment_link",
   "payment_paid",
   "payment_cancelled",
+  "payment_missed",
   "driver_assignment"
 ] as const;
 export type EmailTemplateEvent = (typeof EMAIL_TEMPLATE_EVENTS)[number];
@@ -226,7 +227,8 @@ export const EMAIL_TEMPLATE_VARIABLES = {
   operatorPhone: "Operator phone",
   operatorWebsite: "Operator website",
   operatorLogoUrl: "Operator logo URL",
-  changes: "Booking changes"
+  changes: "Booking changes",
+  cancellationTime: "Time the unpaid booking will be cancelled automatically (HH:mm, UK local time)"
 } as const;
 
 export const EMAIL_TEMPLATE_SAMPLE_VALUES: Record<keyof typeof EMAIL_TEMPLATE_VARIABLES, string> = {
@@ -250,7 +252,8 @@ export const EMAIL_TEMPLATE_SAMPLE_VALUES: Record<keyof typeof EMAIL_TEMPLATE_VA
   operatorPhone: "+44 7700 900000",
   operatorWebsite: "https://example.test",
   operatorLogoUrl: "https://app.ridematrix.uk/operator/logo",
-  changes: "Booking status:\nPrevious value: Accepted\nNew value: Driver assigned\n\nVehicle:\nPrevious value: Not set\nNew value: AB12 CDE"
+  changes: "Booking status:\nPrevious value: Accepted\nNew value: Driver assigned\n\nVehicle:\nPrevious value: Not set\n  New value: AB12 CDE",
+    cancellationTime: "09:30"
 };
 
 const DEFAULT_EMAIL_TEMPLATES: Record<EmailTemplateEvent, Pick<EmailTemplate, "subjectTemplate" | "bodyTemplate">> = {
@@ -277,6 +280,10 @@ const DEFAULT_EMAIL_TEMPLATES: Record<EmailTemplateEvent, Pick<EmailTemplate, "s
   payment_cancelled: {
     subjectTemplate: "Booking {{reference}} cancelled",
     bodyTemplate: "Hello {{payerName}},\n\nBooking {{reference}} has been cancelled because payment was not received before the payment deadline. Please contact the booking team if you need help."
+  },
+  payment_missed: {
+    subjectTemplate: "Payment missed for booking {{reference}}",
+    bodyTemplate: "Hello {{payerName}},\n\nWe have not received payment of {{currency}} {{amount}} for booking {{reference}} and the payment link has expired.\n\nIn accordance with our terms and conditions, booking {{reference}} will be cancelled automatically at {{cancellationTime}} unless payment is received. Please contact the booking team as soon as possible if you would like to pay and keep your booking."
   },
   driver_assignment: {
     subjectTemplate: "Driver assigned to booking {{reference}}",

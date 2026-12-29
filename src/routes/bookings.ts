@@ -35,6 +35,12 @@ import {
 import { changeBookingServiceTime as changeBookingServiceTimeRecord } from "../services/booking-service-time";
 import { changeBookingPaymentMethod as changeBookingPaymentMethodRecord } from "../services/booking-payment-method-change";
 import { markBookingPaidManually } from "../services/booking-manual-payment";
+import {
+  dismissPaymentExpiredBooking as dismissPaymentExpiredBookingRecord,
+  loadPaymentRecoveryState as loadPaymentRecoveryStateRecord,
+  reinstateBooking as reinstateBookingRecord,
+  sendNewPaymentLink as sendNewPaymentLinkRecord
+} from "../services/booking-payment-recovery";
 import { formatFareTotal, priceBooking, type BookingPrice, type BookingStops } from "../services/booking-pricing";
 import { buildCustomerQuote } from "../services/customer-quote";
 import { format24HourTime, formatEuropeanDate, formatEuropeanDateTime, formatEuropeanServiceDateTime } from "../services/date-time-format";
@@ -129,6 +135,10 @@ export type BookingsRouterOptions = {
   resetBookingLiveStatus?: typeof resetBookingLiveStatusRecord;
   changeBookingServiceTime?: typeof changeBookingServiceTimeRecord;
   changeBookingPaymentMethod?: typeof changeBookingPaymentMethodRecord;
+  reinstateBooking?: typeof reinstateBookingRecord;
+  sendNewPaymentLink?: typeof sendNewPaymentLinkRecord;
+  dismissPaymentExpiredBooking?: typeof dismissPaymentExpiredBookingRecord;
+  loadPaymentRecoveryState?: typeof loadPaymentRecoveryStateRecord;
   resendNotification?: typeof resendBookingNotification;
   now?: () => Date;
   mapConfiguration?: () => { browserApiKey?: string; mapId?: string };
@@ -293,6 +303,10 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
   const changeSavedBookingServiceTime = options.changeBookingServiceTime ?? changeBookingServiceTimeRecord;
   const changeSavedPaymentMethod = options.changeBookingPaymentMethod ?? changeBookingPaymentMethodRecord;
   const resendNotification = options.resendNotification ?? resendBookingNotification;
+  const reinstateSavedBooking = options.reinstateBooking ?? reinstateBookingRecord;
+  const sendSavedNewPaymentLink = options.sendNewPaymentLink ?? sendNewPaymentLinkRecord;
+  const dismissPaymentExpired = options.dismissPaymentExpiredBooking ?? dismissPaymentExpiredBookingRecord;
+  const loadPaymentRecoveryState = options.loadPaymentRecoveryState ?? loadPaymentRecoveryStateRecord;
   const loadMinimumOnlineBookingNoticeHours = options.loadMinimumOnlineBookingNoticeHours
     ?? (async () => (await getBookingIntegrationSettings()).minimumOnlineNoticeHours);
   const listEnabledPaymentMethods = options.listEnabledPaymentMethods ?? getEnabledBookingPaymentMethods;
@@ -1395,6 +1409,66 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
     }
   });
 
+  const paymentRecoveryRedirect = (req: Request, bookingId: string, notice: string): string =>
+    req.body?.returnTo === "dashboard"
+      ? `/dashboard?notice=${notice}`
+      : `/bookings/${encodeURIComponent(bookingId)}?notice=${notice}`;
+
+  router.post("/bookings/:bookingId/reinstate", requireAdminSession, statusRateLimit, csrfGuard, async (req, res, next) => {
+    try {
+      const actor = res.locals.bookingActor as BookingActor;
+      const bookingId = typeof req.params.bookingId === "string" ? req.params.bookingId : "";
+      const result = await reinstateSavedBooking({
+        bookingId,
+        actorId: actor.accountId,
+        now: options.now?.()
+      });
+      if (result.status === "not-found") return res.status(404).render("pages/unavailable", { title: "Not found", appTitle: options.appTitle });
+      if (result.status === "refused") {
+        const reason = encodeURIComponent(result.reason.slice(0, 300));
+        return res.redirect(303, `${paymentRecoveryRedirect(req, bookingId, "reinstate-refused")}&reason=${reason}`);
+      }
+      return res.redirect(303, paymentRecoveryRedirect(req, bookingId, result.linkSent ? "reinstated" : "reinstated-link-failed"));
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post("/bookings/:bookingId/send-payment-link", requireAdminSession, statusRateLimit, csrfGuard, async (req, res, next) => {
+    try {
+      const actor = res.locals.bookingActor as BookingActor;
+      const bookingId = typeof req.params.bookingId === "string" ? req.params.bookingId : "";
+      const result = await sendSavedNewPaymentLink({
+        bookingId,
+        actorId: actor.accountId,
+        now: options.now?.()
+      });
+      if (result.status === "not-found") return res.status(404).render("pages/unavailable", { title: "Not found", appTitle: options.appTitle });
+      if (result.status === "refused") {
+        const reason = encodeURIComponent(result.reason.slice(0, 300));
+        return res.redirect(303, `${paymentRecoveryRedirect(req, bookingId, "new-link-refused")}&reason=${reason}`);
+      }
+      return res.redirect(303, paymentRecoveryRedirect(req, bookingId, result.status === "sent" ? "new-link-sent" : "new-link-failed"));
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post("/bookings/:bookingId/payment-expiry/dismiss", requireAdminSession, statusRateLimit, csrfGuard, async (req, res, next) => {
+    try {
+      const actor = res.locals.bookingActor as BookingActor;
+      const bookingId = typeof req.params.bookingId === "string" ? req.params.bookingId : "";
+      const result = await dismissPaymentExpired({
+        bookingId,
+        actorId: actor.accountId,
+        now: options.now?.()
+      });
+      return res.redirect(303, paymentRecoveryRedirect(req, bookingId, result === "dismissed" ? "payment-expiry-dismissed" : "payment-expiry-not-pending"));
+    } catch (error) {
+      return next(error);
+    }
+  });
+
   router.post("/bookings/:bookingId/mark-paid", requireAdminSession, statusRateLimit, csrfGuard, async (req, res, next) => {
     try {
       const actor = res.locals.bookingActor as BookingActor;
@@ -1523,7 +1597,14 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       const session = await loadSession(req.headers.cookie);
       const counts = Object.fromEntries(BOOKING_COUNT_FIELDS.map(([field]) => [field, booking.counts[field] ?? 0])) as Parameters<typeof cargoSummary>[0];
       const auditEntries = await loadBookingAudit({ bookingId: booking.id, limit: 200 });
+      const paymentRecovery = await loadPaymentRecoveryState(booking.id, options.now?.() ?? new Date()).catch((error) => {
+        console.error(`[bookings] Payment recovery state failed for ${booking.id}: ${error instanceof Error ? error.message : "unknown error"}`);
+        return { canReinstate: false, reinstateBlockedReason: null, canSendNewLink: false, paymentExpiredPending: false };
+      });
+      const reasonQuery = typeof req.query.reason === "string" ? req.query.reason.slice(0, 300) : "";
       return res.render("pages/bookings/detail", {
+        paymentRecovery,
+        noticeReason: reasonQuery,
         auditEntries,
         title: `Booking ${booking.reference}`,
         appTitle: options.appTitle,

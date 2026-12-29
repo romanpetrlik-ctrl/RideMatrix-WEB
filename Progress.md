@@ -820,6 +820,16 @@ Widget token už není vázaný na IP (`beginPublicBookingFlow(widgetToken)`). T
 - Detailní fáze letu a notifikace (placený doplněk) nejsou součástí.
 - Změna nebyla v tomto prostředí spuštěna (chyběl Node): je nutné pustit `npm run typecheck`, `npm test`, `npm run build`.
 
+## 2026-12-12 — Platební lhůty, připnutí v „Next 10 live bookings“, Reinstate
+
+**Změna**
+- Časová osa platby (konstanty v `src/services/booking-payment-timeline.ts`, popis v `docs/booking-lifecycle.md`): odkaz se posílá nejdřív 36 h před pickupem, platit je nutné 24 h před pickupem (`payment_pay_by_at`), poté se odkaz zneplatní a zákazník dostane e-mail i SMS (`payment_missed`) s časem automatického zrušení (3 h před pickupem, Europe/London). Nezaplacený booking se ruší 3 h před pickupem. Krátké notice: platba ihned, odkaz min. 30 min, zrušení = max(pickup − 3 h, expirace odkazu).
+- Dashboard „Next 10 live bookings“: navíc nad 10 řádky se připínají (a) nedokončené bookingy po pickupu, (b) bookingy zrušené kvůli nezaplacení, dokud je dispečer neobnoví nebo nestiskne „Handled / Dismiss“ (migrace `0089`).
+- Nové akce: Reinstate booking, Send new payment link, Handled / Dismiss (detail bookingu i připnutý řádek, CSRF, audit).
+
+**Otevřené / neověřeno**
+- Skutečný Stripe, Firetext SMS a doručení e-mailů nebyly vyzkoušeny; integrační testy s DB nebyly spuštěny (chybí `TEST_DATABASE_URL`).
+
 ## 2026-12-29 — Settings → Booking integrations rozděleno na podmenu
 
 **Změna (jen struktura, žádná změna chování nastavení)**
