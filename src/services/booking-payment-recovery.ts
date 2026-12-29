@@ -192,7 +192,8 @@ export async function reinstateBooking(input: {
       await client.query("UPDATE customer_bookings SET status = 'Accepted' WHERE id = $1", [input.bookingId]);
       await client.query(
         `INSERT INTO booking_status_audit
-           (id, booking_id, previous_status, new_status, reason, actor_user_id, changed_at)$([char]10)         VALUES (         ,$2,'Cancelled','Accepted',$3,$4,$5)`,
+           (id, booking_id, previous_status, new_status, reason, actor_user_id, changed_at)
+         VALUES ($1,$2,'Cancelled','Accepted',$3,$4,$5)`,
         [randomUUID(), input.bookingId, "Reinstated after automatic cancellation for non-payment.",
           assertActorUserId(input.actorId), changedAt]
       );

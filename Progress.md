@@ -874,3 +874,10 @@ Widget token už není vázaný na IP (`beginPublicBookingFlow(widgetToken)`). T
 - Migrace `0088_audit_actor_user_ids`: aditivní, idempotentní (přidá `*_user_id`, zruší NOT NULL u starých e-mail sloupců, CHECK bez `@`, best-effort backfill). Staré e-mailové sloupce zůstávají, nezobrazují se.
 - Login audit neukládá e-mail (úspěch: `account_id`; neúspěch bez shody: žádný identifikátor). Rate limiting je podle IP, beze změny.
 - Doporučeno později: purge migrace, která staré `*_email` sloupce vynuluje/odstraní. Viz `docs/audit-actor-policy.md`.
+
+## 2026-12-29 — Hotfix: migrace 0089 (COALESCE text/timestamptz)
+
+- Příčina: `booking_status_audit.changed_at` je TEXT, `payment_expiry_cancelled_at` TIMESTAMPTZ; `COALESCE(max(changed_at), CURRENT_TIMESTAMP)` v 0089 padal (42804) a aplikace se na startu cyklila. Migrace 0089 nikdy neprošla na produkci, proto je upravena na místě.
+- Oprava: pomocná `pg_temp.rm_try_timestamptz(text)` (neparsovatelná hodnota -> NULL -> fallback CURRENT_TIMESTAMP); stejně ošetřen výpočet času vyzvednutí (`service_date`/`service_time` jsou TEXT).
+- Další nalezené chyby: `booking-payment-recovery.ts` (INSERT do `booking_status_audit` měl poškozený SQL) a `booking-automation.ts` (UPDATE na neexistující sloupec `payment_expiry_dismissed_by_email`).
+- Ověřeno na reálném PostgreSQL (embedded, v19 beta): všechny migrace z prázdné DB (92) i z DB s daty (Cancelled/expired + audit řádky vč. neparsovatelného `changed_at`), opakované spuštění je no-op.

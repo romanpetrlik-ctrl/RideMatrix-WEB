@@ -144,8 +144,7 @@ async function cancelForUnpaidPayment(bookingId: string): Promise<boolean> {
       `UPDATE customer_bookings
           SET payment_status = 'expired', payment_expiry_cancelled_at = CURRENT_TIMESTAMP,
               payment_expiry_snapshot = $2::jsonb,
-              payment_expiry_dismissed_at = NULL, payment_expiry_dismissed_by = NULL,
-              payment_expiry_dismissed_by_email = NULL
+              payment_expiry_dismissed_at = NULL, payment_expiry_dismissed_by = NULL
         WHERE id = $1 AND payment_status <> 'paid'`,
       [bookingId, snapshot ? JSON.stringify(snapshot) : null]
     );

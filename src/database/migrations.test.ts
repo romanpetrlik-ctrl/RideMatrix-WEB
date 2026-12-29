@@ -113,6 +113,9 @@ test("payment expiry recovery migration adds dismissal state and a non-overwriti
   assert.match(migration.sql, /ADD COLUMN IF NOT EXISTS payment_pay_by_at TIMESTAMPTZ/);
   assert.match(migration.sql, /'payment_missed'/);
   assert.match(migration.sql, /ON CONFLICT[^;]*DO NOTHING/);
+  // booking_status_audit.changed_at is TEXT: it must be parsed defensively, never mixed into COALESCE with timestamptz.
+  assert.doesNotMatch(migration.sql, /max\(a\.changed_at\)/);
+  assert.match(migration.sql, /max\(pg_temp\.rm_try_timestamptz\(a\.changed_at\)\)/);
 });
 
 test("WhatsApp messaging switch is persistent, audited, and defaults off", () => {
