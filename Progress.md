@@ -819,3 +819,15 @@ Widget token už není vázaný na IP (`beginPublicBookingFlow(widgetToken)`). T
 - Před nabídnutím modulu třetím stranám ověřit podmínky RapidAPI/AeroDataBox pro redistribuci dat.
 - Detailní fáze letu a notifikace (placený doplněk) nejsou součástí.
 - Změna nebyla v tomto prostředí spuštěna (chyběl Node): je nutné pustit `npm run typecheck`, `npm test`, `npm run build`.
+
+## 2026-12-29 — Settings → Booking integrations rozděleno na podmenu
+
+**Změna (jen struktura, žádná změna chování nastavení)**
+- `/settings/booking-integrations` přesměruje (302) na první podstránku. Podstránky `/settings/booking-integrations/<sekce>` mají každá vlastní URL a vlastní formulář/uložení: `online-booking`, `email`, `reviews`, `new-booking-notifications`, `companies-house`, `sms`, `whatsapp`, `ms365-calendar`, `google-driver-calendar`, `intelliflight`. Podmenu je v tomto pořadí, max. dvě úrovně.
+- Stávající POST cesty (`/online-alert`, `/google-review`, `/sms`, `/calendar/*`, `/driver-google/*`, …) zůstaly, jen přesměrovávají zpět na svou podstránku. Superuser a CSRF platí na všech cestách.
+- IntelliFlight beze změny, zůstává jako poslední položka (spolu s přehledem Integration readiness); přesun do menu Plugins je plánován samostatným PR.
+- Hlášení (notice) pro SMS, Companies House, review a alert se nyní skutečně zobrazují (dřív nebyla na seznamu povolených).
+
+**Otevřené**
+- „Online booking restrictions“ dnes obsahuje jen časový limit (min. předstih); samostatný přepínač zapnuto/vypnuto zatím neexistuje, přidání by byla změna chování.
+- V tomto prostředí (Windows) selhává `npm test` runner (`spawn tsx`) a `npm run build` (mkdir/cp); typecheck a testy dotčených souborů prošly.
