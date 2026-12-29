@@ -123,6 +123,7 @@ test("dashboard template renders shortcut buttons and no longer embeds the quick
   const template = readFileSync(path.join(process.cwd(), "src/views/pages/dashboard.ejs"), "utf8");
   assert.doesNotMatch(template, /Quick links|operations-menu-prototype/);
   assert.match(template, /barGroups/);
+  assert.doesNotMatch(template, /Open in new window/);
   assert.deepEqual(dashboardShortcutLinks.map((link) => link.label), ["New booking", "All customers", "All drivers", "Calendar", "Administration"]);
   assert.equal(dashboardShortcutLinks.find((link) => link.label === "Administration")?.href, "/administration");
   const hrefs = new Set(operationalMenuRows.flatMap((row) => row.actions).map((action) => action.href));

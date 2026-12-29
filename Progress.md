@@ -871,6 +871,7 @@ Widget token už není vázaný na IP (`beginPublicBookingFlow(widgetToken)`). T
 - `src/views/pages/dashboard.ejs`: skupiny `.dashboard-modules__group`; `public/css/app.css`: oddělovač (svislá linka) jen mezi sousedními skupinami, wrap na úzkých displejích zachován.
 - Staff odkazuje na existující `/staff` (modul Staff, role admin). Lištu používá jen dashboard (`administration.ejs` má vlastní jednotlačítkovou navigaci).
 - Test: `src/routes/workspaces.test.ts`. Vizuální kontrola v prohlížeči neproběhla.
+- Z bloku „Internal calendar — this week“ odstraněno tlačítko „Open in new window“ (nahrazuje ho tlačítko Calendar v liště). Nic jiného na něj neodkazovalo; stránka `/calendar` zůstala, CSS `.dashboard-calendar__header` se dál používá v sekci bookingů.
 
 ## 2026-12-29 — Nové menu Plugins (IntelliFlight přesunut)
 
