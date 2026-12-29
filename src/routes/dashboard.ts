@@ -58,6 +58,15 @@ export const operationalMenuRows: OperationalMenuRow[] = [
   }
 ];
 
+/** Shortcut buttons under the top bar; same admin-only rule as the Administration quick links. */
+export const dashboardShortcutLinks: OperationalMenuAction[] = [
+  { label: "New booking", href: "/bookings/new" },
+  { label: "All customers", href: "/customers" },
+  { label: "All drivers", href: "/drivers" },
+  { label: "Calendar", href: "/calendar" },
+  { label: "Administration", href: "/administration" }
+];
+
 export function createDashboardRouter(options: DashboardRouterOptions): Router {
   const router = Router();
   router.use(noStoreProtectedResponse);
@@ -102,6 +111,28 @@ export function createDashboardRouter(options: DashboardRouterOptions): Router {
         weekDays: buildCalendarDays("week", today, weekEvents, today),
         nearestBookings,
         formatEuropeanDateTime,
+        shortcutLinks: dashboardShortcutLinks
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get("/administration", async (req, res, next) => {
+    try {
+      const session = await getSessionAccount(req.headers.cookie);
+      if (!session.authenticated || !session.user) {
+        return res.redirect("/access");
+      }
+
+      const roles = Array.isArray(session.user.roles) ? session.user.roles : [];
+
+      if (!roles.includes("admin")) return res.status(403).render("pages/unavailable", { title: "Unavailable", appTitle: options.appTitle });
+
+      return res.render("pages/administration", {
+        title: "Administration",
+        appTitle: options.appTitle,
+        email: session.user.email,
         operationalMenuRows
       });
     } catch (error) {

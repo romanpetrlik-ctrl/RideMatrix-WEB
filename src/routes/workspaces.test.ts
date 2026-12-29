@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { getLandingRoute } from "./auth-callback";
-import { operationalMenuRows } from "./dashboard";
+import { dashboardShortcutLinks, operationalMenuRows } from "./dashboard";
 import { availableWorkspaceModules, canAccessWorkspace, workspaceModules } from "./role-sections";
 
 function escapeRegExp(value: string): string {
@@ -118,19 +118,31 @@ test("booking date-range shortcuts open the live booking dashboard", () => {
   assert.equal(actions.find((action) => action.label === "Calendar")?.href, "/calendar");
 });
 
-test("dashboard top bar holds the main shortcuts and the Administration menu built from the canonical operational menu", () => {
+test("dashboard template renders shortcut buttons and no longer embeds the quick links", () => {
   const template = readFileSync(path.join(process.cwd(), "src/views/pages/dashboard.ejs"), "utf8");
-  for (const label of ["New booking", "All Customers", "All Drivers", "Calendar", "Administration"]) assert.match(template, new RegExp(`>${label}<`));
-  assert.match(template, /operationalMenuRows/);
   assert.doesNotMatch(template, /Quick links|operations-menu-prototype/);
+  assert.match(template, /shortcutLinks/);
+  assert.deepEqual(dashboardShortcutLinks.map((link) => link.label), ["New booking", "All customers", "All drivers", "Calendar", "Administration"]);
+  assert.equal(dashboardShortcutLinks.find((link) => link.label === "Administration")?.href, "/administration");
+  const hrefs = new Set(operationalMenuRows.flatMap((row) => row.actions).map((action) => action.href));
+  for (const href of ["/bookings/new", "/customers", "/drivers", "/calendar"]) {
+    assert.ok(hrefs.has(href), `${href} stays in the Administration quick links`);
+  }
+});
+
+test("administration template renders the canonical operational menu", () => {
+  const template = readFileSync(path.join(process.cwd(), "src/views/pages/administration.ejs"), "utf8");
+  assert.match(template, /Quick links/);
   assert.doesNotMatch(template, /Help \/ Recovery|href="\/recovery"/);
   assert.doesNotMatch(template, /dashboard-layout|Management|Platform/);
+  assert.match(template, /class="operations-menu-prototype__action"/);
   assert.doesNotMatch(template, /Static visual mock data|placeholder|Demo status|selectedOperationalAction/);
 });
 
 test("dashboard keeps the admin redirect and authorization guard", () => {
   const route = readFileSync(path.join(process.cwd(), "src/routes/dashboard.ts"), "utf8");
   assert.match(route, /router\.get\("\/admin"/);
+  assert.match(route, /router\.get\("\/administration"/);
   assert.match(route, /return res\.redirect\("\/dashboard"\)/);
   assert.match(route, /if \(!roles\.includes\("admin"\)\)/);
 });
