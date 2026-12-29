@@ -13,18 +13,16 @@
   hintsLabel: "Hints: Off",
   body: `
     <nav class="dashboard-modules" aria-label="Workspaces">
-      ${moduleLinks
-        .map((module) => `<a class="button button--secondary" href="${module.href}">${module.title}</a>`)
-        .join("")}
-      ${shortcutLinks
-        .map((link) => `<a class="button button--secondary" href="${link.href}">${link.label}</a>`)
+      ${barGroups
+        .map((group) => `<div class="dashboard-modules__group" role="group" data-bar-group="${group.key}">${group.links
+          .map((link) => `<a class="button button--secondary" href="${link.href}">${link.label}</a>`)
+          .join("")}</div>`)
         .join("")}
     </nav>
 
     <section class="panel rm-card dashboard-calendar" aria-labelledby="dashboard-calendar-title">
       <div class="dashboard-calendar__header">
         <h2 id="dashboard-calendar-title">Internal calendar — this week</h2>
-        <a class="button button--secondary" href="/calendar?view=week" target="_blank" rel="noopener">Open in new window</a>
       </div>
       <div class="dashboard-week" role="list">
         ${weekDays
