@@ -7063,3 +7063,7 @@ main table thead th {
 .sms-tag:focus-visible {
   background: #f3e3cf;
 }
+
+.booking-integrations-settings__menu ul { display: flex; flex-wrap: wrap; gap: 0.5rem; list-style: none; margin: 0 0 1rem; padding: 0; }
+.booking-integrations-settings__menu a { display: inline-block; padding: 0.4rem 0.75rem; border: 1px solid #c9d1d9; border-radius: 6px; text-decoration: none; }
+.booking-integrations-settings__menu a[aria-current="page"] { font-weight: 700; background: #eef2f7; }
