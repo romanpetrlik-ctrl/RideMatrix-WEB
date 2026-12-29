@@ -97,6 +97,22 @@
           <button type="submit">Save Companies House key</button>
         </form>
       </section>
+      <% if (locals.intelliFlight) { %>
+      <section class="panel rm-card" aria-labelledby="intelliflight-title">
+        <h2 id="intelliflight-title">IntelliFlight</h2>
+        <p>Live flight status badges (on time, delayed, diverted, cancelled) on airport pickups. When switched off, flight badges stay blue and link to PlaneFinder; no flight data provider is called.</p>
+        <p class="form-hint">Module licence: <%= intelliFlight.enabled ? "on" : "off" %>. API credentials: <%= intelliFlight.credentialsConfigured ? "configured on the server" : "not configured (AERODATABOX_RAPIDAPI_KEY)" %>.</p>
+        <% if (intelliFlight.operatorId) { %>
+        <form method="post" action="/settings/booking-integrations/intelliflight">
+          <%- locals.csrfField || "" %>
+          <input type="hidden" name="enabled" value="<%= intelliFlight.enabled ? "no" : "yes" %>">
+          <button type="submit"><%= intelliFlight.enabled ? "Switch IntelliFlight off" : "Switch IntelliFlight on" %></button>
+        </form>
+        <% } else { %>
+        <p class="form-hint">Complete the initial system setup before enabling modules.</p>
+        <% } %>
+      </section>
+      <% } %>
       <section class="panel rm-card" aria-labelledby="sms-settings-title">
         <h2 id="sms-settings-title">SMS (Firetext)</h2>
         <p>Sends a short SMS to the lead passenger's UK mobile when the journey status changes. Each status can be switched on or off. Messages are limited to 160 characters.</p>

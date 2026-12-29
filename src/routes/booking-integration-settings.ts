@@ -22,6 +22,8 @@ import {
   type MicrosoftDispatchCalendarSettings
 } from "../services/microsoft-dispatch-calendar-settings";
 import type { SessionAccount } from "../services/api";
+import { currentOperatorId, isModuleEnabled, setModuleEnabled } from "../modules/entitlements";
+import { INTELLIFLIGHT_MODULE_KEY, aeroDataBoxCredentials } from "../modules/intelliflight";
 import {
   getDriverGoogleCalendarSettings,
   saveDriverGoogleCalendarCredentials,
@@ -128,7 +130,19 @@ export function createBookingIntegrationSettingsRouter(options: Options): Router
         : !email.deliveryTested || email.verifiedDeliveryMode !== email.deliveryMode
           ? "Configured, not tested"
           : email.enabled ? "On" : "Configured (Off)";
+      let intelliFlight: { operatorId: string | null; enabled: boolean; credentialsConfigured: boolean } | null = null;
+      try {
+        const operatorId = await currentOperatorId();
+        intelliFlight = {
+          operatorId,
+          enabled: await isModuleEnabled(operatorId, INTELLIFLIGHT_MODULE_KEY),
+          credentialsConfigured: aeroDataBoxCredentials(process.env) !== null
+        };
+      } catch (error) {
+        console.error("[intelliflight] Could not load module settings:", error);
+      }
       return res.render("pages/booking-integrations-settings", {
+        intelliFlight,
         sms: await (options.getSmsSettings ?? getSmsSettings)(),
         companiesHouse: await (options.getCompaniesHouseSettings ?? getCompaniesHouseSettings)(),
         smsStatuses: BOOKING_LIVE_STATUSES,
@@ -165,6 +179,23 @@ export function createBookingIntegrationSettingsRouter(options: Options): Router
       }
       await saveMinimumNotice({ hours, actorId: actor.id, actorEmail: actor.email });
       return res.redirect(303, "/settings/booking-integrations?notice=saved");
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post("/settings/booking-integrations/intelliflight", requireSuperuser, csrf, async (req, res, next) => {
+    try {
+      const actor = res.locals.integrationSettingsActor as { id: string; email: string };
+      const operatorId = await currentOperatorId();
+      if (!operatorId) return res.redirect(303, "/settings/booking-integrations?notice=invalid");
+      await setModuleEnabled({
+        operatorId,
+        moduleKey: INTELLIFLIGHT_MODULE_KEY,
+        enabled: req.body?.enabled === "yes",
+        actorEmail: actor.email
+      });
+      return res.redirect(303, "/settings/booking-integrations");
     } catch (error) {
       return next(error);
     }

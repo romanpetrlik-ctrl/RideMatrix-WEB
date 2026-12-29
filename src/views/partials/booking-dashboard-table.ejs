@@ -31,7 +31,7 @@
           </span>
           <span class="booking-dashboard__service"><span><%= booking.serviceDate %></span><strong class="booking-dashboard__pickup-time"><%= booking.serviceTime || "—" %></strong></span>
           <span class="booking-dashboard__journey"><span class="booking-dashboard__stop"><%= booking.pickupAddress %></span><span class="booking-dashboard__stop"><%= booking.dropoffAddress %></span></span>
-          <span class="booking-dashboard__flight"><% if (booking.flightNumber) { %><span class="booking-dashboard__flight-badge"><%= booking.flightNumber %></span><% } else { %>—<% } %></span>
+          <span class="booking-dashboard__flight"><% if (booking.flightNumber) { %><% const fb = booking.flightBadge; %><% if (!fb) { %><span class="booking-dashboard__flight-badge"><%= booking.flightNumber %></span><% } else { %><% if (fb.href) { %><a class="booking-dashboard__flight-badge booking-dashboard__flight-badge--<%= fb.cssModifier %>" href="<%= fb.href %>" target="_blank" rel="noopener noreferrer" title="<%= fb.title %>"><%= fb.label %></a><% } else { %><span class="booking-dashboard__flight-badge booking-dashboard__flight-badge--<%= fb.cssModifier %>" title="<%= fb.title %>"><%= fb.label %></span><% } %><% if (fb.note) { %><small class="booking-dashboard__flight-note"><%= fb.note %></small><% } %><% } %><% } else { %>—<% } %></span>
           <span class="booking-dashboard__payment"><span><%= booking.paymentLabel ?? "—" %> · <%= booking.paymentStatus || "scheduled" %></span><strong class="booking-dashboard__fare"><%= booking.totalFareAmount ? `£${booking.totalFareAmount}` : "—" %></strong></span>
           <span class="booking-dashboard__assignment">
             <% if (booking.driverName) { %>

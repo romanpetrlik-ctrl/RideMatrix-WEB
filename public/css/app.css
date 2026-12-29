@@ -2157,6 +2157,33 @@ button:visited,
   letter-spacing: 0.04em;
 }
 
+a.booking-dashboard__flight-badge {
+  text-decoration: none;
+}
+
+.booking-dashboard__flight-badge--on-time { background: #1a7f37; }
+.booking-dashboard__flight-badge--delayed { background: #e36209; }
+.booking-dashboard__flight-badge--very-delayed { background: #cf222e; }
+.booking-dashboard__flight-badge--cancelled { background: #000; color: #fff; }
+.booking-dashboard__flight-badge--diverted {
+  animation: booking-flight-diverted 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes booking-flight-diverted {
+  from { background: #cf222e; }
+  to { background: #e36209; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .booking-dashboard__flight-badge--diverted { animation-duration: 3s; }
+}
+
+.booking-dashboard__flight-note {
+  display: block;
+  font-size: 0.7rem;
+  color: #57606a;
+}
+
 .booking-dashboard__fare {
   display: block;
   font-size: 1rem;
