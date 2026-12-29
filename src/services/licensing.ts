@@ -644,7 +644,7 @@ export async function assignBookingWithLicensing(input: {
         input.vehicleLicenseType, vehicleLicenseBadge, assignedAt, input.actorId,
         input.source || "dispatch", input.reason || null,
         paymentSchedule?.linkSendAt.toISOString() ?? null,
-        paymentSchedule?.payByAt?.toISOString() ?? null,
+        null,
         paymentSchedule?.cancelAt?.toISOString() ?? null]
     );
     await runner.query(

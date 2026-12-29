@@ -3318,6 +3318,36 @@ export const MIGRATIONS: Migration[] = [
         ));
     `
   }
+  ,{
+    id: "0090_payment_link_24h_pay_by_3h",
+    sql: `
+      -- New rule: first link 24 h before pickup, payment due (auto-cancel) 3 h before pickup. payment_pay_by_at no
+      -- longer drives a missed-payment notice; the column stays for reinstated links (short expiry override).
+      -- Links not sent yet under the old 36 h rule move to 24 h before pickup (never earlier than their stored time).
+      UPDATE customer_bookings
+         SET payment_due_at = GREATEST(
+               payment_due_at,
+               (service_date::date + COALESCE(service_time, '00:00')::time)
+                 AT TIME ZONE COALESCE(service_timezone, 'Europe/London') - INTERVAL '24 hours')
+       WHERE payment_method = 'payment-link' AND payment_status = 'scheduled'
+         AND payment_due_at IS NOT NULL AND payment_pay_by_at IS NOT NULL
+         AND status = 'Driver assigned';
+      -- Old pay-by moments no longer exist; links already sent keep their stored expiry in Stripe and the booking
+      -- is cancelled at payment_deadline_at as before. Rows that already got the old missed notice keep
+      -- payment_missed_notified_at so they are not notified twice.
+      UPDATE customer_bookings
+         SET payment_pay_by_at = NULL
+       WHERE payment_pay_by_at IS NOT NULL AND status = 'Driver assigned'
+         AND payment_status IN ('scheduled', 'link_sent', 'failed');
+
+      UPDATE email_templates
+         SET subject_template = 'Booking {{reference}} cancelled - payment not received',
+             body_template = E'Hello {{payerName}},\\n\\nWe have not received payment of {{currency}} {{amount}} for booking {{reference}} by the payment deadline, so the booking has been cancelled for non-payment in accordance with our terms and conditions.\\n\\nPlease contact the operator if you would like to keep your booking.'
+       WHERE event_type = 'payment_missed'
+         AND subject_template = 'Payment missed for booking {{reference}}'
+         AND body_template = E'Hello {{payerName}},\\n\\nWe have not received payment of {{currency}} {{amount}} for booking {{reference}} and the payment link has expired.\\n\\nIn accordance with our terms and conditions, booking {{reference}} will be cancelled automatically at {{cancellationTime}} unless payment is received. Please contact the booking team as soon as possible if you would like to pay and keep your booking.';
+    `
+  }
 ];
 
 async function ensureMigrationsTable(client: Queryable): Promise<void> {

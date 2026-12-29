@@ -20,39 +20,39 @@ const H = 3_600_000;
 const M = 60_000;
 const at = (iso: string) => new Date(iso);
 
-test("long-notice schedule: link 36 h, pay by 24 h, cancel 3 h before pickup", () => {
+test("long-notice schedule: link 24 h before pickup, cancel (pay-by) 3 h before pickup", () => {
   const pickup = at("2026-06-10T12:00:00Z");
   const schedule = computeInitialPaymentSchedule(pickup, at("2026-06-01T09:00:00Z"));
-  assert.equal(schedule.linkSendAt.toISOString(), "2026-06-09T00:00:00.000Z");
-  assert.equal(schedule.payByAt?.toISOString(), "2026-06-09T12:00:00.000Z");
+  assert.equal(schedule.linkSendAt.toISOString(), "2026-06-09T12:00:00.000Z");
   assert.equal(schedule.cancelAt?.toISOString(), "2026-06-10T09:00:00.000Z");
 });
 
-test("booking made between 36 h and 24 h sends the link immediately and still has a pay-by", () => {
+test("booking made inside the 24 h window sends the link immediately", () => {
   const pickup = at("2026-06-10T12:00:00Z");
-  const now = at("2026-06-09T06:00:00Z");
+  const now = at("2026-06-09T20:00:00Z");
   const schedule = computeInitialPaymentSchedule(pickup, now);
   assert.equal(schedule.linkSendAt.getTime(), now.getTime());
-  assert.equal(schedule.payByAt?.toISOString(), "2026-06-09T12:00:00.000Z");
+  assert.equal(schedule.cancelAt?.toISOString(), "2026-06-10T09:00:00.000Z");
 });
 
-test("short-notice schedule has no pay-by and payment is due immediately", () => {
+test("pickup less than 3 h away: link now, no stored cancellation moment", () => {
   const pickup = at("2026-06-10T12:00:00Z");
-  const now = at("2026-06-10T00:00:00Z");
+  const now = at("2026-06-10T10:00:00Z");
   const schedule = computeInitialPaymentSchedule(pickup, now);
   assert.equal(schedule.linkSendAt.getTime(), now.getTime());
-  assert.equal(schedule.payByAt, null);
+  assert.equal(schedule.cancelAt, null);
 });
 
-test("first link expires at the pay-by moment and the booking is cancelled 3 h before pickup", () => {
+test("first link sent 24 h before pickup lives 21 h, until the cancellation moment", () => {
   const pickup = at("2026-06-10T12:00:00Z");
-  const now = at("2026-06-09T00:00:00Z");
-  const window = resolvePaymentLinkWindow({ now, pickupAt: pickup, payByAt: at("2026-06-09T12:00:00Z") });
-  assert.equal(window.expiresAt.toISOString(), "2026-06-09T12:00:00.000Z");
-  assert.equal(window.payByAt?.toISOString(), "2026-06-09T12:00:00.000Z");
+  const now = at("2026-06-09T12:00:00Z");
+  const window = resolvePaymentLinkWindow({ now, pickupAt: pickup, cancelAt: at("2026-06-10T09:00:00Z") });
+  assert.equal(window.expiresAt.toISOString(), "2026-06-10T09:00:00.000Z");
+  assert.equal(window.expiresAt.getTime() - now.getTime(), 21 * H);
+  assert.ok(window.expiresAt.getTime() - now.getTime() <= MAX_PAYMENT_LINK_VALIDITY_MS);
+  assert.equal(window.payByAt, null);
   assert.equal(window.cancelAt.toISOString(), "2026-06-10T09:00:00.000Z");
 });
-
 test("new link between 24 h and 3 h lives until the cancellation time, capped below Stripe's 24 h limit", () => {
   const pickup = at("2026-06-10T12:00:00Z");
   const now = at("2026-06-09T13:00:00Z");

@@ -228,7 +228,7 @@ export const EMAIL_TEMPLATE_VARIABLES = {
   operatorWebsite: "Operator website",
   operatorLogoUrl: "Operator logo URL",
   changes: "Booking changes",
-  cancellationTime: "Time the unpaid booking will be cancelled automatically (HH:mm, UK local time)"
+  cancellationTime: "Time the unpaid booking was cancelled automatically (HH:mm, UK local time)"
 } as const;
 
 export const EMAIL_TEMPLATE_SAMPLE_VALUES: Record<keyof typeof EMAIL_TEMPLATE_VARIABLES, string> = {
@@ -282,8 +282,8 @@ const DEFAULT_EMAIL_TEMPLATES: Record<EmailTemplateEvent, Pick<EmailTemplate, "s
     bodyTemplate: "Hello {{payerName}},\n\nBooking {{reference}} has been cancelled because payment was not received before the payment deadline. Please contact the booking team if you need help."
   },
   payment_missed: {
-    subjectTemplate: "Payment missed for booking {{reference}}",
-    bodyTemplate: "Hello {{payerName}},\n\nWe have not received payment of {{currency}} {{amount}} for booking {{reference}} and the payment link has expired.\n\nIn accordance with our terms and conditions, booking {{reference}} will be cancelled automatically at {{cancellationTime}} unless payment is received. Please contact the booking team as soon as possible if you would like to pay and keep your booking."
+    subjectTemplate: "Booking {{reference}} cancelled - payment not received",
+    bodyTemplate: "Hello {{payerName}},\n\nWe have not received payment of {{currency}} {{amount}} for booking {{reference}} by the payment deadline, so the booking has been cancelled for non-payment in accordance with our terms and conditions.\n\nPlease contact the operator if you would like to keep your booking."
   },
   driver_assignment: {
     subjectTemplate: "Driver assigned to booking {{reference}}",

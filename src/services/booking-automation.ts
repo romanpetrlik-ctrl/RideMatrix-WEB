@@ -14,7 +14,7 @@ import {
   retrieveBookingCheckoutSession
 } from "./stripe-bookings";
 import { paymentLinksAvailable, releaseBookingPaymentLink, sendBookingPaymentLink } from "./payment-provider";
-import { formatCancellationTime, PAYMENT_EXPIRED_CANCEL_REASON } from "./booking-payment-timeline";
+import { PAYMENT_EXPIRED_CANCEL_REASON } from "./booking-payment-timeline";
 import { smsRecipientNumber } from "./firetext-sms";
 import { getOperatorBrandingSettings } from "./operator-branding";
 
@@ -208,23 +208,8 @@ export async function reconcileBookingPaymentDeadlines(limit = 100): Promise<num
       }
       if (!await cancelForUnpaidPayment(candidate.id)) continue;
       cancelled += 1;
-      if (row.payer_email && row.payer_name) {
-        await enqueueDelivery({
-          bookingId: candidate.id,
-          eventType: "payment_cancelled",
-          recipientType: "payer",
-          channel: "email",
-          recipientName: row.payer_name,
-          recipientContact: row.payer_email,
-          payload: { reference: row.reference }
-        });
-      } else {
-        await recordBookingIntegrationAlert({
-          bookingId: candidate.id,
-          alertType: "payment-cancelled-payer-notification-failed",
-          details: { message: "Booking was cancelled for non-payment, but payer contact details are missing." }
-        });
-      }
+      await notifyPaymentCancellation(candidate.id);
+
       continue;
     }
     if (!row?.stripe_checkout_session_id) {
@@ -283,23 +268,8 @@ export async function reconcileBookingPaymentDeadlines(limit = 100): Promise<num
       }
       if (!await cancelForUnpaidPayment(candidate.id)) continue;
       cancelled += 1;
-      if (row.payer_email && row.payer_name) {
-        await enqueueDelivery({
-          bookingId: candidate.id,
-          eventType: "payment_cancelled",
-          recipientType: "payer",
-          channel: "email",
-          recipientName: row.payer_name,
-          recipientContact: row.payer_email,
-          payload: { reference: row.reference }
-        });
-      } else {
-        await recordBookingIntegrationAlert({
-          bookingId: candidate.id,
-          alertType: "payment-cancelled-payer-notification-failed",
-          details: { message: "Booking was cancelled for non-payment, but payer contact details are missing." }
-        });
-      }
+      await notifyPaymentCancellation(candidate.id);
+
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown payment reconciliation failure.";
       await recordBookingIntegrationAlert({
@@ -314,80 +284,44 @@ export async function reconcileBookingPaymentDeadlines(limit = 100): Promise<num
 }
 
 /**
- * At the "pay by" moment (24 h before pickup) the outstanding link is expired and the payer is told by email and SMS
- * that the booking will be cancelled automatically at the cancellation time. The session id is kept so the deadline
- * reconciliation can still look the session up.
+ * Called after an unpaid booking was cancelled automatically (3 h before pickup): the payer gets the `payment_missed`
+ * e-mail and SMS saying the booking was cancelled for non-payment. Bookings that already received the old
+ * "payment missed at pay-by" notice (payment_missed_notified_at) get the plain `payment_cancelled` e-mail instead,
+ * so nobody is told twice.
  */
-export async function notifyMissedBookingPayments(limit = 100): Promise<number> {
-  const result = await query<PaymentCandidate>(
-    `SELECT id
-       FROM customer_bookings
-      WHERE status = 'Driver assigned' AND archived_at IS NULL
-        AND payment_method = 'payment-link'
-        AND payment_status IN ('link_sent', 'failed')
-        AND payment_pay_by_at IS NOT NULL AND payment_pay_by_at <= CURRENT_TIMESTAMP
-        AND payment_missed_notified_at IS NULL
-        AND payment_deadline_at IS NOT NULL AND payment_deadline_at > CURRENT_TIMESTAMP
-      ORDER BY payment_pay_by_at, id
-      LIMIT $1`,
-    [limit]
-  );
-  let notified = 0;
-  for (const candidate of result.rows) {
-    try {
-      if (await notifyMissedPayment(candidate.id)) notified += 1;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Unknown missed-payment failure.";
-      await recordBookingIntegrationAlert({
-        bookingId: candidate.id,
-        alertType: "payment-missed-notification-failed",
-        details: { message }
-      });
-      console.error(`[booking-automation] Missed-payment notice failed for ${candidate.id}: ${message}`);
-    }
-  }
-  return notified;
-}
-
-async function notifyMissedPayment(bookingId: string): Promise<boolean> {
+async function notifyPaymentCancellation(bookingId: string): Promise<void> {
   const found = await query<{
-    stripe_checkout_session_id: string | null;
-    gocardless_billing_request_id: string | null;
-  }>(
-    `SELECT stripe_checkout_session_id, gocardless_billing_request_id FROM customer_bookings WHERE id = $1`,
-    [bookingId]
-  );
-  const link = found.rows[0];
-  if (!link) return false;
-  if (link.stripe_checkout_session_id || link.gocardless_billing_request_id) {
-    const released = await releaseBookingPaymentLink({
-      stripeSessionId: link.stripe_checkout_session_id,
-      gocardlessBillingRequestId: link.gocardless_billing_request_id
-    });
-    // The customer paid or authorised in the meantime; the payment confirmation path handles the booking.
-    if (!released) return false;
-  }
-  const updated = await query<{
     reference: string;
     payer_name: string | null;
     payer_email: string | null;
     payer_phone: string | null;
     total_fare_amount: string | number | null;
-    payment_deadline_at: string;
-    service_timezone: string | null;
+    payment_deadline_at: string | null;
+    payment_missed_notified_at: string | null;
   }>(
-    `UPDATE customer_bookings
-        SET payment_missed_notified_at = CURRENT_TIMESTAMP,
-            payment_status = CASE WHEN payment_status = 'link_sent' THEN 'failed' ELSE payment_status END
-      WHERE id = $1 AND status = 'Driver assigned' AND archived_at IS NULL
-        AND payment_status IN ('link_sent', 'failed') AND payment_missed_notified_at IS NULL
-      RETURNING reference, payer_name, payer_email, payer_phone, total_fare_amount, payment_deadline_at, service_timezone`,
+    `SELECT reference, payer_name, payer_email, payer_phone, total_fare_amount, payment_deadline_at, payment_missed_notified_at
+       FROM customer_bookings WHERE id = $1`,
     [bookingId]
   );
-  const booking = updated.rows[0];
-  if (!booking) return false;
-  const cancellationTime = formatCancellationTime(new Date(booking.payment_deadline_at), booking.service_timezone || undefined);
+  const booking = found.rows[0];
+  if (!booking) return;
+  if (booking.payment_missed_notified_at) {
+    if (booking.payer_email && booking.payer_name) {
+      await enqueueDelivery({
+        bookingId,
+        eventType: "payment_cancelled",
+        recipientType: "payer",
+        channel: "email",
+        recipientName: booking.payer_name,
+        recipientContact: booking.payer_email,
+        payload: { reference: booking.reference }
+      });
+    }
+    return;
+  }
+  await query(`UPDATE customer_bookings SET payment_missed_notified_at = CURRENT_TIMESTAMP WHERE id = $1`, [bookingId]);
   const amount = formatFareTotal(Number(booking.total_fare_amount ?? 0).toFixed(2));
+  const eventKey = booking.payment_deadline_at ?? "";
   if (booking.payer_email && booking.payer_name) {
     await enqueueDelivery({
       bookingId,
@@ -396,14 +330,14 @@ async function notifyMissedPayment(bookingId: string): Promise<boolean> {
       channel: "email",
       recipientName: booking.payer_name,
       recipientContact: booking.payer_email,
-      payload: { reference: booking.reference, amount, currency: "GBP", cancellationTime },
-      eventKey: booking.payment_deadline_at
+      payload: { reference: booking.reference, amount, currency: "GBP" },
+      eventKey
     });
   } else {
     await recordBookingIntegrationAlert({
       bookingId,
-      alertType: "payment-missed-email-not-queued",
-      details: { message: "The missed-payment email was not queued because payer email or name is missing." }
+      alertType: "payment-cancelled-payer-notification-failed",
+      details: { message: "Booking was cancelled for non-payment, but payer contact details are missing." }
     });
   }
   const smsNumber = smsRecipientNumber(booking.payer_phone);
@@ -417,8 +351,8 @@ async function notifyMissedPayment(bookingId: string): Promise<boolean> {
       channel: "sms",
       recipientName: booking.payer_name ?? "Payer",
       recipientContact: smsNumber,
-      payload: { reference: booking.reference, cancellationTime, operatorName: branding?.operatorName ?? "" },
-      eventKey: booking.payment_deadline_at
+      payload: { reference: booking.reference, operatorName: branding?.operatorName ?? "" },
+      eventKey
     });
   } else {
     await recordBookingIntegrationAlert({
@@ -426,14 +360,12 @@ async function notifyMissedPayment(bookingId: string): Promise<boolean> {
       alertType: "payment-missed-sms-not-queued",
       details: {
         message: smsEnabled
-          ? "The missed-payment SMS was not queued: the payer has no valid UK mobile number."
-          : "The missed-payment SMS was not queued: SMS messaging is disabled."
+          ? "The cancellation SMS was not queued: the payer has no valid UK mobile number."
+          : "The cancellation SMS was not queued: SMS messaging is disabled."
       }
     });
   }
-  return true;
 }
-
 type ReminderBooking = {
   id: string;
   reference: string;

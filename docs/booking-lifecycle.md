@@ -21,17 +21,15 @@ All values live in `src/services/booking-payment-timeline.ts`; offsets are measu
 
 | Moment | Long notice (pickup > 24 h away) | Short notice |
 | --- | --- | --- |
-| Link sent (`payment_due_at`) | `max(now, pickup − 36 h)` | immediately |
-| Pay by (`payment_pay_by_at`) | pickup − 24 h: the link/checkout session expires, the payer gets a `payment_missed` e-mail and SMS naming the automatic cancellation time | none |
-| Automatic cancellation (`payment_deadline_at`) | pickup − 3 h | `max(pickup − 3 h, link expiry)` |
+| Link sent (`payment_due_at`) | pickup − 24 h (never earlier) | immediately |
+| Pay by / automatic cancellation (`payment_deadline_at`) | pickup − 3 h; the unpaid booking is cancelled and the payer gets a `payment_missed` e-mail and SMS saying it was cancelled for non-payment | `max(pickup − 3 h, link expiry)` |
 
-- The link is valid for at least 30 minutes (Stripe's minimum Checkout lifetime) and at most 24 h minus 5 minutes (Stripe's maximum).
-- The first link is sent 36 h before pickup so that it can live until 24 h before pickup, because Stripe sessions last at most 24 h.
-- Between pay-by and cancellation the dispatcher can use **Send new payment link** (booking detail): the old session is released and a new one is valid until the cancellation time (minimum 30 minutes).
-- The cancellation job sets status `Cancelled` and `payment_status = 'expired'`, stores the driver/vehicle in `payment_expiry_snapshot` and sets `payment_expiry_cancelled_at`.
-- Bookings already scheduled before migration `0089` keep their stored `payment_due_at`/`payment_deadline_at`; those with a link already sent have no `payment_pay_by_at` and behave as before (no missed-payment notice), and unsent ones behave as short notice until the booking is re-saved or reassigned.
-- Delivery: the `payment_missed` e-mail uses the editable template of the same name (seeded by `0089`, never overwriting customised templates) and the SMS goes through the existing outbox/Firetext path. The SMS is queued only when SMS is enabled and the payer has a UK mobile number; otherwise an integration alert is recorded.
-
+- The first link therefore lives about 21 h (pickup − 24 h to pickup − 3 h), below Stripe's 24 h maximum. A link is valid for at least 30 minutes (Stripe's minimum) and at most 24 h minus 5 minutes.
+- Before cancellation the dispatcher can use **Send new payment link** (booking detail): the old session is released and a new one is valid until the cancellation time (minimum 30 minutes).
+- The cancellation job sets status `Cancelled` and `payment_status = 'expired'`, stores the driver/vehicle in `payment_expiry_snapshot`, sets `payment_expiry_cancelled_at` and queues the `payment_missed` notification (`payment_missed_notified_at`).
+- `payment_pay_by_at` no longer marks a "payment missed" moment; it is only used as a short link-expiry override for reinstated bookings (30 minutes). The old "payment missed at pickup − 24 h" job was removed.
+- Migration `0090` moves not-yet-sent links from the old pickup − 36 h to pickup − 24 h and clears old pay-by values. Bookings whose link was already sent under the old rules keep their `payment_deadline_at`; if they already received the old missed-payment notice (`payment_missed_notified_at`) they get the plain `payment_cancelled` e-mail at cancellation instead, so nobody is notified twice.
+- Delivery: the `payment_missed` e-mail uses the editable template of the same name (reworded by `0090` only when it still has the original text) and the SMS goes through the outbox/Firetext path. The SMS is queued only when SMS is enabled and the payer has a UK mobile number; otherwise an integration alert is recorded. Both ask the customer to contact the operator to restore the booking.
 ## Pinned bookings, reinstate and dismiss
 
 The dashboard's "Next 10 live bookings" shows pinned rows above the normal 10 (they are not counted and never duplicated):

@@ -100,8 +100,8 @@ export async function sendBookingSmsStatusCorrection(input: {
 }
 
 /** Builds the missed-payment SMS; the operator signature is dropped when it would push the text over one SMS. */
-export function buildPaymentMissedSms(input: { reference: string; cancellationTime: string; operatorName: string }): string {
-  const core = `Payment for booking ${input.reference} was missed. Per our T&Cs it will be cancelled automatically at ${input.cancellationTime} unless paid.`;
+export function buildPaymentMissedSms(input: { reference: string; operatorName: string }): string {
+  const core = `Booking ${input.reference} has been cancelled for non-payment. Please contact the operator if you would like to keep it.`;
   const signed = input.operatorName.trim() ? `${input.operatorName.trim()}: ${core}` : core;
   return signed.length <= SMS_MAX_LENGTH ? signed : core;
 }
@@ -110,7 +110,6 @@ export function buildPaymentMissedSms(input: { reference: string; cancellationTi
 export async function sendBookingSmsPaymentMissed(input: {
   recipient: string;
   reference: string;
-  cancellationTime: string;
   operatorName: string;
 }): Promise<{ state: "sent" } | { state: "skipped"; reason: string }> {
   const settings = await query<{ enabled: boolean; sender: string }>(`SELECT enabled, sender FROM sms_settings WHERE id = 1`);
