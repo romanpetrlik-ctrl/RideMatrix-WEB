@@ -27,8 +27,23 @@ export type FlightBadgeView = {
 
 export type FlightBadgeExtension = (requests: FlightBadgeRequest[]) => Promise<Map<string, FlightBadgeView>>;
 
+export type ModuleTier = "free" | "premium";
+
+/** Catalogue data shown on the Plugins page; a module that declares it appears there automatically. */
+export type ModuleMetadata = {
+  name: string;
+  description: string;
+  tier: ModuleTier;
+  /** Absolute path of the module's own settings page. */
+  settingsRoute: string;
+  /** Shown on premium cards while the operator has no licence. */
+  licenceHint?: string;
+};
+
 export type AppModule = {
   key: string;
+  /** Plugin catalogue entry. Modules without metadata are not listed on the Plugins page. */
+  meta?: ModuleMetadata;
   /** Extension point for the flight badge on booking rows. */
   flightBadges?: FlightBadgeExtension;
   /** Background work, called from the booking integrations job. Returns a short log line. */
@@ -47,6 +62,35 @@ export function listModules(): AppModule[] {
 
 export function resetModulesForTests(): void {
   modules.clear();
+}
+
+export type PluginState = "enabled" | "disabled" | "requires-licence";
+export type PluginFilter = "all" | "free" | "premium" | "enabled";
+
+export type PluginCard = ModuleMetadata & { key: string; state: PluginState };
+
+export const PLUGIN_FILTERS: readonly PluginFilter[] = ["all", "free", "premium", "enabled"];
+
+export function parsePluginFilter(value: unknown): PluginFilter {
+  return PLUGIN_FILTERS.includes(value as PluginFilter) ? (value as PluginFilter) : "all";
+}
+
+/**
+ * Free plugins are always enabled. A premium plugin is enabled with an enabled entitlement,
+ * disabled when the operator switched it off, and requires a licence when no entitlement exists.
+ */
+export function listPluginCards(entitlements: ReadonlyMap<string, boolean>, filter: PluginFilter = "all"): PluginCard[] {
+  const cards: PluginCard[] = [];
+  for (const module of modules.values()) {
+    if (!module.meta) continue;
+    const entitlement = entitlements.get(module.key);
+    const state: PluginState = module.meta.tier === "free" || entitlement === true
+      ? "enabled"
+      : entitlement === false ? "disabled" : "requires-licence";
+    cards.push({ ...module.meta, key: module.key, state });
+  }
+  cards.sort((a, b) => a.name.localeCompare(b.name));
+  return cards.filter((card) => filter === "all" || (filter === "enabled" ? card.state === "enabled" : card.tier === filter));
 }
 
 /** Never throws: a failing module must not break the page. */

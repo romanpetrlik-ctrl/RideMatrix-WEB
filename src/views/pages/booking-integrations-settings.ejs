@@ -118,22 +118,6 @@
         </form>
       </section>
       <% } %>
-      <% if (section === "intelliflight" && locals.intelliFlight) { %>
-      <section class="panel rm-card" aria-labelledby="intelliflight-title">
-        <h2 id="intelliflight-title">IntelliFlight</h2>
-        <p>Live flight status badges (on time, delayed, diverted, cancelled) on airport pickups. When switched off, flight badges stay blue and link to PlaneFinder; no flight data provider is called.</p>
-        <p class="form-hint">Module licence: <%= intelliFlight.enabled ? "on" : "off" %>. API credentials: <%= intelliFlight.credentialsConfigured ? "configured on the server" : "not configured (AERODATABOX_RAPIDAPI_KEY)" %>.</p>
-        <% if (intelliFlight.operatorId) { %>
-        <form method="post" action="/settings/booking-integrations/intelliflight">
-          <%- locals.csrfField || "" %>
-          <input type="hidden" name="enabled" value="<%= intelliFlight.enabled ? "no" : "yes" %>">
-          <button type="submit"><%= intelliFlight.enabled ? "Switch IntelliFlight off" : "Switch IntelliFlight on" %></button>
-        </form>
-        <% } else { %>
-        <p class="form-hint">Complete the initial system setup before enabling modules.</p>
-        <% } %>
-      </section>
-      <% } %>
       <% if (section === "sms") { %>
       <section class="panel rm-card" aria-labelledby="sms-settings-title">
         <h2 id="sms-settings-title">SMS (Firetext)</h2>
@@ -291,7 +275,7 @@
         <p class="form-hint">Credentials are encrypted at rest and the secret is never displayed again. Google Cloud apps in "Testing" mode allow only listed test users and expire driver connections after 7 days; publish the OAuth consent screen for production.</p>
       </section>
       <% } %>
-      <% if (section === "intelliflight") { %>
+      <% if (section === "online-booking") { %>
       <section class="panel rm-card">
         <h2>Integration readiness</h2>
         <p>Integration readiness is based on the saved configuration and provider connection state.</p>

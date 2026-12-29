@@ -130,6 +130,7 @@ export const workspaceModules: WorkspaceModule[] = [
   { key: "administration", title: "Administration", description: "Operations, customer management, and administration.", href: "/dashboard", allowedRoles: ["admin"] },
   { key: "driver-journeys", title: "Driver journeys", description: "View assigned journeys and update live ride progress.", href: "/driver", allowedRoles: ["driver"] },
   systemSettingsModule,
+  { key: "plugins", title: "Plugins", description: "Optional modules and their licences.", href: "/plugins", allowedRoles: ["superuser"] },
   { key: "staff", title: "Staff", description: "View internal user accounts and their roles.", href: "/staff", allowedRoles: ["admin"] },
   { key: "technical-support", title: "Technical Support", description: "Technical diagnostics and support tools.", href: "/tech-support", allowedRoles: ["tech_support"] },
   { key: "manage-vps", title: "Manage VPS", description: "Privileged reboot and recovery entry point.", href: "/vps", allowedRoles: ["superuser"] }
@@ -2068,7 +2069,7 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
     }
   }
 
-  for (const module of workspaceModules.filter((item) => item.key !== "administration" && item.key !== "staff")) {
+  for (const module of workspaceModules.filter((item) => item.key !== "administration" && item.key !== "staff" && item.key !== "plugins")) {
     router.get(module.href, async (req, res, next) => {
       try {
         const session = await getSessionAccount(req.headers.cookie);

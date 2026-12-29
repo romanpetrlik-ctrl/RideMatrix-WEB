@@ -25,6 +25,18 @@ export async function isModuleEnabled(operatorId: string | null, moduleKey: stri
   return result.rows[0]?.enabled === true;
 }
 
+/** Map of module key to enabled flag; a missing key means the operator has no entitlement row. */
+export async function moduleEntitlementStates(operatorId: string | null): Promise<Map<string, boolean>> {
+  const states = new Map<string, boolean>();
+  if (!operatorId) return states;
+  const result = await query<{ module_key: string; enabled: boolean }>(
+    "SELECT module_key, enabled FROM operator_module_entitlements WHERE operator_id = $1",
+    [operatorId]
+  );
+  for (const row of result.rows) states.set(row.module_key, row.enabled === true);
+  return states;
+}
+
 export async function setModuleEnabled(input: {
   operatorId: string;
   moduleKey: string;

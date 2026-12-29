@@ -1,0 +1,52 @@
+<%
+  const filterLabels = { all: "All", free: "Free", premium: "Premium", enabled: "Enabled" };
+  const stateLabels = { "enabled": "Enabled", "disabled": "Disabled", "requires-licence": "Requires licence" };
+%>
+<!DOCTYPE html>
+<html lang="en-GB">
+  <%- include("../partials/head", { title, appTitle }) %>
+  <body>
+    <%- include("../partials/system-status-bar", {
+      appTitle,
+      systemStatus: "Plugins",
+      currentUserEmail: email,
+      currentUserHref: "/account"
+    }) %>
+    <%- include("../partials/header", { appTitle }) %>
+    <main class="container rm-page-shell plugins-page">
+      <header class="new-booking-page__title">
+        <h1>Plugins</h1>
+        <p>Optional modules. Operational settings live in System settings.</p>
+        <a href="/choose-role">Back to workspaces</a>
+      </header>
+      <nav class="plugins-page__filters" aria-label="Plugin filter">
+        <ul>
+          <% filters.forEach((entry) => { %>
+            <li><a href="/plugins?filter=<%= entry %>" <%- entry === filter ? 'aria-current="page"' : "" %>><%= filterLabels[entry] %></a></li>
+          <% }) %>
+        </ul>
+      </nav>
+      <% if (plugins.length === 0) { %>
+        <section class="panel rm-card"><p>No plugins match this filter.</p></section>
+      <% } else { %>
+      <ul class="plugins-page__cards">
+        <% plugins.forEach((plugin) => { %>
+          <li class="panel rm-card plugins-page__card" data-plugin="<%= plugin.key %>">
+            <h2><%= plugin.name %></h2>
+            <p>
+              <span class="plugins-page__badge plugins-page__badge--<%= plugin.tier %>"><%= plugin.tier === "premium" ? "Premium" : "Free" %></span>
+              <span class="plugins-page__state plugins-page__state--<%= plugin.state %>"><%= stateLabels[plugin.state] %></span>
+            </p>
+            <p><%= plugin.description %></p>
+            <% if (plugin.state === "requires-licence" && plugin.licenceHint) { %>
+              <p class="form-hint"><%= plugin.licenceHint %></p>
+            <% } %>
+            <a class="button" href="<%= plugin.settingsRoute %>">Settings</a>
+          </li>
+        <% }) %>
+      </ul>
+      <% } %>
+    </main>
+    <%- include("../partials/footer") %>
+  </body>
+</html>

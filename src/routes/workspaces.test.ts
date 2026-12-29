@@ -44,12 +44,13 @@ test("workspace selector exposes authorized internal modules", () => {
     "Administration",
     "Driver journeys",
     "System settings",
+    "Plugins",
     "Staff",
     "Technical Support",
     "Manage VPS"
   ]);
   assert.deepEqual(workspaceModules.map((module) => module.href), [
-    "/dashboard", "/driver", "/settings", "/staff", "/tech-support", "/vps"
+    "/dashboard", "/driver", "/settings", "/plugins", "/staff", "/tech-support", "/vps"
   ]);
 });
 

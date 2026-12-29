@@ -18,6 +18,7 @@ const PROTECTED_PREFIXES = [
   "/staff",
   "/vehicles",
   "/settings",
+  "/plugins",
   "/tech-support",
   "/vps"
 ];

@@ -44,6 +44,13 @@ export function createIntelliFlightModule(deps: IntelliFlightDeps = {}): AppModu
 
   return {
     key: INTELLIFLIGHT_MODULE_KEY,
+    meta: {
+      name: "IntelliFlight",
+      description: "Live flight status badges (on time, delayed, diverted, cancelled) on airport pickups. Without a licence flight badges stay blue and link to PlaneFinder.",
+      tier: "premium",
+      settingsRoute: "/plugins/intelliflight",
+      licenceHint: "Premium module. Activate the licence on the plugin's settings page to get live flight status."
+    },
     flightBadges,
     async runJob(now) {
       const operator = await operatorId();
