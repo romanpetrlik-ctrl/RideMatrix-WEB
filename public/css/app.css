@@ -7067,3 +7067,13 @@ main table thead th {
 .booking-integrations-settings__menu ul { display: flex; flex-wrap: wrap; gap: 0.5rem; list-style: none; margin: 0 0 1rem; padding: 0; }
 .booking-integrations-settings__menu a { display: inline-block; padding: 0.4rem 0.75rem; border: 1px solid #c9d1d9; border-radius: 6px; text-decoration: none; }
 .booking-integrations-settings__menu a[aria-current="page"] { font-weight: 700; background: #eef2f7; }
+
+.plugins-page__filters ul { display: flex; flex-wrap: wrap; gap: 0.5rem; list-style: none; margin: 0 0 1rem; padding: 0; }
+.plugins-page__filters a { display: inline-block; padding: 0.4rem 0.75rem; border: 1px solid #c9d1d9; border-radius: 6px; text-decoration: none; }
+.plugins-page__filters a[aria-current="page"] { font-weight: 700; background: #eef2f7; }
+.plugins-page__cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; list-style: none; margin: 0; padding: 0; }
+.plugins-page__badge, .plugins-page__state { display: inline-block; padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.85rem; font-weight: 600; border: 1px solid #c9d1d9; }
+.plugins-page__badge--premium { background: #fff4d6; border-color: #e0b84a; }
+.plugins-page__badge--free { background: #e6f4ea; border-color: #7fbf8f; }
+.plugins-page__state--enabled { background: #e6f4ea; border-color: #7fbf8f; }
+.plugins-page__state--requires-licence { background: #fdecea; border-color: #e08a84; }

@@ -45,7 +45,7 @@ Zpoždění = nejlepší čas příletu (`runwayTime` → `revisedTime` → `pre
 ## Architektura a licencování
 
 - Jádro zná jen malé rozhraní v `src/modules/registry.ts`: `registerModule`, extension point `flightBadges` (používá `src/services/booking-dashboard.ts`) a `runJob`. Registrace probíhá v `src/modules/index.ts` (server i job). Selhání modulu jádro nerozbije.
-- Aplikace je dnes jedna instalace s jedním provozovatelem (`operators`, aktuální provozovatel z `system_setup_state.operator_id`). Entitlement je proto klíčovaný `operator_id` a zapíná se v *Settings → Booking integrations → IntelliFlight* (`/settings/booking-integrations/intelliflight`; přesun do menu Plugins je plánován samostatným PR) (superuser, CSRF). Při přechodu na více provozovatelů stačí nahradit `currentOperatorId()` v `src/modules/entitlements.ts` rozlišením tenanta z požadavku; schéma se nemění.
+- Aplikace je dnes jedna instalace s jedním provozovatelem (`operators`, aktuální provozovatel z `system_setup_state.operator_id`). Entitlement je proto klíčovaný `operator_id` a zapíná se v *Plugins → IntelliFlight* (`/plugins/intelliflight`; starý `/settings/booking-integrations/intelliflight` přesměrovává) (superuser, CSRF). Štítek letu s odkazem na PlaneFinder funguje i bez licence. Při přechodu na více provozovatelů stačí nahradit `currentOperatorId()` v `src/modules/entitlements.ts` rozlišením tenanta z požadavku; schéma se nemění.
 - Cache i spotřeba API jsou po provozovatelích.
 
 ## Mimo rozsah (budoucí placený doplněk)

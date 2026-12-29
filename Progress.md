@@ -812,7 +812,7 @@ Widget token už není vázaný na IP (`beginPublicBookingFlow(widgetToken)`). T
 **Změna**
 - Nový modul `src/modules/intelliflight/` (jediný vstup `index.ts`), jádro ho volá jen přes `src/modules/registry.ts` (extension point `flightBadges`, `runJob`). Dokumentace: `docs/intelliflight.md`.
 - Licencovaný režim: barva štítku podle stavu z AeroDataBox (≤15 min zelená, >15 oranžová, >30 červená, diverted střídá červenou/oranžovou, cancelled černá, unknown zůstává modrá s textem „unknown“). Free režim: žádná volání API, modrý štítek s odkazem na PlaneFinder.
-- Licence per provozovatel: tabulka `operator_module_entitlements` (migrace `0087`), přepínač v Settings → Booking integrations. Cache `intelliflight_flight_status`, spotřeba API po provozovatelích `intelliflight_api_usage`.
+- Licence per provozovatel: tabulka `operator_module_entitlements` (migrace `0087`), přepínač v Plugins → IntelliFlight (`/plugins/intelliflight`). Cache `intelliflight_flight_status`, spotřeba API po provozovatelích `intelliflight_api_usage`.
 - Polling v jobu `bookings:integrations` jen pro letištní vyzvednutí v okně ~24 h, častěji blíž příletu. Env: `AERODATABOX_RAPIDAPI_KEY`, `AERODATABOX_RAPIDAPI_HOST` (prázdné v `.env.example`).
 
 **Otevřené**
@@ -825,7 +825,7 @@ Widget token už není vázaný na IP (`beginPublicBookingFlow(widgetToken)`). T
 **Změna (jen struktura, žádná změna chování nastavení)**
 - `/settings/booking-integrations` přesměruje (302) na první podstránku. Podstránky `/settings/booking-integrations/<sekce>` mají každá vlastní URL a vlastní formulář/uložení: `online-booking`, `email`, `reviews`, `new-booking-notifications`, `companies-house`, `sms`, `whatsapp`, `ms365-calendar`, `google-driver-calendar`, `intelliflight`. Podmenu je v tomto pořadí, max. dvě úrovně.
 - Stávající POST cesty (`/online-alert`, `/google-review`, `/sms`, `/calendar/*`, `/driver-google/*`, …) zůstaly, jen přesměrovávají zpět na svou podstránku. Superuser a CSRF platí na všech cestách.
-- IntelliFlight beze změny, zůstává jako poslední položka (spolu s přehledem Integration readiness); přesun do menu Plugins je plánován samostatným PR.
+- IntelliFlight byl později přesunut do menu Plugins (viz níže); přehled Integration readiness je nově na stránce Online booking.
 - Hlášení (notice) pro SMS, Companies House, review a alert se nyní skutečně zobrazují (dřív nebyla na seznamu povolených).
 
 **Otevřené**
@@ -842,3 +842,10 @@ Widget token už není vázaný na IP (`beginPublicBookingFlow(widgetToken)`). T
 - `src/views/pages/dashboard.ejs`: blok Quick links odstraněn, tlačítka přidána do řady modulů (wrap na úzkých displejích).
 - `src/middleware/setup-gate.ts`: `/administration` je chráněná cesta.
 - Upraveny testy `workspaces.test.ts` a docs (crm-contacts, vehicle-management, staff-directory).
+
+## 2026-12-29 — Nové menu Plugins (IntelliFlight přesunut)
+
+- Nová položka pracovního prostoru **Plugins** (`/plugins`, pouze superuser): jedna stránka s kartami pluginů a filtrem All / Free / Premium / Enabled. Karta ukazuje název, popis, štítek Free/Premium, stav (Enabled / Disabled / Requires licence) a tlačítko Settings. Premium pluginy bez licence se zobrazují také (popis + nápověda k aktivaci).
+- Registr modulů (`src/modules/registry.ts`) rozšířen o `meta` (name, description, tier, settingsRoute, licenceHint); nový plugin se na stránce objeví bez úprav stránky. Stav premium pluginu vychází z `operator_module_entitlements`.
+- IntelliFlight nastavení přesunuto na `/plugins/intelliflight`; starý `/settings/booking-integrations/intelliflight` přesměrovává (GET 302, POST 307) a položka je odstraněna z podmenu Booking integrations. Chování IntelliFlight, superuser přístup a CSRF beze změny; štítek letu s odkazem na PlaneFinder funguje i bez licence.
+- Pravidlo: provozní nastavení patří do Settings, volitelné moduly do Plugins; menu má max. 2 úrovně. Viz `docs/plugins.md`.

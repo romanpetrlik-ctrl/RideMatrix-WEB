@@ -22,8 +22,6 @@ import {
   type MicrosoftDispatchCalendarSettings
 } from "../services/microsoft-dispatch-calendar-settings";
 import type { SessionAccount } from "../services/api";
-import { currentOperatorId, isModuleEnabled, setModuleEnabled } from "../modules/entitlements";
-import { INTELLIFLIGHT_MODULE_KEY, aeroDataBoxCredentials } from "../modules/intelliflight";
 import {
   getDriverGoogleCalendarSettings,
   saveDriverGoogleCalendarCredentials,
@@ -33,7 +31,7 @@ import {
 
 const BASE = "/settings/booking-integrations";
 
-// Order is the submenu order. IntelliFlight stays last until it moves to a Plugins menu.
+// Order is the submenu order. Optional modules (e.g. IntelliFlight) live under Plugins, not here.
 export const BOOKING_INTEGRATION_SECTIONS = [
   { key: "online-booking", label: "Online booking restrictions" },
   { key: "email", label: "Email settings" },
@@ -43,8 +41,7 @@ export const BOOKING_INTEGRATION_SECTIONS = [
   { key: "sms", label: "SMS settings" },
   { key: "whatsapp", label: "WhatsApp settings" },
   { key: "ms365-calendar", label: "MS365 dispatch calendar settings" },
-  { key: "google-driver-calendar", label: "Google calendar for drivers settings" },
-  { key: "intelliflight", label: "IntelliFlight" }
+  { key: "google-driver-calendar", label: "Google calendar for drivers settings" }
 ] as const;
 
 type BookingIntegrationSection = (typeof BOOKING_INTEGRATION_SECTIONS)[number]["key"];
@@ -148,19 +145,7 @@ export function createBookingIntegrationSettingsRouter(options: Options): Router
         : !email.deliveryTested || email.verifiedDeliveryMode !== email.deliveryMode
           ? "Configured, not tested"
           : email.enabled ? "On" : "Configured (Off)";
-      let intelliFlight: { operatorId: string | null; enabled: boolean; credentialsConfigured: boolean } | null = null;
-      try {
-        const operatorId = await currentOperatorId();
-        intelliFlight = {
-          operatorId,
-          enabled: await isModuleEnabled(operatorId, INTELLIFLIGHT_MODULE_KEY),
-          credentialsConfigured: aeroDataBoxCredentials(process.env) !== null
-        };
-      } catch (error) {
-        console.error("[intelliflight] Could not load module settings:", error);
-      }
       return res.render("pages/booking-integrations-settings", {
-        intelliFlight,
         sms: await (options.getSmsSettings ?? getSmsSettings)(),
         companiesHouse: await (options.getCompaniesHouseSettings ?? getCompaniesHouseSettings)(),
         smsStatuses: BOOKING_LIVE_STATUSES,
@@ -195,6 +180,10 @@ export function createBookingIntegrationSettingsRouter(options: Options): Router
     router.get(`${BASE}/${entry.key}`, requireSuperuser, renderSection(entry.key));
   }
 
+  // IntelliFlight moved to Plugins; 307 keeps the POST method and body for stale forms.
+  router.get(`${BASE}/intelliflight`, requireSuperuser, (_req, res) => res.redirect(302, "/plugins/intelliflight"));
+  router.post(`${BASE}/intelliflight`, requireSuperuser, (_req, res) => res.redirect(307, "/plugins/intelliflight"));
+
   router.post([BASE, `${BASE}/online-booking`], requireSuperuser, csrf, async (req, res, next) => {
     try {
       const actor = res.locals.integrationSettingsActor as { id: string; email: string };
@@ -204,23 +193,6 @@ export function createBookingIntegrationSettingsRouter(options: Options): Router
       }
       await saveMinimumNotice({ hours, actorId: actor.id, actorEmail: actor.email });
       return res.redirect(303, `${BASE}/online-booking?notice=saved`);
-    } catch (error) {
-      return next(error);
-    }
-  });
-
-  router.post(`${BASE}/intelliflight`, requireSuperuser, csrf, async (req, res, next) => {
-    try {
-      const actor = res.locals.integrationSettingsActor as { id: string; email: string };
-      const operatorId = await currentOperatorId();
-      if (!operatorId) return res.redirect(303, `${BASE}/intelliflight?notice=invalid`);
-      await setModuleEnabled({
-        operatorId,
-        moduleKey: INTELLIFLIGHT_MODULE_KEY,
-        enabled: req.body?.enabled === "yes",
-        actorEmail: actor.email
-      });
-      return res.redirect(303, `${BASE}/intelliflight`);
     } catch (error) {
       return next(error);
     }

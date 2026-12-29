@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+  <%- include("../partials/head", { title, appTitle }) %>
+  <body>
+    <%- include("../partials/system-status-bar", {
+      appTitle,
+      systemStatus: "Plugins",
+      currentUserEmail: email,
+      currentUserHref: "/account"
+    }) %>
+    <%- include("../partials/header", { appTitle }) %>
+    <main class="container rm-page-shell plugins-page">
+      <header class="new-booking-page__title">
+        <h1>IntelliFlight</h1>
+        <p>Premium plugin for live flight status on airport pickups.</p>
+        <a href="/plugins">Back to Plugins</a>
+      </header>
+      <section class="panel rm-card" aria-labelledby="intelliflight-title">
+        <h2 id="intelliflight-title">IntelliFlight</h2>
+        <p>Live flight status badges (on time, delayed, diverted, cancelled) on airport pickups. When switched off, flight badges stay blue and link to PlaneFinder; no flight data provider is called.</p>
+        <p class="form-hint">Module licence: <%= intelliFlight.enabled ? "on" : "off" %>. API credentials: <%= intelliFlight.credentialsConfigured ? "configured on the server" : "not configured (AERODATABOX_RAPIDAPI_KEY)" %>.</p>
+        <% if (intelliFlight.operatorId) { %>
+        <form method="post" action="/plugins/intelliflight">
+          <%- locals.csrfField || "" %>
+          <input type="hidden" name="enabled" value="<%= intelliFlight.enabled ? "no" : "yes" %>">
+          <button type="submit"><%= intelliFlight.enabled ? "Switch IntelliFlight off" : "Switch IntelliFlight on" %></button>
+        </form>
+        <% } else { %>
+        <p class="form-hint">Complete the initial system setup before enabling modules.</p>
+        <% } %>
+      </section>
+    </main>
+    <%- include("../partials/footer") %>
+  </body>
+</html>

@@ -135,10 +135,32 @@ test("old Booking integrations URL redirects to the first sub-page", async () =>
   });
 });
 
+test("IntelliFlight is no longer in the submenu and its old URL redirects to Plugins", async () => {
+  await withServer(sessionFor(["superuser"]), async (baseUrl) => {
+    const body = await (await fetch(`${baseUrl}${BASE}/online-booking`)).text();
+    assert.doesNotMatch(body, /booking-integrations\/intelliflight/);
+    const get = await fetch(`${baseUrl}${BASE}/intelliflight`, { redirect: "manual" });
+    assert.equal(get.status, 302);
+    assert.equal(get.headers.get("location"), "/plugins/intelliflight");
+    const { cookie, token } = await csrfFor(baseUrl);
+    const post = await fetch(`${baseUrl}${BASE}/intelliflight`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", cookie },
+      body: new URLSearchParams({ _csrf: token, enabled: "yes" }),
+      redirect: "manual"
+    });
+    assert.equal(post.status, 307);
+    assert.equal(post.headers.get("location"), "/plugins/intelliflight");
+  });
+  await withServer(sessionFor(["admin"]), async (baseUrl) => {
+    assert.equal((await fetch(`${baseUrl}${BASE}/intelliflight`, { redirect: "manual" })).status, 403);
+  });
+});
+
 test("every sub-page is superuser-only and shows the submenu in order", async () => {
   const keys = [
     "online-booking", "email", "reviews", "new-booking-notifications", "companies-house",
-    "sms", "whatsapp", "ms365-calendar", "google-driver-calendar", "intelliflight"
+    "sms", "whatsapp", "ms365-calendar", "google-driver-calendar"
   ];
   await withServer(sessionFor(["admin"]), async (baseUrl) => {
     for (const key of keys) assert.equal((await fetch(`${baseUrl}${BASE}/${key}`)).status, 403, key);
