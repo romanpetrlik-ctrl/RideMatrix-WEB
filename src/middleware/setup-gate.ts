@@ -12,6 +12,7 @@ const PROTECTED_PREFIXES = [
   "/account",
   "/choose-role",
   "/dashboard",
+  "/administration",
   "/admin",
   "/customers",
   "/staff",

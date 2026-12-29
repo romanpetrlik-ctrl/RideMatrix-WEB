@@ -2,9 +2,11 @@
 
 Vehicle pages are served by `src/routes/vehicles.ts` with data access in `src/services/vehicles.ts`.
 
-## Admin Dashboard entry points
+## Administration page entry points
 
-| Dashboard action | Destination |
+The Quick links live on the Administration page (`/administration`, admin only), opened by the **Administration** button under the dashboard's top bar.
+
+| Quick link | Destination |
 | --- | --- |
 | Vehicles → Active vehicles | `/vehicles?status=active` (vehicle directory filtered to `active`) |
 | Vehicles → All vehicles | `/vehicles` (full vehicle directory) |

@@ -819,3 +819,14 @@ Widget token už není vázaný na IP (`beginPublicBookingFlow(widgetToken)`). T
 - Před nabídnutím modulu třetím stranám ověřit podmínky RapidAPI/AeroDataBox pro redistribuci dat.
 - Detailní fáze letu a notifikace (placený doplněk) nejsou součástí.
 - Změna nebyla v tomto prostředí spuštěna (chyběl Node): je nutné pustit `npm run typecheck`, `npm test`, `npm run build`.
+
+## 2026-12-29 — Dashboard: shortcut buttons and Administration page
+
+**Zadání (uživatel):** Pod hnědou lištu přidat tlačítka New booking, All customers, All drivers, Calendar a Administration. Quick links přesunout na samostatnou stránku Administration; dashboard má pod seznamem bookingů zůstat volné místo pro budoucí bloky.
+
+**Změny:**
+- `src/routes/dashboard.ts`: nový export `dashboardShortcutLinks` a admin-only `GET /administration`.
+- `src/views/pages/administration.ejs`: původní Quick links beze změny.
+- `src/views/pages/dashboard.ejs`: blok Quick links odstraněn, tlačítka přidána do řady modulů (wrap na úzkých displejích).
+- `src/middleware/setup-gate.ts`: `/administration` je chráněná cesta.
+- Upraveny testy `workspaces.test.ts` a docs (crm-contacts, vehicle-management, staff-directory).
