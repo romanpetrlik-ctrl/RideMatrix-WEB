@@ -1,4 +1,5 @@
 import type { PoolClient } from "pg";
+import { assertActorUserId, resolveActorLabel } from "./actor-reference";
 import { randomUUID } from "node:crypto";
 import { parsePhoneNumberFromString } from "libphonenumber-js";
 import { query, withTransaction } from "../database/connection";
@@ -30,7 +31,7 @@ export type SmsSettingsView = {
   hasApiKey: boolean;
   statuses: SmsStatusSetting[];
   updatedAt: string | null;
-  updatedByEmail: string | null;
+  updatedByLabel: string | null;
 };
 
 /** Replaces {{placeholders}} with values. Unknown placeholders are rejected so typos never reach passengers. */
@@ -121,8 +122,9 @@ export async function getSmsSettings(): Promise<SmsSettingsView> {
     sender: string;
     api_key_config: EncryptedConfiguration | null;
     updated_at: string;
+    updated_by_user_id: string | null;
     updated_by_email: string | null;
-  }>(`SELECT enabled, sender, api_key_config, updated_at, updated_by_email FROM sms_settings WHERE id = 1`);
+  }>(`SELECT enabled, sender, api_key_config, updated_at, updated_by_user_id, updated_by_email FROM sms_settings WHERE id = 1`);
   const statuses = await query<{ status: string; enabled: boolean; message_template: string }>(
     `SELECT status, enabled, message_template FROM sms_live_status_settings`
   );
@@ -137,7 +139,9 @@ export async function getSmsSettings(): Promise<SmsSettingsView> {
       return { status, enabled: Boolean(item?.enabled), template: item?.message_template ?? "" };
     }),
     updatedAt: row?.updated_at ?? null,
-    updatedByEmail: row?.updated_by_email ?? null
+    updatedByLabel: row && (row.updated_by_user_id || row.updated_by_email)
+      ? await resolveActorLabel({ userId: row.updated_by_user_id, legacyEmail: row.updated_by_email })
+      : null
   };
 }
 
@@ -147,7 +151,7 @@ export async function saveSmsSettings(input: {
   apiKey: string;
   statuses: SmsStatusSetting[];
   actorId: string;
-  actorEmail: string;
+  actorUserId: string;
 }): Promise<void> {
   const sender = validateSmsSender(input.sender);
   const statuses = input.statuses.map((item) => {
@@ -168,9 +172,9 @@ export async function saveSmsSettings(input: {
   await query(
     `UPDATE sms_settings
         SET enabled = $1, sender = $2, api_key_config = $3::jsonb,
-            updated_at = CURRENT_TIMESTAMP, updated_by_account_id = $4, updated_by_email = $5
+            updated_at = CURRENT_TIMESTAMP, updated_by_account_id = $4, updated_by_user_id = $5
       WHERE id = 1`,
-    [input.enabled, sender, keyConfig ? JSON.stringify(keyConfig) : null, input.actorId, input.actorEmail]
+    [input.enabled, sender, keyConfig ? JSON.stringify(keyConfig) : null, input.actorId, assertActorUserId(input.actorUserId)]
   );
   for (const item of statuses) {
     await query(
@@ -182,7 +186,7 @@ export async function saveSmsSettings(input: {
     category: "system",
     eventType: "sms_settings_saved",
     summary: `SMS settings saved: ${input.enabled ? "enabled" : "disabled"}, sender ${sender}${newKey ? ", API key replaced" : ""}`,
-    actorEmail: input.actorEmail
+    actorUserId: input.actorUserId
   }));
 }
 

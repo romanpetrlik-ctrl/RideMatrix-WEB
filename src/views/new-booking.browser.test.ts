@@ -62,7 +62,7 @@ async function renderNewBooking(isPublicBooking = false): Promise<string> {
     timeMinuteOptions: serviceTimeMinuteOptions(),
     serviceTimezone: "Europe/London",
     cargoSummaryText: cargoSummary({ adults: 0, children: 0, sportsEquipment: 0, xlBaggage: 0, lBaggage: 0, cabinHandBags: 0, backpacks: 0 }, false, false),
-    createdByEmail: "dispatcher@example.test",
+    createdByLabel: "Roman P",
     isPublicBooking,
     publicEmail: "",
     publicBookingError: "",

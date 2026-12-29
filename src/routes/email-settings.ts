@@ -1,4 +1,5 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
+import { assertActorUserId } from "../services/actor-reference";
 import { rateLimit } from "express-rate-limit";
 import { requireCsrfToken } from "../middleware/csrf";
 import { noStoreProtectedResponse } from "../middleware/no-store";
@@ -128,7 +129,7 @@ export function createEmailSettingsRouter(options: Options): Router {
           from: String(req.body?.mailpitFrom ?? "")
         },
         actorId: actor.id,
-        actorEmail: actor.email
+        actorUserId: assertActorUserId(actor.id)
       });
       return res.redirect(303, `${BASE_PATH}?notice=saved`);
     } catch (error) {
@@ -160,7 +161,7 @@ export function createEmailSettingsRouter(options: Options): Router {
       return res.redirect(303, `${BASE_PATH}?notice=test-failed`);
     }
     try {
-      await markTested({ deliveryMode, configFingerprint, actorId: actor.id, actorEmail: actor.email });
+      await markTested({ deliveryMode, configFingerprint, actorId: actor.id, actorUserId: assertActorUserId(actor.id) });
       return res.redirect(303, `${BASE_PATH}?notice=test-succeeded`);
     } catch (error) {
       if (error instanceof TypeError) return res.redirect(303, `${BASE_PATH}?notice=test-required`);
@@ -235,7 +236,7 @@ export function createEmailSettingsRouter(options: Options): Router {
       subjectTemplate: String(req.body?.subjectTemplate ?? ""),
       bodyTemplate: String(req.body?.bodyTemplate ?? ""),
       actorId: actor.id,
-      actorEmail: actor.email
+      actorUserId: assertActorUserId(actor.id)
     };
     if (!EMAIL_TEMPLATE_EVENTS.includes(eventType as (typeof EMAIL_TEMPLATE_EVENTS)[number])) {
       return res.status(404).render("pages/unavailable", { title: "Not found", appTitle: options.appTitle });
@@ -250,7 +251,7 @@ export function createEmailSettingsRouter(options: Options): Router {
           subjectTemplate: input.subjectTemplate,
           bodyTemplate: input.bodyTemplate,
           updatedAt: null,
-          updatedByEmail: null
+          updatedByLabel: null
         };
         const sampleValues = EMAIL_TEMPLATE_SAMPLE_VALUES;
         return res.status(400).render("pages/email-template-edit", {

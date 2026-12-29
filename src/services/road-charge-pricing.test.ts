@@ -26,7 +26,7 @@ function activeSet(...schemes: RoadChargeScheme[]): RoadChargeScheduleSet {
       status: "active",
       active: true,
       bookingPriceUsage: "new-booking-quotes",
-      verification: { verifiedOn: "2026-11-19", verifiedByEmail: "admin@example.com", verifiedByAccountId: "u-1", recordedAt: "2026-11-19T10:00:00.000Z", sourcesConfirmed: true }
+      verification: { verifiedOn: "2026-11-19", verifiedByAccountId: "u-1", recordedAt: "2026-11-19T10:00:00.000Z", sourcesConfirmed: true }
     }
   }]));
 }

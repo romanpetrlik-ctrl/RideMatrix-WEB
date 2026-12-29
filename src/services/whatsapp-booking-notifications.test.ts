@@ -33,7 +33,7 @@ test("unknown events cannot be configured", () => {
 });
 
 test("only enabled settings with a template are sendable", () => {
-  const base = { eventType: "booking_received" as const, templateLanguage: "en_GB", includeOperatorDetails: false, updatedAt: null, updatedByEmail: null };
+  const base = { eventType: "booking_received" as const, templateLanguage: "en_GB", includeOperatorDetails: false, updatedAt: null, updatedByLabel: null };
   assert.equal(isWhatsAppEventSendable({ ...base, enabled: false, templateName: "booking_received" }), false);
   assert.equal(isWhatsAppEventSendable({ ...base, enabled: true, templateName: null }), false);
   assert.equal(isWhatsAppEventSendable(undefined), false);

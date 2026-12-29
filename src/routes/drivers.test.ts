@@ -81,8 +81,7 @@ test("authorized driver managers can archive a record with a reason", async () =
       driverId: "driver-legacy",
       status: "archived",
       reason: "Duplicate legacy record",
-      actorId: "admin-1",
-      actorEmail: "admin@example.com"
+      actorId: "admin-1"
     });
   } finally {
     await closeServer(server);

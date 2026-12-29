@@ -22,7 +22,7 @@
         <section class="fare-settings__history" aria-labelledby="configuration-history-list-title">
           <h2 id="configuration-history-list-title">All versions, newest first</h2>
           <ol>
-            ${entries.map((entry) => `<li><strong>Version ${entry.version}</strong> — ${entry.actorEmail}, ${entry.createdAt}</li>`).join("")}
+            ${entries.map((entry) => `<li><strong>Version ${entry.version}</strong> — ${entry.actorLabel}, ${entry.createdAt}</li>`).join("")}
           </ol>
         </section>
         <nav class="pagination-bar configuration-history__pagination" aria-label="Configuration history pagination">

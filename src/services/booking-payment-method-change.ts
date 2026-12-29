@@ -1,4 +1,5 @@
 import { query, withTransaction } from "../database/connection";
+import { optionalActorUserId } from "./actor-reference";
 import { BOOKING_PAYMENT_METHODS, type BookingPaymentMethod } from "./new-bookings";
 import { getEnabledBookingPaymentMethods } from "./booking-payment-method-settings";
 import { releaseBookingPaymentLink } from "./payment-provider";
@@ -27,7 +28,6 @@ export async function changeBookingPaymentMethod(input: {
   bookingId: string;
   paymentMethod: string;
   actorAccountId: string | null;
-  actorEmail: string;
 }): Promise<PaymentMethodChangeResult> {
   const target = BOOKING_PAYMENT_METHODS.find((method) => method.value === input.paymentMethod)?.value;
   if (!target) return { status: "method-disabled" };
@@ -77,9 +77,9 @@ export async function changeBookingPaymentMethod(input: {
       [input.bookingId, target]
     );
     await client.query(
-      `INSERT INTO booking_payment_method_changes (booking_id, previous_method, new_method, actor_account_id, actor_email)
+      `INSERT INTO booking_payment_method_changes (booking_id, previous_method, new_method,       actor_account_id, actor_user_id)
        VALUES ($1,$2,$3,$4,$5)`,
-      [input.bookingId, booking.payment_method, target, input.actorAccountId, input.actorEmail]
+            [input.bookingId, booking.payment_method, target, input.actorAccountId, optionalActorUserId(input.actorAccountId)]
     );
     return true;
   });

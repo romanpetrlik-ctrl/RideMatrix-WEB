@@ -282,14 +282,15 @@ test("full setup completion provisions selected production test accounts and dea
     tradingName: "RideMatrix Renamed",
     licenceHolderName: "RideMatrix Operator Ltd"
   }, { postSetup: true });
-  const historyRows = await query<{ version: number; change_type: string; actor_email: string | null; configuration: { operator: { trading_name: string }; licences: Array<{ licence_number: string }> } }>(
-    `SELECT version, change_type, actor_email, configuration
+  const historyRows = await query<{ version: number; change_type: string; actor_user_id: string | null; actor_email: string | null; configuration: { operator: { trading_name: string }; licences: Array<{ licence_number: string }> } }>(
+    `SELECT version, change_type, actor_user_id, actor_email, configuration
        FROM operator_configuration_history
       ORDER BY version`
   );
   assert.equal(historyRows.rows.length, 1, "post-setup profile save writes one configuration history entry");
   assert.equal(historyRows.rows[0].change_type, "profile_saved");
-  assert.equal(historyRows.rows[0].actor_email, installerActor.email);
+  assert.equal(historyRows.rows[0].actor_user_id, installerActor.userId);
+  assert.equal(historyRows.rows[0].actor_email, null, "no e-mail is stored in audit history");
   assert.equal(historyRows.rows[0].configuration.operator.trading_name, "RideMatrix Renamed");
   assert.deepEqual(historyRows.rows[0].configuration.licences.map((row) => row.licence_number), ["PHO-SETUP-001"]);
 

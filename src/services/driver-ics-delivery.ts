@@ -13,7 +13,7 @@ export class DriverIcsError extends Error {
  * Queues the calendar file for the assigned driver's e-mail. Re-sends for the same schedule reuse one event key;
  * a service time change queues a new file with a higher SEQUENCE so the driver's calendar entry is replaced.
  */
-export async function queueDriverIcs(input: { bookingId: string; actorId: string; actorEmail: string }): Promise<void> {
+export async function queueDriverIcs(input: { bookingId: string; actorId: string }): Promise<void> {
   const result = await query<{
     id: string; reference: string; status: string; archived_at: string | null; service_date: string;
     service_time: string | null; pickup: string; dropoff: string; passenger_name: string | null;
@@ -57,7 +57,6 @@ export async function queueDriverIcs(input: { bookingId: string; actorId: string
       sequence: booking.service_schedule_revision
     },
     eventKey: scheduleEventKey(booking.service_schedule_revision),
-    actorId: input.actorId,
-    actorEmail: input.actorEmail
+    actorId: input.actorId
   });
 }

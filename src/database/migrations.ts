@@ -3198,6 +3198,66 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX IF NOT EXISTS idx_intelliflight_api_usage_operator
         ON intelliflight_api_usage (operator_id, called_at DESC);
     `
+  },
+  {
+    // GDPR data minimisation: audit/history rows reference the acting staff user by ID instead of e-mail.
+    // Additive and idempotent: legacy *_email columns are kept (never displayed) but become nullable.
+    id: "0088_audit_actor_user_ids",
+    sql: `
+      DO $$
+      DECLARE
+        col RECORD;
+        id_column text;
+        constraint_name text;
+      BEGIN
+        FOR col IN
+          SELECT c.table_name, c.column_name, c.is_nullable
+            FROM information_schema.columns c
+            JOIN information_schema.tables t
+              ON t.table_schema = c.table_schema AND t.table_name = c.table_name AND t.table_type = 'BASE TABLE'
+           WHERE c.table_schema = current_schema()
+             AND c.table_name NOT IN ('users', 'schema_migrations')
+             AND c.column_name ~ '^(actor|[a-z_]*_by)(_user)?_email$'
+           ORDER BY c.table_name, c.column_name
+        LOOP
+          id_column := regexp_replace(col.column_name, '(_user)?_email$', '') || '_user_id';
+
+          EXECUTE format('ALTER TABLE %I ADD COLUMN IF NOT EXISTS %I TEXT', col.table_name, id_column);
+
+          IF col.is_nullable = 'NO' THEN
+            EXECUTE format('ALTER TABLE %I ALTER COLUMN %I DROP NOT NULL', col.table_name, col.column_name);
+          END IF;
+
+          constraint_name := left(col.table_name, 28) || '_' || left(id_column, 28) || '_no_email';
+          IF NOT EXISTS (
+            SELECT 1 FROM pg_constraint
+             WHERE conname = constraint_name AND conrelid = format('%I', col.table_name)::regclass
+          ) THEN
+            EXECUTE format(
+              'ALTER TABLE %I ADD CONSTRAINT %I CHECK (%I IS NULL OR position(''@'' in %I) = 0)',
+              col.table_name, constraint_name, id_column, id_column
+            );
+          END IF;
+
+          -- Best effort: link old rows to a user when exactly one user owns the e-mail. Append-only
+          -- tables reject the update; those rows are resolved by e-mail at read time instead.
+          IF to_regclass('users') IS NOT NULL THEN
+            BEGIN
+              EXECUTE format(
+                'UPDATE %I t SET %I = u.id::text
+                   FROM (SELECT lower(btrim(email)) AS e, min(id::text) AS id
+                           FROM users GROUP BY 1 HAVING count(*) = 1) u
+                  WHERE t.%I IS NULL AND t.%I IS NOT NULL AND lower(btrim(t.%I)) = u.e',
+                col.table_name, id_column, id_column, col.column_name, col.column_name
+              );
+            EXCEPTION WHEN OTHERS THEN
+              NULL;
+            END;
+          END IF;
+        END LOOP;
+      END
+      $$;
+    `
   }
 ];
 

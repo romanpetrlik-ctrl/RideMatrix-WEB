@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { FeeScheduleDraft } from "./london-fee-schedule-data";
 import { query, withTransaction } from "../database/connection";
+import { actorUserId, resolveActorLabels } from "./actor-reference";
 import {
   RECENT_CONFIGURATION_HISTORY_LIMIT,
   resolveHistoryPage,
@@ -33,11 +34,12 @@ export type LondonFeeScheduleSnapshot = {
   /** The most recent history entries only (newest first); see historyTotal for the full count. */
   history: LondonFeeScheduleVersionRecord[];
   historyTotal: number;
+  /** Display label of whoever verified a structured road-charge schedule, when recorded. */
+  verifiedByLabel?: string | null;
 };
 
 export type LondonFeeScheduleActor = {
   accountId: string | null;
-  email: string;
 };
 
 export type LondonFeeScheduleStore = {
@@ -70,7 +72,6 @@ type ScheduleVersionRow = {
   version: number;
   status: string;
   payload: StoredFeeSchedule;
-  actor_email: string | null;
   created_at: string | Date;
 };
 
@@ -111,9 +112,9 @@ async function appendVersion(
 ) {
   await client.query(
     `INSERT INTO london_fee_schedule_versions
-      (id, scheme, version, status, payload, actor_account_id, actor_email)
+      (id, scheme, version, status, payload, actor_account_id, actor_user_id)
      VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7)`,
-    [randomUUID(), scheme, version, status, JSON.stringify(payload), actor.accountId, actor.email]
+    [randomUUID(), scheme, version, status, JSON.stringify(payload), actor.accountId, actorUserId({ id: actor.accountId })]
   );
 }
 
@@ -155,19 +156,20 @@ export const londonFeeScheduleStore: LondonFeeScheduleStore = {
     // (scheme, version) is UNIQUE, so ordering by version is deterministic even when timestamps tie.
     const result = await query<ScheduleVersionRow & {
       history_total: number;
-      history: Array<{ version: number; actorEmail: string | null; createdAt: string }>;
+      history: Array<{ version: number; actorUserId: string | null; legacyActorEmail: string | null; createdAt: string }>;
     }>(
-      `SELECT latest.version, latest.status, latest.payload, latest.actor_email, latest.created_at,
+      `SELECT latest.version, latest.status, latest.payload, latest.created_at,
               (SELECT COUNT(*)::int FROM london_fee_schedule_versions WHERE scheme = $1) AS history_total,
               COALESCE(
                 (SELECT json_agg(
                     json_build_object(
                       'version', recent.version,
-                      'actorEmail', recent.actor_email,
+                      'actorUserId', recent.actor_user_id,
+                      'legacyActorEmail', recent.actor_email,
                       'createdAt', recent.created_at
                     ) ORDER BY recent.version DESC
                   )
-                   FROM (SELECT version, actor_email, created_at
+                   FROM (SELECT version, actor_user_id, actor_email, created_at
                            FROM london_fee_schedule_versions
                           WHERE scheme = $1
                           ORDER BY version DESC
@@ -190,16 +192,26 @@ export const londonFeeScheduleStore: LondonFeeScheduleStore = {
       throw new Error(`The ${scheme} schedule is not in a recognised draft, inactive or active state.`);
     }
 
+    const verification = (latest.payload as { verification?: { verifiedByAccountId?: string | null; verifiedByEmail?: string | null } | null }).verification;
+    // Migration-seeded versions carry a non-e-mail system note instead of a user reference.
+    const verifierRef = verification
+      ? { userId: verification.verifiedByAccountId ?? null, legacyEmail: verification.verifiedByEmail?.includes("@") ? verification.verifiedByEmail : null }
+      : null;
+    const label = await resolveActorLabels([
+      ...latest.history.map((row) => ({ userId: row.actorUserId, legacyEmail: row.legacyActorEmail })),
+      ...(verifierRef ? [verifierRef] : [])
+    ]);
     return {
       schedule: latest.payload,
       status: latest.status,
       currentVersion: latest.version,
       history: latest.history.map((row) => ({
         version: row.version,
-        actorEmail: row.actorEmail,
+        actorLabel: label({ userId: row.actorUserId, legacyEmail: row.legacyActorEmail }),
         createdAt: new Date(row.createdAt).toISOString()
       })),
-      historyTotal: latest.history_total
+      historyTotal: latest.history_total,
+      verifiedByLabel: verifierRef ? label(verifierRef) : null
     };
   },
 
@@ -210,18 +222,19 @@ export const londonFeeScheduleStore: LondonFeeScheduleStore = {
     );
     const totalRecords = count.rows[0]?.total ?? 0;
     const page = resolveHistoryPage(requestedPage, totalRecords, perPage);
-    const result = await query<{ version: number; actor_email: string | null; created_at: string | Date }>(
-      `SELECT version, actor_email, created_at
+    const result = await query<{ version: number; actor_user_id: string | null; actor_email: string | null; created_at: string | Date }>(
+      `SELECT version, actor_user_id, actor_email, created_at
          FROM london_fee_schedule_versions
         WHERE scheme = $1
         ORDER BY version DESC
         LIMIT $2 OFFSET $3`,
       [scheme, page.perPage, page.offset]
     );
+    const label = await resolveActorLabels(result.rows.map((row) => ({ userId: row.actor_user_id, legacyEmail: row.actor_email })));
     return {
       entries: result.rows.map((row) => ({
         version: row.version,
-        actorEmail: row.actor_email,
+        actorLabel: label({ userId: row.actor_user_id, legacyEmail: row.actor_email }),
         createdAt: new Date(row.created_at).toISOString()
       })),
       page: page.page,
@@ -288,7 +301,7 @@ export const londonFeeScheduleStore: LondonFeeScheduleStore = {
 
   async loadPricingSchedules() {
     const result = await query<{ scheme: LondonFeeScheduleScheme } & ScheduleVersionRow>(
-      `SELECT DISTINCT ON (scheme) scheme, version, status, payload, actor_email, created_at
+      `SELECT DISTINCT ON (scheme) scheme, version, status, payload, created_at
          FROM london_fee_schedule_versions
         WHERE scheme = ANY($1::text[])
         ORDER BY scheme, version DESC`,
@@ -310,7 +323,7 @@ async function lockLatest(
 ): Promise<ScheduleVersionRow> {
   await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [scheme]);
   const current = await client.query<ScheduleVersionRow>(
-    `SELECT version, status, payload, actor_email, created_at
+    `SELECT version, status, payload, created_at
        FROM london_fee_schedule_versions
       WHERE scheme = $1
       ORDER BY version DESC

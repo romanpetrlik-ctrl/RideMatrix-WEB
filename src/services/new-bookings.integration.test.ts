@@ -135,7 +135,7 @@ test("a new booking persists its stops and itemized price snapshot transactional
   assert.ok(loaded?.price);
   assert.equal(loaded.reference, saved.reference);
   assert.equal(loaded.createdAt, now.toISOString());
-  assert.equal(loaded.createdByEmail, actor.email);
+  assert.equal(loaded.createdByLabel, "Former user");
   assert.equal(loaded.counts.adults, 2);
   assert.equal(loaded.counts.xlBaggage, 1);
   assert.deepEqual(loaded.stops.map((stop) => [stop.stopType, stop.managedId]), [["pickup", airport.id], ["dropoff", airport.id]]);

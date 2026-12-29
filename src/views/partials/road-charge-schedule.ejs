@@ -7,7 +7,7 @@
   <% if (s.active) { %>
     <div class="notice road-charge-schedule__status road-charge-schedule__status--active" role="status">
       <strong>Active — used for New Booking quotes</strong>
-      <span>Version <%= view.version %>, effective <%= fmt(s.effectiveFrom) %> to <%= s.effectiveUntil || "open-ended" %>. Verified on <%= s.verification.verifiedOn %> by <%= s.verification.verifiedByEmail %>.</span>
+      <span>Version <%= view.version %>, effective <%= fmt(s.effectiveFrom) %> to <%= s.effectiveUntil || "open-ended" %>. Verified on <%= s.verification.verifiedOn %> by <%= view.verifiedByLabel %>.</span>
     </div>
   <% } else { %>
     <div class="notice road-charge-schedule__status" role="status">
@@ -93,7 +93,7 @@
       <div><dt>Status</dt><dd><%= s.active ? "Active" : "Inactive" %> (version <%= view.version %>)</dd></div>
       <div><dt>Effective period</dt><dd><%= fmt(s.effectiveFrom) %> to <%= s.effectiveUntil || "open-ended" %></dd></div>
       <div><dt>Rules researched</dt><dd><%= s.research ? `${s.research.checkedOn}. ${s.research.method}` : "Not recorded" %></dd></div>
-      <div><dt>Administrator verification</dt><dd><%= s.verification ? `Verified on ${s.verification.verifiedOn} by ${s.verification.verifiedByEmail} (recorded ${s.verification.recordedAt})` : "Not verified for this version" %></dd></div>
+      <div><dt>Administrator verification</dt><dd><%= s.verification ? `Verified on ${s.verification.verifiedOn} by ${view.verifiedByLabel} (recorded ${s.verification.recordedAt})` : "Not verified for this version" %></dd></div>
       <% s.sources.forEach((source) => { %>
         <div><dt>Source: <%= source.label %></dt><dd><a href="<%= source.url %>" rel="noreferrer"><%= source.url %></a><%= source.effectiveDate ? ` — effective ${source.effectiveDate}` : "" %></dd></div>
       <% }) %>
@@ -108,7 +108,7 @@
     <h4 id="road-charge-history-title"><%= view.historyLabel %></h4>
     <% if (history.href) { %><p class="configuration-history__summary">Showing the <%= history.entries.length %> most recent of <%= history.total %> versions, newest first.</p><% } %>
     <ol>
-      <% history.entries.forEach((record) => { %><%# History entries are already HTML-escaped by safeHistoryEntries. %><li><strong>Version <%= record.version %></strong> — <%- record.actorEmail %> — <%- record.createdAt %></li><% }) %>
+      <% history.entries.forEach((record) => { %><%# History entries are already HTML-escaped by safeHistoryEntries. %><li><strong>Version <%= record.version %></strong> — <%- record.actorLabel %> — <%- record.createdAt %></li><% }) %>
     </ol>
     <% if (history.href) { %><p class="configuration-history__more"><a href="<%= history.href %>">View all history<span class="visually-hidden"> for this fee schedule</span></a></p><% } %>
   </section>

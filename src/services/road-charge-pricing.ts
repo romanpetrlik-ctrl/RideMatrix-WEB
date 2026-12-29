@@ -127,7 +127,7 @@ function scheduleSource(record: RoadChargeScheduleRecord | undefined) {
     effectiveFrom: schedule?.effectiveFrom ?? null,
     effectiveUntil: schedule?.effectiveUntil ?? null,
     verifiedOn: schedule?.verification?.verifiedOn ?? null,
-    verifiedBy: schedule?.verification?.verifiedByEmail ?? null
+    verifiedByUserId: schedule?.verification?.verifiedByAccountId ?? null
   };
 }
 

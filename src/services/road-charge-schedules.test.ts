@@ -11,7 +11,7 @@ import {
   type RoadChargeSchedule
 } from "./road-charge-schedules";
 
-const actor = { accountId: "u-1", email: "admin@example.com" };
+const actor = { accountId: "u-1" };
 const now = new Date("2026-11-20T12:00:00Z");
 const seed = (scheme: keyof typeof roadChargeScheduleSeeds): RoadChargeSchedule => structuredClone(roadChargeScheduleSeeds[scheme]);
 
@@ -71,7 +71,7 @@ test("enabling requires a past verification date and confirmed sources, and reco
   assert.equal(enabled.status, "active");
   assert.equal(enabled.active, true);
   assert.equal(enabled.bookingPriceUsage, "new-booking-quotes");
-  assert.deepEqual(enabled.verification, { verifiedOn: "2026-11-20", verifiedByEmail: "admin@example.com", verifiedByAccountId: "u-1", recordedAt: now.toISOString(), sourcesConfirmed: true });
+  assert.deepEqual(enabled.verification, { verifiedOn: "2026-11-20", verifiedByAccountId: "u-1", recordedAt: now.toISOString(), sourcesConfirmed: true });
 
   const disabled = applyRoadChargeActivation(enabled, { action: "disable" }, actor, now);
   assert.equal(disabled.active, false);

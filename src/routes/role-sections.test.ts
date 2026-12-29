@@ -279,10 +279,10 @@ function historyPage(history: ConfigurationHistoryEntry[], requestedPage: number
 }
 
 /** Builds newest-first history entries for versions count..1. */
-function seededHistory(count: number, actorEmail = "history@example.com"): ConfigurationHistoryEntry[] {
+function seededHistory(count: number, actorLabel = "Staff history"): ConfigurationHistoryEntry[] {
   return Array.from({ length: count }, (_, index) => ({
     version: count - index,
-    actorEmail,
+    actorLabel,
     createdAt: "2026-11-01T00:00:00.000Z"
   }));
 }
@@ -303,7 +303,7 @@ function createMemoryFeeScheduleStore(): {
       schedule: structuredClone(crossingFeeScheduleDrafts["dartford-crossing"]),
       status: "draft_inactive",
       currentVersion: 1,
-      history: [{ version: 1, actorEmail: "Initial supplied draft", createdAt: "2026-11-01T00:00:00.000Z" }]
+      history: [{ version: 1, actorLabel: "Initial supplied draft", createdAt: "2026-11-01T00:00:00.000Z" }]
     });
     for (const scheme of ["london-lez", "london-ulez", "london-congestion-charge", "blackwall-silvertown-tunnels"] as const) {
       const hasLegacy = scheme !== "london-congestion-charge";
@@ -313,8 +313,8 @@ function createMemoryFeeScheduleStore(): {
         status: "inactive",
         currentVersion: version,
         history: [
-          { version, actorEmail: "System migration: structured road-charge schedule (inactive)", createdAt: "2026-11-01T00:00:00.000Z" },
-          ...(hasLegacy ? [{ version: 1, actorEmail: "Initial supplied draft", createdAt: "2026-11-01T00:00:00.000Z" }] : [])
+          { version, actorLabel: "System", createdAt: "2026-11-01T00:00:00.000Z" },
+          ...(hasLegacy ? [{ version: 1, actorLabel: "Initial supplied draft", createdAt: "2026-11-01T00:00:00.000Z" }] : [])
         ]
       });
     }
@@ -329,7 +329,7 @@ function createMemoryFeeScheduleStore(): {
       status,
       currentVersion: current.currentVersion + 1,
       history: [
-        { version: current.currentVersion + 1, actorEmail: actor.email, createdAt: "2026-11-01T00:01:00.000Z" },
+        { version: current.currentVersion + 1, actorLabel: `Staff ${actor.accountId}`, createdAt: "2026-11-01T00:01:00.000Z" },
         ...current.history
       ]
     });
@@ -354,7 +354,8 @@ function createMemoryFeeScheduleStore(): {
       async load(scheme) {
         const snapshot = snapshots.get(scheme);
         assert.ok(snapshot);
-        return recentHistory(snapshot);
+        const verification = (snapshot.schedule as { verification?: { verifiedByAccountId: string } | null }).verification;
+        return { ...recentHistory(snapshot), verifiedByLabel: verification ? `Staff ${verification.verifiedByAccountId}` : null };
       },
       async loadHistoryPage(scheme, page, perPage) {
         const snapshot = snapshots.get(scheme);
@@ -431,7 +432,7 @@ function createMemoryFareSettingsStore(): {
           history: [
             {
               version: state.currentVersion + 1,
-              actorEmail: actor.email,
+              actorLabel: `Staff ${actor.accountId}`,
               createdAt: "2026-11-10T12:00:00.000Z"
             },
             ...state.history
@@ -1171,7 +1172,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     assert.match(lezBody, /Not verified for this version/);
     assert.match(lezBody, /name="action" value="enable"/, "LEZ has no blockers, so it can be enabled");
     assert.match(lezBody, /Version history/);
-    assert.match(lezBody, /<li><strong>Version 2<\/strong> — System migration/);
+    assert.match(lezBody, /<li><strong>Version 2<\/strong> — System/);
 
     const ulezBody = await (await fetch(`${baseUrl}${londonBase}/london-ulez/fee-settings`, { headers })).text();
     assert.match(ulezBody, /value="12\.50"/);
@@ -1202,7 +1203,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     const savedPage = await (await fetch(`${baseUrl}${updatePath}?saved=1`, { headers })).text();
     assert.doesNotMatch(savedPage, /Changes saved as version/);
     assert.match(savedPage, /value="13\.25"/);
-    assert.match(savedPage, /<li><strong>Version 3<\/strong> — bookings@romanairporttransfers\.co\.uk/);
+    assert.match(savedPage, /<li><strong>Version 3<\/strong> — Staff u-1/);
     assert.equal(feeSchedules.current("london-ulez").status, "inactive");
 
     const stale = await postForm(updatePath, postCookie, roadChargeForm("london-ulez", token, 2));
@@ -1254,9 +1255,9 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     const lez = feeSchedules.current("london-lez");
     assert.equal(lez.status, "active");
     assert.equal(lez.currentVersion, 3);
-    const schedule = lez.schedule as { verification: { verifiedOn: string; verifiedByEmail: string } | null };
+    const schedule = lez.schedule as { verification: { verifiedOn: string; verifiedByAccountId: string } | null };
     assert.equal(schedule.verification?.verifiedOn, yesterday);
-    assert.equal(schedule.verification?.verifiedByEmail, "bookings@romanairporttransfers.co.uk");
+    assert.equal(schedule.verification?.verifiedByAccountId, "u-1");
     const pricing = await feeSchedules.store.loadPricingSchedules();
     assert.equal(pricing["london-lez"]?.status, "active");
     assert.equal(pricing["london-lez"]?.version, 3);
@@ -1265,8 +1266,8 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     const activePage = await (await fetch(`${baseUrl}${lezPath}?enabled=1`, { headers: withSession("sid=fee-activation", ["superuser"]) })).text();
     assert.match(activePage, /Active — used for New Booking quotes/);
     assert.doesNotMatch(activePage, /Schedule enabled as version/);
-    assert.match(activePage, new RegExp(`Verified on ${yesterday} by bookings@romanairporttransfers\\.co\\.uk`));
-    assert.match(activePage, /<li><strong>Version 3<\/strong> — bookings@romanairporttransfers\.co\.uk/);
+    assert.match(activePage, new RegExp(`Verified on ${yesterday} by Staff u-1`));
+    assert.match(activePage, /<li><strong>Version 3<\/strong> — Staff u-1/);
     assert.match(activePage, /name="action" value="disable"/);
 
     assert.equal((await enable()).status, 409, "a stale version cannot be enabled");
@@ -1416,7 +1417,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     const savedDartfordPage = await (await fetch(`${baseUrl}${dartfordPath}?saved=1`, { headers })).text();
     assert.doesNotMatch(savedDartfordPage, /Draft changes saved as version/);
     assert.match(savedDartfordPage, /value="3\.51"/);
-    assert.match(savedDartfordPage, /<li><strong>Version 2<\/strong> — bookings@romanairporttransfers\.co\.uk/);
+    assert.match(savedDartfordPage, /<li><strong>Version 2<\/strong> — Staff u-1/);
 
     const tunnelRateToEdit = tunnels.rates[0];
     const tunnelForm = roadChargeForm("blackwall-silvertown-tunnels", token, 2, { [`amount_${tunnelRateToEdit.key}`]: "1.56" });
@@ -1786,12 +1787,12 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     const saved = await postForm("0", "5.25");
     assert.equal(saved.status, 303);
     assert.deepEqual(fareSettings.snapshot().configuration.deadMileage, { enabled: true, freeRadiusMiles: "5.25", ratePerMile: "1.00" });
-    assert.equal(fareSettings.snapshot().history[0].actorEmail, "bookings@romanairporttransfers.co.uk");
+    assert.equal(fareSettings.snapshot().history[0].actorLabel, "Staff u-1");
     assert.equal(fareSettings.snapshot().history[0].createdAt, "2026-11-10T12:00:00.000Z");
     assert.equal(fareSettings.snapshot().history.length, 1);
     const savedPage = await getPage();
     const savedBody = await savedPage.text();
-    assert.match(savedBody, /bookings@romanairporttransfers\.co\.uk, 2026-11-10T12:00:00\.000Z/);
+    assert.match(savedBody, /Staff u-1, 2026-11-10T12:00:00\.000Z/);
     assert.match(savedBody, /name="freeRadiusMiles"[^>]*value="5\.25"/);
 
     operationalBase = null;
@@ -1882,7 +1883,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
       poiId: "rm-boh-internal-id",
       minimumBaseFare: "25.00"
     });
-    assert.equal(fareSettings.snapshot().history[0].actorEmail, "bookings@romanairporttransfers.co.uk");
+    assert.equal(fareSettings.snapshot().history[0].actorLabel, "Staff u-1");
     const savedPage = await (await fetch(`${baseUrl}${path}`, {
       headers: withSession(cookie, ["superuser"])
     })).text();
@@ -1894,8 +1895,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
 
     const archivedAirport = structuredClone(airport);
     assert.equal(await airportFees.store.archive(airport.id, {
-      accountId: "account-1",
-      email: "bookings@romanairporttransfers.co.uk"
+      accountId: "account-1"
     }), true);
     const unavailableMinimumPage = await (await fetch(`${baseUrl}${path}`, {
       headers: withSession(cookie, ["superuser"])
@@ -2002,8 +2002,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
 
     const archivedAirport = structuredClone(airportFees.records[0]);
     assert.equal(await airportFees.store.archive(archivedAirport.id, {
-      accountId: "account-1",
-      email: "bookings@romanairporttransfers.co.uk"
+      accountId: "account-1"
     }), true);
     const unavailableFixedPage = await (await fetch(`${baseUrl}${path}`, {
       headers: withSession(cookie, ["superuser"])
@@ -2222,7 +2221,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
     assert.deepEqual(set.targets, [{ type: "airport", id: "rm-boh" }]);
     assert.equal(set.distanceSlabs[0].ratePerMile, "3.50");
     assert.deepEqual(config.distanceSlabs, baseBefore, "saving a copied set does not modify base slabs");
-    assert.equal(fareSettings.snapshot().history[0].actorEmail, "bookings@romanairporttransfers.co.uk");
+    assert.equal(fareSettings.snapshot().history[0].actorLabel, "Staff u-1");
 
     const poiSet = await post(path, "2", { name: "Pier rates", targetKeys: ["poi:poi-pier"], ...slabFields("4.00") });
     assert.equal(poiSet.status, 303);
@@ -2339,7 +2338,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
       ...structuredClone(EMPTY_FARE_SETTINGS),
       additionalDistanceSlabSets: undefined,
       airportDistanceSlabSets: [{ id: "legacy-set", name: "South coast airports", airportIds: ["rm-boh", "rm-sou"], distanceSlabs: legacySlabs }]
-    }, { accountId: "u-0", email: "legacy@example.test" });
+    }, { accountId: "u-0" });
     const { path, getPage, post } = additionalSlabsClient("sid=additional-slabs-legacy");
 
     const landing = await (await getPage()).text();
@@ -2476,7 +2475,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
       enabled: false,
       discountBasis: "standard-distance-slabs-base-fare"
     });
-    assert.equal(snapshot.history[0].actorEmail, "bookings@romanairporttransfers.co.uk");
+    assert.equal(snapshot.history[0].actorLabel, "Staff u-1");
     assert.equal(snapshot.currentVersion, 2);
 
     const list = await (await getPage()).text();
@@ -2714,7 +2713,7 @@ describe("role workspaces authorize against the /auth/session role contract", ()
       radiusCentre: "operational-base",
       discountBasis: "standard-distance-slabs-base-fare"
     });
-    assert.equal(snapshot.history[0].actorEmail, "bookings@romanairporttransfers.co.uk");
+    assert.equal(snapshot.history[0].actorLabel, "Staff u-1");
 
     const list = await (await getPage()).text();
     assert.match(list, /Base area to Heathrow/);

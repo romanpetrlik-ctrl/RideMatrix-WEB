@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { withTransaction } from "../database/connection";
 import { BOOKING_LIVE_STATUSES, changeBookingStatus, type BookingLiveStatus } from "./booking-dashboard";
 import { recordAuditEvent } from "./audit-log";
+import { optionalActorUserId } from "./actor-reference";
 import { enqueueSmsStatusCorrection } from "./firetext-sms";
 import { getOperatorBrandingSettings } from "./operator-branding";
 
@@ -44,7 +45,6 @@ export async function resetBookingLiveStatus(input: {
   bookingId: string;
   reason: string;
   actorId: string;
-  actorEmail: string;
   now?: Date;
 }): Promise<LiveStatusOverrideResult | "reset"> {
   const reason = input.reason.trim();
@@ -73,16 +73,16 @@ export async function resetBookingLiveStatus(input: {
     await client.query("UPDATE customer_bookings SET live_status = NULL WHERE id = $1", [input.bookingId]);
     await client.query(
       `INSERT INTO booking_live_status_audit
-        (id, booking_id, previous_status, new_status, details, actor_user_id, actor_email, occurred_at)
-       VALUES ($1,$2,$3,NULL,$4::jsonb,$5,$6,$7)`,
+        (id, booking_id, previous_status, new_status, details, actor_user_id, occurred_at)
+       VALUES ($1,$2,$3,NULL,$4::jsonb,$5,$6)`,
       [eventId, input.bookingId, current.live_status,
-        JSON.stringify({ manualOverride: true, reset: true, reason }), input.actorId, input.actorEmail, occurredAt]
+        JSON.stringify({ manualOverride: true, reset: true, reason }), optionalActorUserId(input.actorId), occurredAt]
     );
     await recordAuditEvent(client, {
       category: "driver_ride",
       eventType: "live_status_reset",
       summary: `Dispatcher reset journey ${current.live_status ?? "Not started"} → Not started: ${reason}`,
-      actorEmail: input.actorEmail,
+      actorUserId: optionalActorUserId(input.actorId),
       bookingId: input.bookingId,
       occurredAt: new Date(occurredAt)
     });
@@ -104,7 +104,6 @@ export async function overrideBookingLiveStatus(input: {
   status: string;
   reason: string;
   actorId: string;
-  actorEmail: string;
   now?: Date;
 }): Promise<LiveStatusOverrideResult> {
   const reason = input.reason.trim();
@@ -135,16 +134,16 @@ export async function overrideBookingLiveStatus(input: {
     await client.query("UPDATE customer_bookings SET live_status = $2 WHERE id = $1", [input.bookingId, status]);
     await client.query(
       `INSERT INTO booking_live_status_audit
-        (id, booking_id, previous_status, new_status, details, actor_user_id, actor_email, occurred_at)
-       VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8)`,
+        (id, booking_id, previous_status, new_status, details, actor_user_id, occurred_at)
+       VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7)`,
       [randomUUID(), input.bookingId, current.live_status, status,
-        JSON.stringify({ manualOverride: true, reason }), input.actorId, input.actorEmail, occurredAt]
+        JSON.stringify({ manualOverride: true, reason }), optionalActorUserId(input.actorId), occurredAt]
     );
     await recordAuditEvent(client, {
       category: "driver_ride",
       eventType: "live_status_override",
       summary: `Dispatcher set journey ${current.live_status ?? "Not started"} → ${status}: ${reason}`,
-      actorEmail: input.actorEmail,
+      actorUserId: optionalActorUserId(input.actorId),
       bookingId: input.bookingId,
       occurredAt: new Date(occurredAt)
     });
@@ -154,7 +153,6 @@ export async function overrideBookingLiveStatus(input: {
         status: "Completed",
         reason: `Ride finished by the dispatcher: ${reason}`.slice(0, 500),
         actorId: input.actorId,
-        actorEmail: input.actorEmail,
         now: new Date(occurredAt),
         notifyCustomer: false
       }, client);

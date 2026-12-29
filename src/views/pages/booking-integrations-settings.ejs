@@ -107,7 +107,7 @@
       <section class="panel rm-card" aria-labelledby="companies-house-title">
         <h2 id="companies-house-title">Companies House</h2>
         <p>REST API key for looking up business customers' registered details. The key is stored encrypted and is never shown again.</p>
-        <p class="form-hint">Current value: <%= companiesHouse.hasApiKey ? `saved${companiesHouse.updatedAt ? ` (updated ${companiesHouse.updatedAt.slice(0, 10)}${companiesHouse.updatedByEmail ? ` by ${companiesHouse.updatedByEmail}` : ""})` : ""}` : "not set" %>.</p>
+        <p class="form-hint">Current value: <%= companiesHouse.hasApiKey ? `saved${companiesHouse.updatedAt ? ` (updated ${companiesHouse.updatedAt.slice(0, 10)}${companiesHouse.updatedByLabel ? ` by ${companiesHouse.updatedByLabel}` : ""})` : ""}` : "not set" %>.</p>
         <form method="post" action="/settings/booking-integrations/companies-house">
           <%- locals.csrfField || "" %>
           <div class="form-field">
@@ -175,7 +175,7 @@
           </div>
           <button class="button button--secondary" type="submit">Send test SMS</button>
         </form>
-        <p class="form-hint"><%= sms.updatedByEmail ? `Last saved by ${sms.updatedByEmail}.` : "" %></p>
+        <p class="form-hint"><%= sms.updatedByLabel ? `Last saved by ${sms.updatedByLabel}.` : "" %></p>
       </section>
       <% } %>
       <% if (section === "whatsapp") { %>
@@ -263,7 +263,7 @@
           <% if (driverGoogle.enabled) { %>Enabled
           <% } else if (driverGoogle.configured) { %>Saved, not enabled
           <% } else { %>Not configured<% } %>
-          <% if (driverGoogle.updatedAt) { %> · Last changed <%= driverGoogle.updatedByEmail || "by an administrator" %><% } %>
+          <% if (driverGoogle.updatedAt) { %> · Last changed <%= driverGoogle.updatedByLabel || "by an administrator" %><% } %>
         </p>
         <% if (!driverGoogle.encryptionAvailable) { %>
           <p class="notice notice--critical" role="alert">Encryption is unavailable. Ask the server administrator to set STRIPE_CONFIG_ENCRYPTION_KEY.</p>

@@ -630,7 +630,6 @@ export async function updateStaffUserRoles(input: UpdateStaffUserRolesInput): Pr
     await appendRoleAudit({
       eventName: STAFF_ROLE_UPDATE_BLOCKED,
       actorAccountId: input.actor.userId ?? null,
-      actorEmail: input.actor.email,
       targetAccountId: input.accountId,
       success: false,
       reason: "unauthorized_actor",
@@ -648,7 +647,6 @@ export async function updateStaffUserRoles(input: UpdateStaffUserRolesInput): Pr
     await appendRoleAudit({
       eventName: STAFF_ROLE_UPDATE_BLOCKED,
       actorAccountId: input.actor.userId ?? null,
-      actorEmail: input.actor.email,
       targetAccountId: input.accountId,
       success: false,
       reason: "immutable_superuser",
@@ -683,9 +681,7 @@ export async function updateStaffUserRoles(input: UpdateStaffUserRolesInput): Pr
         {
           eventName: STAFF_ROLE_UPDATE_BLOCKED,
           actorAccountId: input.actor.userId ?? null,
-          actorEmail: input.actor.email,
           targetAccountId: input.accountId,
-          targetEmail: target.email,
           success: false,
           reason: "immutable_superuser",
           beforeRoles,
@@ -728,9 +724,7 @@ export async function updateStaffUserRoles(input: UpdateStaffUserRolesInput): Pr
           {
             eventName: STAFF_ROLE_UPDATE_BLOCKED,
             actorAccountId: input.actor.userId ?? null,
-            actorEmail: input.actor.email,
             targetAccountId: input.accountId,
-            targetEmail: target.email,
             success: false,
             reason: error.name,
             beforeRoles,
@@ -772,9 +766,7 @@ export async function updateStaffUserRoles(input: UpdateStaffUserRolesInput): Pr
       {
         eventName: STAFF_ROLE_UPDATE_APPLIED,
         actorAccountId: input.actor.userId ?? null,
-        actorEmail: input.actor.email,
         targetAccountId: input.accountId,
-        targetEmail: target.email,
         success: true,
         reason: arraysEqual(beforeRoles, afterRoles) ? "role_update_no_change" : "role_update_saved",
         beforeRoles,

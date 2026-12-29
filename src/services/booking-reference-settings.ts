@@ -1,5 +1,6 @@
 import type { PoolClient } from "pg";
 import { query, withTransaction } from "../database/connection";
+import { optionalActorUserId } from "./actor-reference";
 import {
   appendOperatorConfigurationHistory,
   INITIAL_SETUP_KEY,
@@ -85,22 +86,20 @@ export async function saveBookingReferenceSettings(
     await client.query(
       `INSERT INTO operator_branding_settings (
          operator_id, booking_reference_mode, booking_reference_prefix, booking_reference_padding,
-         updated_by_user_id, updated_by_email, updated_at
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7)
+         updated_by_user_id, updated_at
+       ) VALUES ($1,$2,$3,$4,$5,$6)
        ON CONFLICT (operator_id) DO UPDATE SET
          booking_reference_mode = EXCLUDED.booking_reference_mode,
          booking_reference_prefix = EXCLUDED.booking_reference_prefix,
          booking_reference_padding = EXCLUDED.booking_reference_padding,
          updated_by_user_id = EXCLUDED.updated_by_user_id,
-         updated_by_email = EXCLUDED.updated_by_email,
          updated_at = EXCLUDED.updated_at`,
       [
         operatorId,
         settings.mode,
         settings.prefix,
         settings.padding,
-        actor.userId || null,
-        actor.email.trim().toLowerCase() || null,
+        optionalActorUserId(actor.userId),
         now
       ]
     );

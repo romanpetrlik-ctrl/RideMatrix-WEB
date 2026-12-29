@@ -1,4 +1,5 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
+import { assertActorUserId } from "../services/actor-reference";
 import { requireCsrfToken } from "../middleware/csrf";
 import { noStoreProtectedResponse } from "../middleware/no-store";
 import { getSessionAccount, type SessionAccount } from "../services/api";
@@ -87,7 +88,7 @@ export function createBookingPaymentMethodSettingsRouter(options: Options): Rout
         ? gocardlessEnabled()
         : await stripeEnabled();
       if (!available) return res.redirect(303, `${BASE_PATH}?notice=provider-invalid`);
-      await setProvider(provider as PaymentProvider, actor.email);
+      await setProvider(provider as PaymentProvider, assertActorUserId(actor.id));
       return res.redirect(303, `${BASE_PATH}?notice=provider-saved`);
     } catch (error) {
       return next(error);
@@ -99,7 +100,7 @@ export function createBookingPaymentMethodSettingsRouter(options: Options): Rout
     const submitted = req.body?.enabledMethods;
     const enabledMethods = Array.isArray(submitted) ? submitted.map(String) : submitted ? [String(submitted)] : [];
     try {
-      await saveSettings({ enabledMethods, actorId: actor.id, actorEmail: actor.email });
+      await saveSettings({ enabledMethods, actorId: actor.id, actorUserId: assertActorUserId(actor.id) });
       return res.redirect(303, `${BASE_PATH}?notice=saved`);
     } catch (error) {
       if (error instanceof TypeError) return res.redirect(303, `${BASE_PATH}?notice=invalid`);

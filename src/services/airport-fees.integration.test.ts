@@ -37,7 +37,7 @@ function validAirport(): AirportFeeFormValues {
 }
 
 test("airport configurations persist independently, edit in place, archive with audit, and do not touch bookings", async () => {
-  const actor = { accountId: "system-test-user", email: "system@example.com" };
+  const actor = { accountId: "system-test-user" };
   const beforeBookings = await query<{ count: string }>("SELECT COUNT(*)::text AS count FROM customer_bookings");
   const created = await airportFeeStore.save(null, validAirport(), actor);
   assert.ok(created);
@@ -91,7 +91,7 @@ test("airport configurations persist independently, edit in place, archive with 
 });
 
 test("the return discount exclusion is saved on create and edit and returned on the airport card", async () => {
-  const actor = { accountId: "system-test-user", email: "system@example.com" };
+  const actor = { accountId: "system-test-user" };
   const created = await airportFeeStore.save(null, { ...validAirport(), displayName: "Excluded Airport", excludeFromReturnDiscount: "yes" }, actor);
   assert.ok(created);
   assert.equal(created.excludedFromReturnDiscount, true);

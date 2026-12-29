@@ -121,8 +121,7 @@ async function cancelForUnpaidPayment(bookingId: string): Promise<boolean> {
       bookingId,
       status: "Cancelled",
       reason: "Payment was not received by the automated payment deadline.",
-      actorId: "booking-integrations",
-      actorEmail: "booking-integrations@system.invalid"
+      actorId: "booking-integrations"
     }, client);
     if (changed !== "updated") return false;
     await client.query(
@@ -141,7 +140,7 @@ async function cancelForUnpaidPayment(bookingId: string): Promise<boolean> {
       category: "booking",
       eventType: "payment_expired",
       summary: `Payment link not paid by the payment deadline (previous payment status: ${booking.payment_status}); booking cancelled automatically.`,
-      actorEmail: "booking-integrations@system.invalid",
+      actorUserId: null,
       bookingId
     });
     return true;

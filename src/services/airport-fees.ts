@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { query, withTransaction } from "../database/connection";
+import { actorUserId } from "./actor-reference";
 import { isValidGeoPoint } from "./maps";
 
 export type AirportFeeRecord = {
@@ -46,7 +47,6 @@ export type AirportFeeFormValues = {
 
 export type AirportFeeActor = {
   accountId: string | null;
-  email: string;
 };
 
 export type AirportFeeStore = {
@@ -282,7 +282,7 @@ export const airportFeeStore: AirportFeeStore = {
         Number(values.pickupDeferredMinutes),
         Number(values.pickupFeeCoveredMinutes),
         actor.accountId,
-        actor.email,
+        actorUserId({ id: actor.accountId }),
         values.excludeFromReturnDiscount === "yes"
       ];
       const result = id
@@ -294,7 +294,7 @@ export const airportFeeStore: AirportFeeStore = {
                   pickup_longitude = $11, pickup_fee = $12, pickup_time_reference = $13,
                   pickup_deferred_enabled = $14, pickup_deferred_minutes = $15,
                   pickup_fee_covered_minutes = $16, updated_by_account_id = $17,
-                  updated_by_email = $18, exclude_from_return_discount = $19, updated_at = CURRENT_TIMESTAMP
+                  updated_by_user_id = $18, exclude_from_return_discount = $19, updated_at = CURRENT_TIMESTAMP
             WHERE id = $1 AND archived_at IS NULL
             RETURNING ${RETURNING_COLUMNS}`,
           [id, ...params]
@@ -305,7 +305,7 @@ export const airportFeeStore: AirportFeeStore = {
              dropoff_longitude, dropoff_fee, pickup_place_id, pickup_location_label,
              pickup_latitude, pickup_longitude, pickup_fee, pickup_time_reference,
              pickup_deferred_enabled, pickup_deferred_minutes, pickup_fee_covered_minutes,
-             created_by_account_id, created_by_email, updated_by_account_id, updated_by_email, exclude_from_return_discount
+             created_by_account_id, created_by_user_id, updated_by_account_id, updated_by_user_id, exclude_from_return_discount
            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $17, $18, $19)
            RETURNING ${RETURNING_COLUMNS}`,
           [randomUUID(), ...params]
@@ -314,9 +314,9 @@ export const airportFeeStore: AirportFeeStore = {
       const record = toRecord(result.rows[0]);
       await client.query(
         `INSERT INTO airport_fee_configuration_audit
-           (airport_id, event_type, snapshot, actor_account_id, actor_email)
+           (airport_id, event_type, snapshot, actor_account_id, actor_user_id)
          VALUES ($1, $2, $3::jsonb, $4, $5)`,
-        [record.id, id ? "updated" : "created", JSON.stringify(record), actor.accountId, actor.email]
+        [record.id, id ? "updated" : "created", JSON.stringify(record), actor.accountId, actorUserId({ id: actor.accountId })]
       );
       return record;
     });
@@ -327,18 +327,18 @@ export const airportFeeStore: AirportFeeStore = {
       const result = await client.query<AirportFeeRow>(
         `UPDATE airport_fee_configurations
             SET archived_at = CURRENT_TIMESTAMP, archived_by_account_id = $2,
-                archived_by_email = $3, updated_at = CURRENT_TIMESTAMP
+                archived_by_user_id = $3, updated_at = CURRENT_TIMESTAMP
           WHERE id = $1 AND archived_at IS NULL
           RETURNING ${RETURNING_COLUMNS}`,
-        [id, actor.accountId, actor.email]
+        [id, actor.accountId, actorUserId({ id: actor.accountId })]
       );
       const row = result.rows[0];
       if (!row) return false;
       await client.query(
         `INSERT INTO airport_fee_configuration_audit
-           (airport_id, event_type, snapshot, actor_account_id, actor_email)
+           (airport_id, event_type, snapshot, actor_account_id, actor_user_id)
          VALUES ($1, 'archived', $2::jsonb, $3, $4)`,
-        [id, JSON.stringify(toRecord(row)), actor.accountId, actor.email]
+        [id, JSON.stringify(toRecord(row)), actor.accountId, actorUserId({ id: actor.accountId })]
       );
       return true;
     });
