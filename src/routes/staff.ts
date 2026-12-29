@@ -539,7 +539,6 @@ export function createStaffRouter(options: StaffRouterOptions): Router {
           await appendStaffRoleAuditEvent({
             eventName: STAFF_ROLE_UPDATE_BLOCKED,
             actorAccountId: actor.userId ?? null,
-            actorEmail: actor.email,
             targetAccountId: accountId,
             success: false,
             reason: "unauthorized_actor",

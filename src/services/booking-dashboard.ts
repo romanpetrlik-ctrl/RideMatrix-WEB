@@ -2,13 +2,14 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { query, withTransaction } from "../database/connection";
 import { unassignBookingVehicle } from "./licensing";
-import { recordBookingCustomerChanges } from "./booking-change-notifications";
+import { auditUserIdForActor, recordBookingCustomerChanges } from "./booking-change-notifications";
 import { recordAuditEvent } from "./audit-log";
 import { classifyPinnedBooking, evaluateReinstatement, type PinnedReason } from "./booking-payment-recovery";
 import { enqueueWhatsAppBookingLifecycleNotification } from "./whatsapp-booking-notifications";
 import { formatFareTotal } from "./booking-pricing";
 import { formatEuropeanDate } from "./date-time-format";
 import { bookingPaymentIndicator, type BookingPaymentIndicator } from "./booking-display";
+import { optionalActorUserId } from "./actor-reference";
 import { getPhoneDisplayValue, getPhoneTelHref, getWhatsAppHref } from "./phone-numbers";
 import { resolveFlightBadges, type FlightBadgeRequest, type FlightBadgeView } from "../modules/registry";
 
@@ -141,13 +142,12 @@ export async function listOpenBookingIntegrationAlerts(limit = 20): Promise<Book
 export async function resolveBookingIntegrationAlert(input: {
   alertId: string;
   actorId: string;
-  actorEmail: string;
 }): Promise<boolean> {
   const result = await query(
     `UPDATE booking_integration_alerts
-        SET resolved_at = CURRENT_TIMESTAMP, resolved_by_account_id = $2, resolved_by_email = $3
+        SET resolved_at = CURRENT_TIMESTAMP, resolved_by_account_id = $2, resolved_by_user_id = $3
       WHERE id = $1 AND resolved_at IS NULL`,
-    [input.alertId, input.actorId, input.actorEmail]
+    [input.alertId, input.actorId, optionalActorUserId(input.actorId)]
   );
   return Boolean(result.rowCount);
 }
@@ -451,7 +451,6 @@ export async function saveBookingStatusColor(input: {
   statusKey: string;
   colorHex: string;
   actorId: string;
-  actorEmail: string;
 }): Promise<"updated" | "unchanged" | "not-found"> {
   const allowedStatuses = input.statusType === "operational"
     ? BOOKING_OPERATIONAL_STATUS_COLORS
@@ -469,16 +468,16 @@ export async function saveBookingStatusColor(input: {
     if (current.rows[0].color_hex.toLowerCase() === colorHex.toLowerCase()) return "unchanged";
     await client.query(
       `UPDATE booking_status_color_settings
-          SET color_hex = $3, updated_by_account_id = $4, updated_by_email = $5, updated_at = CURRENT_TIMESTAMP
+          SET color_hex = $3, updated_by_account_id = $4,           updated_by_user_id = $5, updated_at = CURRENT_TIMESTAMP
         WHERE status_type = $1 AND status_key = $2`,
-      [input.statusType, input.statusKey, colorHex.toUpperCase(), input.actorId, input.actorEmail]
+                [input.statusType, input.statusKey, colorHex.toUpperCase(), input.actorId, optionalActorUserId(input.actorId)]
     );
     await client.query(
       `INSERT INTO booking_status_color_audit
-        (id, status_type, status_key, previous_color_hex, new_color_hex, actor_account_id, actor_email)
+                  (id, status_type, status_key, previous_color_hex, new_color_hex, actor_account_id, actor_user_id)
        VALUES ($1,$2,$3,$4,$5,$6,$7)`,
       [randomUUID(), input.statusType, input.statusKey, current.rows[0].color_hex,
-        colorHex.toUpperCase(), input.actorId, input.actorEmail]
+                  colorHex.toUpperCase(), input.actorId, optionalActorUserId(input.actorId)]
     );
     return "updated";
   });
@@ -488,7 +487,6 @@ export async function archiveBooking(input: {
   bookingId: string;
   reason: string;
   actorId: string;
-  actorEmail: string;
   now?: Date;
 }): Promise<"archived" | "not-found" | "already-archived"> {
   const reason = input.reason.trim();
@@ -510,9 +508,9 @@ export async function archiveBooking(input: {
       return existing.rowCount ? "already-archived" : "not-found";
     }
     await client.query(
-      `INSERT INTO booking_archive_audit (id, booking_id, actor_user_id, actor_user_email, reason, archived_at)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [randomUUID(), input.bookingId, input.actorId, input.actorEmail, reason, archivedAt]
+      `INSERT INTO booking_archive_audit (id, booking_id, actor_user_id, reason, archived_at)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [randomUUID(), input.bookingId, optionalActorUserId(input.actorId), reason, archivedAt]
     );
     return "archived";
   });
@@ -523,7 +521,6 @@ export async function changeBookingStatus(input: {
   status: BookingWorkflowStatus;
   reason?: string;
   actorId: string;
-  actorEmail: string;
   now?: Date;
   /** Automatic completions pass false so the customer is not emailed; the change is still audited. */
   notifyCustomer?: boolean;
@@ -592,25 +589,24 @@ export async function changeBookingStatus(input: {
     );
     await client.query(
       `INSERT INTO booking_status_audit (
-        id, booking_id, previous_status, new_status, reason, actor_user_id, actor_user_email, changed_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        id, booking_id, previous_status, new_status,         reason, actor_user_id, changed_at
+              ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [
         randomUUID(), input.bookingId, current.status, input.status,
-        reason || null, input.actorId, input.actorEmail, changedAt
+                reason || null, auditUserIdForActor(input.actorId), changedAt
       ]
     );
     await recordAuditEvent(client, {
       category: "booking",
       eventType: "status_changed",
       summary: `Status ${current.status} → ${input.status}${reason ? `: ${reason}` : ""}`,
-      actorEmail: input.actorEmail,
+              actorUserId: auditUserIdForActor(input.actorId),
       bookingId: input.bookingId,
       occurredAt: new Date(changedAt)
     });
     await recordBookingCustomerChanges(client, {
       bookingId: input.bookingId,
       actorId: input.actorId,
-      actorEmail: input.actorEmail,
       source: "booking-status",
       changes: [{ field: "Booking status", from: current.status, to: input.status }],
       notifyCustomer: input.notifyCustomer ?? input.status !== "No Show"

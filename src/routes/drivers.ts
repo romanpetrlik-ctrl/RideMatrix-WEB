@@ -352,8 +352,7 @@ export function createDriversRouter(options: Options): Router {
         driverId,
         status: "archived",
         reason: text(req.body.reason),
-        actorId: res.locals.driverUser.id,
-        actorEmail: res.locals.driverUser.email
+        actorId: res.locals.driverUser.id
       });
       return res.redirect(`/drivers/${encodeURIComponent(driverId)}?notice=archived`);
     } catch (error) {
@@ -388,7 +387,7 @@ export function createDriversRouter(options: Options): Router {
       console.error(JSON.stringify({
         event: "driver_licence_create_failed",
         driver_id: driverId,
-        actor: { id: actor?.id || null, email: actor?.email || null },
+        actor: { id: actor?.id || null },
         category: isValidation ? "validation" : "server",
         correlation_id: correlationId,
         error: error instanceof Error ? { name: error.name, message: error.message } : String(error)

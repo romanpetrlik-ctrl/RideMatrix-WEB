@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { assertActorUserId, resolveActorLabel, resolveActorLabels } from "./actor-reference";
 import type { PoolClient } from "pg";
 import { query, withTransaction } from "../database/connection";
 import { isIP } from "node:net";
@@ -40,6 +41,7 @@ type EmailSettingsRow = {
   enabled: boolean;
   delivery_mode: EmailDeliveryMode;
   updated_at: string;
+  updated_by_user_id: string | null;
   updated_by_email: string | null;
   encrypted_delivery_config: string | null;
   delivery_config_iv: string | null;
@@ -57,7 +59,7 @@ export type EmailTemplate = {
   subjectTemplate: string;
   bodyTemplate: string;
   updatedAt: string | null;
-  updatedByEmail: string | null;
+  updatedByLabel: string | null;
 };
 
 export function getEmailDeliveryConfig(
@@ -185,7 +187,7 @@ function getDeliveryConfigSummary(mode: EmailDeliveryMode, config: EmailDelivery
 
 async function loadEmailSettingsRow(client?: PoolClient, lock = false): Promise<EmailSettingsRow> {
   const result = await query<EmailSettingsRow>(
-    `SELECT enabled, delivery_mode, updated_at, updated_by_email,
+    `SELECT enabled, delivery_mode, updated_at, updated_by_user_id, updated_by_email,
             encrypted_delivery_config, delivery_config_iv, delivery_config_auth_tag,
             verified_delivery_mode
        FROM email_messaging_settings WHERE id = 1${lock ? " FOR UPDATE" : ""}`,
@@ -294,8 +296,15 @@ type TemplateRow = {
   subject_template: string;
   body_template: string;
   updated_at: string | null;
+  updated_by_user_id: string | null;
   updated_by_email: string | null;
 };
+
+function templateUpdatedByLabel(row: TemplateRow, resolve: (ref: { userId: string | null; legacyEmail: string | null }) => string): string | null {
+  return row.updated_by_user_id || row.updated_by_email
+    ? resolve({ userId: row.updated_by_user_id, legacyEmail: row.updated_by_email })
+    : null;
+}
 
 export function validateEmailTemplate(input: {
   eventType: string;
@@ -347,7 +356,7 @@ export async function getEmailMessagingSettings(): Promise<{
   verifiedDeliveryMode: EmailDeliveryMode | null;
   deliveryTested: boolean;
   updatedAt: string;
-  updatedByEmail: string | null;
+  updatedByLabel: string | null;
 }> {
   const row = await loadEmailSettingsRow();
   const stored = readStoredEmailDeliveryConfigs(row);
@@ -363,7 +372,9 @@ export async function getEmailMessagingSettings(): Promise<{
     verifiedDeliveryMode: row.verified_delivery_mode,
     deliveryTested: row.verified_delivery_mode === row.delivery_mode,
     updatedAt: row.updated_at,
-    updatedByEmail: row.updated_by_email
+    updatedByLabel: row.updated_by_user_id || row.updated_by_email
+      ? await resolveActorLabel({ userId: row.updated_by_user_id, legacyEmail: row.updated_by_email })
+      : null
   };
 }
 
@@ -373,7 +384,7 @@ export async function saveEmailMessagingSettings(input: {
   sesConfig?: EmailDeliveryConfigInput;
   mailpitConfig?: EmailDeliveryConfigInput;
   actorId: string;
-  actorEmail: string;
+  actorUserId: string;
 }): Promise<void> {
   await withTransaction(async (client) => {
     const row = await loadEmailSettingsRow(client, true);
@@ -401,12 +412,12 @@ export async function saveEmailMessagingSettings(input: {
     await query(
       `UPDATE email_messaging_settings
           SET enabled = $1, delivery_mode = $2, updated_by_account_id = $3,
-              updated_by_email = $4, updated_at = CURRENT_TIMESTAMP,
+              updated_by_user_id = $4, updated_at = CURRENT_TIMESTAMP,
               encrypted_delivery_config = $5, delivery_config_iv = $6,
               delivery_config_auth_tag = $7,
               verified_delivery_mode = CASE WHEN $8 THEN NULL ELSE verified_delivery_mode END
         WHERE id = 1`,
-      [input.enabled, input.deliveryMode, input.actorId, input.actorEmail, encrypted.ciphertext,
+      [input.enabled, input.deliveryMode, input.actorId, assertActorUserId(input.actorUserId), encrypted.ciphertext,
         encrypted.iv, encrypted.authTag, credentialsChanged],
       client
     );
@@ -451,7 +462,7 @@ export async function markEmailDeliveryTested(input: {
   deliveryMode: EmailDeliveryMode;
   configFingerprint: string;
   actorId: string;
-  actorEmail: string;
+  actorUserId: string;
 }): Promise<void> {
   await withTransaction(async (client) => {
     const row = await loadEmailSettingsRow(client, true);
@@ -465,9 +476,9 @@ export async function markEmailDeliveryTested(input: {
     await query(
       `UPDATE email_messaging_settings
           SET verified_delivery_mode = $1, updated_by_account_id = $2,
-              updated_by_email = $3, updated_at = CURRENT_TIMESTAMP
+              updated_by_user_id = $3, updated_at = CURRENT_TIMESTAMP
         WHERE id = 1`,
-      [input.deliveryMode, input.actorId, input.actorEmail],
+      [input.deliveryMode, input.actorId, assertActorUserId(input.actorUserId)],
       client
     );
   });
@@ -479,21 +490,22 @@ export function getEmailDeliveryConfigFingerprint(config: EmailDeliveryConfig): 
 
 export async function listEmailTemplates(): Promise<EmailTemplate[]> {
   const result = await query<TemplateRow>(
-    `SELECT event_type, subject_template, body_template, updated_at, updated_by_email
+    `SELECT event_type, subject_template, body_template, updated_at, updated_by_user_id, updated_by_email
        FROM email_templates ORDER BY event_type`
   );
+  const resolve = await resolveActorLabels(result.rows.map((row) => ({ userId: row.updated_by_user_id, legacyEmail: row.updated_by_email })));
   const templates = new Map(result.rows.map((row) => [row.event_type, {
     eventType: row.event_type,
     subjectTemplate: row.subject_template,
     bodyTemplate: row.body_template,
     updatedAt: row.updated_at,
-    updatedByEmail: row.updated_by_email
+    updatedByLabel: templateUpdatedByLabel(row, resolve)
   } satisfies EmailTemplate]));
   return EMAIL_TEMPLATE_EVENTS.map((eventType) => templates.get(eventType) ?? {
     eventType,
     ...DEFAULT_EMAIL_TEMPLATES[eventType],
     updatedAt: null,
-    updatedByEmail: null
+    updatedByLabel: null
   });
 }
 
@@ -507,21 +519,21 @@ export async function saveEmailTemplate(input: {
   subjectTemplate: string;
   bodyTemplate: string;
   actorId: string;
-  actorEmail: string;
+  actorUserId: string;
 }): Promise<EmailTemplate> {
   const valid = validateEmailTemplate(input);
   const result = await query<TemplateRow>(
     `INSERT INTO email_templates (
-       event_type, subject_template, body_template, updated_by_account_id, updated_by_email
+       event_type, subject_template, body_template, updated_by_account_id, updated_by_user_id
      ) VALUES ($1,$2,$3,$4,$5)
      ON CONFLICT (event_type) DO UPDATE SET
        subject_template = EXCLUDED.subject_template,
        body_template = EXCLUDED.body_template,
        updated_by_account_id = EXCLUDED.updated_by_account_id,
-       updated_by_email = EXCLUDED.updated_by_email,
+       updated_by_user_id = EXCLUDED.updated_by_user_id,
        updated_at = CURRENT_TIMESTAMP
-     RETURNING event_type, subject_template, body_template, updated_at, updated_by_email`,
-    [valid.eventType, valid.subjectTemplate, valid.bodyTemplate, input.actorId, input.actorEmail]
+     RETURNING event_type, subject_template, body_template, updated_at, updated_by_user_id, updated_by_email`,
+    [valid.eventType, valid.subjectTemplate, valid.bodyTemplate, input.actorId, assertActorUserId(input.actorUserId)]
   );
   const row = result.rows[0];
   if (!row) throw new Error("Email template save did not return a result.");
@@ -530,6 +542,6 @@ export async function saveEmailTemplate(input: {
     subjectTemplate: row.subject_template,
     bodyTemplate: row.body_template,
     updatedAt: row.updated_at,
-    updatedByEmail: row.updated_by_email
+    updatedByLabel: templateUpdatedByLabel(row, await resolveActorLabels([{ userId: row.updated_by_user_id, legacyEmail: row.updated_by_email }]))
   };
 }

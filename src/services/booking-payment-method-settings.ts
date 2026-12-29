@@ -1,4 +1,5 @@
 import { query, withTransaction } from "../database/connection";
+import { assertActorUserId } from "./actor-reference";
 import { recordAuditEvent } from "./audit-log";
 import {
   BOOKING_PAYMENT_METHODS,
@@ -39,7 +40,7 @@ export async function getEnabledBookingPaymentMethods(): Promise<BookingPaymentM
 export async function saveBookingPaymentMethodSettings(input: {
   enabledMethods: readonly string[];
   actorId: string;
-  actorEmail: string;
+  actorUserId: string;
 }): Promise<void> {
   const allowedMethods = new Set(BOOKING_PAYMENT_METHODS.map(({ value }) => value));
   const enabledMethods = new Set(input.enabledMethods);
@@ -72,21 +73,21 @@ export async function saveBookingPaymentMethodSettings(input: {
       await client.query(
         `UPDATE booking_payment_method_settings
             SET enabled = $2, updated_at = CURRENT_TIMESTAMP,
-                updated_by_account_id = $3, updated_by_email = $4
+                updated_by_account_id = $3, updated_by_user_id = $4
           WHERE payment_method = $1`,
-        [value, enabled, input.actorId, input.actorEmail]
+        [value, enabled, input.actorId, assertActorUserId(input.actorUserId)]
       );
       await recordAuditEvent(client, {
         category: "system",
         eventType: "payment_method_setting",
         summary: `Booking payment method ${value} ${enabled ? "enabled" : "disabled"}`,
-        actorEmail: input.actorEmail
+        actorUserId: input.actorUserId
       });
       await client.query(
         `INSERT INTO booking_payment_method_settings_history
-           (payment_method, enabled, actor_account_id, actor_email)
+           (payment_method, enabled, actor_account_id, actor_user_id)
          VALUES ($1, $2, $3, $4)`,
-        [value, enabled, input.actorId, input.actorEmail]
+        [value, enabled, input.actorId, assertActorUserId(input.actorUserId)]
       );
     }
   });

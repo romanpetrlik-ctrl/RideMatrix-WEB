@@ -1,4 +1,5 @@
 import { query, withTransaction } from "../database/connection";
+import { optionalActorUserId } from "./actor-reference";
 import { type BookingCustomerChange, recordBookingCustomerChanges } from "./booking-change-notifications";
 import { recordBookingIntegrationAlert } from "./booking-delivery";
 import { computeInitialPaymentSchedule } from "./booking-payment-timeline";
@@ -123,7 +124,6 @@ export async function changeBookingServiceTime(input: {
   serviceTime: string;
   reason: string;
   actorAccountId: string;
-  actorEmail: string;
   now?: Date;
   dependencies?: { loadReferenceData?: () => Promise<PricingReferenceData>; computeRoute?: BookingRouteProvider };
 }): Promise<ServiceTimeChangeResult> {
@@ -210,20 +210,20 @@ export async function changeBookingServiceTime(input: {
     );
     if (amended) {
       await client.query(
-        `INSERT INTO booking_fare_adjustments (booking_id, previous_total, new_total, reason, actor_account_id, actor_email)
+        `INSERT INTO booking_fare_adjustments (booking_id, previous_total, new_total, reason,         actor_account_id, actor_user_id)
          VALUES ($1,$2,$3,$4,$5,$6)`,
         [input.bookingId, previousTotal, decision.payableTotal, `Pickup time changed to ${newServiceText}: ${reason}`.slice(0, 500),
-          input.actorAccountId, input.actorEmail]
+                  input.actorAccountId, optionalActorUserId(input.actorAccountId)]
       );
     }
     await client.query(
       `INSERT INTO booking_service_time_changes
          (booking_id, previous_service_date, previous_service_time, new_service_date, new_service_time, schedule_revision,
-          price_outcome, previous_total, new_total, price_difference, reason, actor_account_id, actor_email)
+                  price_outcome, previous_total, new_total, price_difference, reason, actor_account_id, actor_user_id)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
       [input.bookingId, booking.service_date, booking.service_time, input.serviceDate, input.serviceTime, nextRevision,
         decision.outcome, previousTotal, decision.payableTotal ?? previousTotal, decision.difference, reason,
-        input.actorAccountId, input.actorEmail]
+                input.actorAccountId, optionalActorUserId(input.actorAccountId)]
     );
     await client.query(
       `UPDATE booking_delivery_outbox
@@ -237,7 +237,6 @@ export async function changeBookingServiceTime(input: {
     await recordBookingCustomerChanges(client, {
       bookingId: input.bookingId,
       actorId: input.actorAccountId,
-      actorEmail: input.actorEmail,
       source: "booking-service-time",
       changes
     });
@@ -260,7 +259,7 @@ export async function changeBookingServiceTime(input: {
 
   if (booking.driver_id) {
     try {
-      await queueDriverIcs({ bookingId: input.bookingId, actorId: input.actorAccountId, actorEmail: input.actorEmail });
+      await queueDriverIcs({ bookingId: input.bookingId, actorId: input.actorAccountId });
     } catch (error) {
       await recordBookingIntegrationAlert({
         bookingId: input.bookingId,

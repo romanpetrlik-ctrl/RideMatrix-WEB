@@ -31,8 +31,8 @@ test("driver status choices offer only the next allowed statuses", () => {
 });
 
 test("a driver no show needs a note, and is refused before any database work when the note is blank", async () => {
-  assert.equal(await reportDriverNoShow({ bookingId: "b", driverId: "d", actorEmail: "d@example.test", note: "   " }), "note-required");
-  assert.equal(await reportDriverNoShow({ bookingId: "b", driverId: "d", actorEmail: "d@example.test", note: "x".repeat(2001) }), "note-required");
+  assert.equal(await reportDriverNoShow({ bookingId: "b", driverId: "d", note: "   " }), "note-required");
+  assert.equal(await reportDriverNoShow({ bookingId: "b", driverId: "d", note: "x".repeat(2001) }), "note-required");
 });
 
 test("navigation links use verified coordinates and fall back to the address text", () => {

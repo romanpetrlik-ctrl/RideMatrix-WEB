@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { query, withTransaction } from "../database/connection";
+import { actorUserId } from "./actor-reference";
 import { isValidGeoPoint } from "./maps";
 
 export type PoiRecord = {
@@ -52,7 +53,6 @@ export type PoiFeeFormValues = {
 
 export type PoiManagementActor = {
   accountId: string | null;
-  email: string;
 };
 
 export type PoiManagementStore = {
@@ -290,14 +290,14 @@ export const poiManagementStore: PoiManagementStore = {
         Number(values.longitude),
         values.notes,
         actor.accountId,
-        actor.email
+        actorUserId({ id: actor.accountId })
       ];
       const result = id
         ? await client.query<PoiRow>(
           `UPDATE points_of_interest
               SET display_name = $2, category = $3, place_id = $4, location_label = $5,
                   latitude = $6, longitude = $7, notes = $8, updated_by_account_id = $9,
-                  updated_by_email = $10, updated_at = CURRENT_TIMESTAMP
+                  updated_by_user_id = $10, updated_at = CURRENT_TIMESTAMP
             WHERE id = $1 AND deleted_at IS NULL
             RETURNING ${POI_COLUMNS}`,
           [id, ...params]
@@ -305,7 +305,7 @@ export const poiManagementStore: PoiManagementStore = {
         : await client.query<PoiRow>(
           `INSERT INTO points_of_interest (
              id, display_name, category, place_id, location_label, latitude, longitude, notes,
-             created_by_account_id, created_by_email, updated_by_account_id, updated_by_email
+             created_by_account_id, created_by_user_id, updated_by_account_id, updated_by_user_id
            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $9, $10)
            RETURNING ${POI_COLUMNS}`,
           [randomUUID(), ...params]
@@ -313,9 +313,9 @@ export const poiManagementStore: PoiManagementStore = {
       if (!result.rows[0]) return null;
       const record = toPoiRecord(result.rows[0]);
       await client.query(
-        `INSERT INTO points_of_interest_audit (poi_id, event_type, snapshot, actor_account_id, actor_email)
+        `INSERT INTO points_of_interest_audit (poi_id, event_type, snapshot, actor_account_id, actor_user_id)
          VALUES ($1, $2, $3::jsonb, $4, $5)`,
-        [record.id, id ? "updated" : "created", JSON.stringify(record), actor.accountId, actor.email]
+        [record.id, id ? "updated" : "created", JSON.stringify(record), actor.accountId, actorUserId({ id: actor.accountId })]
       );
       return record;
     });
@@ -339,16 +339,16 @@ export const poiManagementStore: PoiManagementStore = {
       const result = await client.query<PoiRow>(
         `UPDATE points_of_interest
             SET deleted_at = CURRENT_TIMESTAMP, deleted_by_account_id = $2,
-                deleted_by_email = $3, updated_at = CURRENT_TIMESTAMP
+                deleted_by_user_id = $3, updated_at = CURRENT_TIMESTAMP
           WHERE id = $1 AND deleted_at IS NULL
           RETURNING ${POI_COLUMNS}`,
-        [id, actor.accountId, actor.email]
+        [id, actor.accountId, actorUserId({ id: actor.accountId })]
       );
       if (!result.rows[0]) return "not-found";
       await client.query(
-        `INSERT INTO points_of_interest_audit (poi_id, event_type, snapshot, actor_account_id, actor_email)
+        `INSERT INTO points_of_interest_audit (poi_id, event_type, snapshot, actor_account_id, actor_user_id)
          VALUES ($1, 'deleted', $2::jsonb, $3, $4)`,
-        [id, JSON.stringify(toPoiRecord(result.rows[0])), actor.accountId, actor.email]
+        [id, JSON.stringify(toPoiRecord(result.rows[0])), actor.accountId, actorUserId({ id: actor.accountId })]
       );
       return "deleted";
     });
@@ -392,13 +392,13 @@ export const poiManagementStore: PoiManagementStore = {
         values.trigger,
         values.notes,
         actor.accountId,
-        actor.email
+        actorUserId({ id: actor.accountId })
       ];
       const result = id
         ? await client.query<PoiFeeRow>(
           `UPDATE poi_fees f
               SET poi_id = $2, action = $3, amount = $4, fee_basis = $5, trigger_type = $6,
-                  notes = $7, updated_by_account_id = $8, updated_by_email = $9,
+                  notes = $7, updated_by_account_id = $8, updated_by_user_id = $9,
                   updated_at = CURRENT_TIMESTAMP
              FROM points_of_interest p
             WHERE f.id = $1 AND p.id = $2 AND p.deleted_at IS NULL AND f.deleted_at IS NULL
@@ -409,7 +409,7 @@ export const poiManagementStore: PoiManagementStore = {
         : await client.query<PoiFeeRow>(
           `INSERT INTO poi_fees (
              id, poi_id, action, amount, currency, fee_basis, trigger_type, notes,
-             created_by_account_id, created_by_email, updated_by_account_id, updated_by_email
+             created_by_account_id, created_by_user_id, updated_by_account_id, updated_by_user_id
            )
            SELECT $1, p.id, $3, $4, 'GBP', $5, $6, $7, $8, $9, $8, $9
              FROM points_of_interest p
@@ -421,9 +421,9 @@ export const poiManagementStore: PoiManagementStore = {
       if (!result.rows[0]) return null;
       const record = toPoiFeeRecord(result.rows[0]);
       await client.query(
-        `INSERT INTO poi_fees_audit (poi_fee_id, event_type, snapshot, actor_account_id, actor_email)
+        `INSERT INTO poi_fees_audit (poi_fee_id, event_type, snapshot, actor_account_id, actor_user_id)
          VALUES ($1, $2, $3::jsonb, $4, $5)`,
-        [record.id, id ? "updated" : "created", JSON.stringify(record), actor.accountId, actor.email]
+        [record.id, id ? "updated" : "created", JSON.stringify(record), actor.accountId, actorUserId({ id: actor.accountId })]
       );
       return record;
     });
@@ -434,18 +434,18 @@ export const poiManagementStore: PoiManagementStore = {
       const result = await client.query<PoiFeeRow>(
         `UPDATE poi_fees f
             SET deleted_at = CURRENT_TIMESTAMP, deleted_by_account_id = $2,
-                deleted_by_email = $3, updated_at = CURRENT_TIMESTAMP
+                deleted_by_user_id = $3, updated_at = CURRENT_TIMESTAMP
            FROM points_of_interest p
           WHERE f.id = $1 AND p.id = f.poi_id AND p.deleted_at IS NULL AND f.deleted_at IS NULL
           RETURNING f.id, f.poi_id, p.display_name AS poi_display_name, f.action, f.amount,
                     f.currency, f.fee_basis, f.trigger_type, f.notes, f.created_at, f.updated_at`,
-        [id, actor.accountId, actor.email]
+        [id, actor.accountId, actorUserId({ id: actor.accountId })]
       );
       if (!result.rows[0]) return false;
       await client.query(
-        `INSERT INTO poi_fees_audit (poi_fee_id, event_type, snapshot, actor_account_id, actor_email)
+        `INSERT INTO poi_fees_audit (poi_fee_id, event_type, snapshot, actor_account_id, actor_user_id)
          VALUES ($1, 'deleted', $2::jsonb, $3, $4)`,
-        [id, JSON.stringify(toPoiFeeRecord(result.rows[0])), actor.accountId, actor.email]
+        [id, JSON.stringify(toPoiFeeRecord(result.rows[0])), actor.accountId, actorUserId({ id: actor.accountId })]
       );
       return true;
     });

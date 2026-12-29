@@ -20,7 +20,7 @@ const dispatchCalendar: MicrosoftDispatchCalendarSettings = {
   encryptionAvailable: true,
   source: "database",
   updatedAt: "2030-01-01T00:00:00Z",
-  updatedByEmail: null
+  updatedByLabel: null
 };
 
 function sessionFor(roles: string[]): SessionAccount {
@@ -37,14 +37,14 @@ function createServer(session: SessionAccount, overrides: Record<string, unknown
     appTitle: "Integration Settings Test",
     loadSession: async () => session,
     getSmsSettings: async () => ({
-      enabled: false, sender: "RideMatrix", hasApiKey: false, statuses: [], updatedAt: null, updatedByEmail: null
+      enabled: false, sender: "RideMatrix", hasApiKey: false, statuses: [], updatedAt: null, updatedByLabel: null
     }),
     getBookingSettings: async () => ({
       minimumOnlineNoticeHours: 12,
       onlineRequestAlertEmail: null,
       googleReviewUrl: null,
       updatedAt: "2030-01-01T00:00:00Z",
-      updatedByEmail: null
+      updatedByLabel: null
     }),
     getStripeSummary: async () => ({
       enabled: false,
@@ -55,7 +55,7 @@ function createServer(session: SessionAccount, overrides: Record<string, unknown
       publicUrlConfigured: false,
       verifiedMode: null,
       updatedAt: null,
-      updatedByEmail: null
+      updatedByLabel: null
     }),
     getEmailSettings: async () => ({
       enabled: false,
@@ -66,14 +66,14 @@ function createServer(session: SessionAccount, overrides: Record<string, unknown
       verifiedDeliveryMode: null,
       deliveryTested: false,
       updatedAt: "2030-01-01T00:00:00Z",
-      updatedByEmail: null
+      updatedByLabel: null
     }),
     getDispatchCalendarSettings: async () => dispatchCalendar,
     getDriverGoogleSettings: async () => ({
       clientId: "", clientSecretSaved: false, configured: false, enabled: false,
-      encryptionAvailable: true, updatedAt: null, updatedByEmail: null
+      encryptionAvailable: true, updatedAt: null, updatedByLabel: null
     }),
-    getCompaniesHouseSettings: async () => ({ hasApiKey: false, updatedAt: null, updatedByEmail: null }),
+    getCompaniesHouseSettings: async () => ({ hasApiKey: false, updatedAt: null, updatedByLabel: null }),
     ...overrides
   }));
   return app.listen(0);
@@ -94,7 +94,7 @@ async function withServer<T>(
 }
 
 async function csrfFor(baseUrl: string): Promise<{ cookie: string; token: string }> {
-  const page = await fetch(`${baseUrl}${BASE}`);
+  const page = await fetch(`${baseUrl}${BASE}/online-booking`);
   const cookie = page.headers.get("set-cookie")?.split(";")[0];
   const body = await page.text();
   const token = body.match(/name="_csrf" value="([^"]+)"/)?.[1];
@@ -112,7 +112,7 @@ test("booking integration settings remain superuser-only", async () => {
 
 test("booking integration settings show Microsoft calendar form without rendering its secret", async () => {
   await withServer(sessionFor(["superuser"]), async (baseUrl) => {
-    const response = await fetch(`${baseUrl}${BASE}`);
+    const response = await fetch(`${baseUrl}${BASE}/ms365-calendar`);
     const body = await response.text();
     assert.equal(response.status, 200);
     assert.match(body, /Microsoft 365 dispatch calendar/);
@@ -123,21 +123,52 @@ test("booking integration settings show Microsoft calendar form without renderin
   });
 });
 
-test("booking integration settings group e-mail, SMS and WhatsApp into their own sections", async () => {
+test("old Booking integrations URL redirects to the first sub-page", async () => {
   await withServer(sessionFor(["superuser"]), async (baseUrl) => {
-    const body = await (await fetch(`${baseUrl}${BASE}`)).text();
-    const emailAt = body.indexOf('aria-labelledby="email-settings-title"');
-    const smsAt = body.indexOf('aria-labelledby="sms-settings-title"');
-    const whatsappAt = body.indexOf('aria-labelledby="whatsapp-settings-title"');
-    assert.ok(emailAt > 0 && smsAt > emailAt && whatsappAt > smsAt);
-    const alertAt = body.indexOf('action="/settings/booking-integrations/online-alert"');
-    const reviewAt = body.indexOf('action="/settings/booking-integrations/google-review"');
-    assert.ok(alertAt > emailAt && alertAt < smsAt);
-    assert.ok(reviewAt > emailAt && reviewAt < smsAt);
-    assert.match(body, /Delivery status:<\/strong> Not configured/);
+    const response = await fetch(`${baseUrl}${BASE}`, { redirect: "manual" });
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get("location"), `${BASE}/online-booking`);
+  });
+  await withServer(sessionFor(["admin"]), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}${BASE}`, { redirect: "manual" });
+    assert.equal(response.status, 403);
   });
 });
 
+test("every sub-page is superuser-only and shows the submenu in order", async () => {
+  const keys = [
+    "online-booking", "email", "reviews", "new-booking-notifications", "companies-house",
+    "sms", "whatsapp", "ms365-calendar", "google-driver-calendar", "intelliflight"
+  ];
+  await withServer(sessionFor(["admin"]), async (baseUrl) => {
+    for (const key of keys) assert.equal((await fetch(`${baseUrl}${BASE}/${key}`)).status, 403, key);
+  });
+  await withServer(sessionFor(["superuser"]), async (baseUrl) => {
+    for (const key of keys) {
+      const body = await (await fetch(`${baseUrl}${BASE}/${key}`)).text();
+      const positions = keys.map((entry) => body.indexOf(`href="${BASE}/${entry}"`));
+      assert.ok(positions.every((position, index) => position > 0 && (index === 0 || position > positions[index - 1])), key);
+    }
+  });
+});
+
+test("each sub-page renders only its own settings form", async () => {
+  await withServer(sessionFor(["superuser"]), async (baseUrl) => {
+    const page = async (key: string) => (await fetch(`${baseUrl}${BASE}/${key}`)).text();
+    const email = await page("email");
+    assert.match(email, /Delivery status:<\/strong> Not configured/);
+    assert.doesNotMatch(email, /online-alert|google-review|name="smsSender"/);
+    assert.match(await page("new-booking-notifications"), /action="\/settings\/booking-integrations\/online-alert"/);
+    const reviews = await page("reviews");
+    assert.match(reviews, /action="\/settings\/booking-integrations\/google-review"/);
+    assert.doesNotMatch(reviews, /online-alert/);
+    assert.match(await page("sms"), /name="smsSender"/);
+    assert.match(await page("whatsapp"), /WhatsApp \(On\/Off\)/);
+    assert.match(await page("online-booking"), /name="minimumOnlineNoticeHours"/);
+    assert.match(await page("google-driver-calendar"), /driver-google\/credentials/);
+    assert.match(await page("companies-house"), /companiesHouseApiKey/);
+  });
+});
 test("Microsoft dispatch calendar credentials require CSRF and are passed to the save service", async () => {
   let saved: Record<string, unknown> | undefined;
   await withServer(sessionFor(["superuser"]), async (baseUrl) => {
@@ -156,7 +187,7 @@ test("Microsoft dispatch calendar credentials require CSRF and are passed to the
       redirect: "manual"
     });
     assert.equal(response.status, 303);
-    assert.equal(response.headers.get("location"), `${BASE}?notice=calendar-saved`);
+    assert.equal(response.headers.get("location"), `${BASE}/ms365-calendar?notice=calendar-saved`);
   }, {
     saveDispatchCalendarCredentials: async (input: Record<string, unknown>) => {
       saved = input;
@@ -165,7 +196,7 @@ test("Microsoft dispatch calendar credentials require CSRF and are passed to the
   });
   assert.equal(saved?.tenantId, "tenant-a");
   assert.equal(saved?.calendarId, "calendar-a");
-  assert.equal(saved?.actorEmail, "settings@example.test");
+  assert.equal(saved?.actorUserId, "superuser-1");
 });
 
 test("Microsoft calendar connection test and enable actions are CSRF protected", async () => {
@@ -180,7 +211,7 @@ test("Microsoft calendar connection test and enable actions are CSRF protected",
       redirect: "manual"
     });
     assert.equal(testResponse.status, 303);
-    assert.equal(testResponse.headers.get("location"), `${BASE}?notice=calendar-tested`);
+    assert.equal(testResponse.headers.get("location"), `${BASE}/ms365-calendar?notice=calendar-tested`);
     const enableResponse = await fetch(`${baseUrl}${BASE}/calendar/switch`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", cookie },
@@ -188,7 +219,7 @@ test("Microsoft calendar connection test and enable actions are CSRF protected",
       redirect: "manual"
     });
     assert.equal(enableResponse.status, 303);
-    assert.equal(enableResponse.headers.get("location"), `${BASE}?notice=calendar-enabled`);
+    assert.equal(enableResponse.headers.get("location"), `${BASE}/ms365-calendar?notice=calendar-enabled`);
   }, {
     testDispatchCalendarConnection: async () => { tested = true; },
     setDispatchCalendarEnabled: async ({ enabled: value }: { enabled: boolean }) => { enabled = value; }

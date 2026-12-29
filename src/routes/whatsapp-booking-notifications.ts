@@ -1,4 +1,5 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
+import { assertActorUserId } from "../services/actor-reference";
 import { requireCsrfToken } from "../middleware/csrf";
 import { noStoreProtectedResponse } from "../middleware/no-store";
 import { getSessionAccount, type SessionAccount } from "../services/api";
@@ -103,7 +104,7 @@ export function createWhatsAppBookingNotificationsRouter(options: WhatsAppSettin
       if (enabled && !apiConfigured()) {
         return res.redirect(303, `${WHATSAPP_PATH}?notice=configuration-required`);
       }
-      await saveSwitch({ enabled, actorId: actor.id, actorEmail: actor.email });
+      await saveSwitch({ enabled, actorId: actor.id, actorUserId: assertActorUserId(actor.id) });
       return res.redirect(303, `${WHATSAPP_PATH}?notice=saved`);
     } catch (error) {
       return next(error);
@@ -165,7 +166,7 @@ export function createWhatsAppBookingNotificationsRouter(options: WhatsAppSettin
         templateLanguage: String(req.body?.templateLanguage ?? ""),
         includeOperatorDetails: req.body?.includeOperatorDetails === "on",
         actorId: actor.id,
-        actorEmail: actor.email
+        actorUserId: assertActorUserId(actor.id)
       });
       return res.redirect(303, `${TEMPLATES_PATH}/${encodeURIComponent(eventType)}?notice=saved`);
     } catch (error) {
@@ -183,7 +184,7 @@ export function createWhatsAppBookingNotificationsRouter(options: WhatsAppSettin
             templateLanguage: String(req.body?.templateLanguage ?? "").trim() || "en_GB",
             includeOperatorDetails: req.body?.includeOperatorDetails === "on",
             updatedAt: null,
-            updatedByEmail: null
+            updatedByLabel: null
           },
           parameterLabels: WHATSAPP_PARAMETER_LABELS,
           notice: "",

@@ -42,7 +42,6 @@ export function createAuthCallbackRouter(options: { logLogin?: typeof logStaffLo
         await auditLogin({
           eventName: STAFF_LOGIN_FAILED,
           accountId: session.user.id,
-          loginIdentifier: session.user.email,
           success: false,
           failureCategory: "unauthorized",
           ipAddress: req.ip,
@@ -54,7 +53,6 @@ export function createAuthCallbackRouter(options: { logLogin?: typeof logStaffLo
       await auditLogin({
         eventName: STAFF_LOGIN_SUCCEEDED,
         accountId: session.user.id,
-        loginIdentifier: session.user.email,
         success: true,
         ipAddress: req.ip,
         userAgent: req.get("user-agent") || undefined

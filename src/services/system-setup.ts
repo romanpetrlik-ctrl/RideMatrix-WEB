@@ -8,6 +8,7 @@ import {
   type OperationalPlaceVerification,
   type VerifiedOperationalPlace
 } from "./google-places";
+import { actorLabelsForRows } from "./actor-reference";
 import { createOrReuseAuthUserByEmail } from "./auth-user-provisioning";
 
 type Queryable = Pool | PoolClient;
@@ -390,14 +391,13 @@ async function writeSetupStep(
   const now = new Date().toISOString();
   await query(
     `INSERT INTO system_setup_steps
-      (setup_key, step_key, completed_at, completed_by_user_id, completed_by_user_email)
-     VALUES ($1, $2, $3, $4, $5)
+      (setup_key, step_key, completed_at, completed_by_user_id)
+     VALUES ($1, $2, $3, $4)
      ON CONFLICT (setup_key, step_key)
      DO UPDATE SET
        completed_at = EXCLUDED.completed_at,
-       completed_by_user_id = EXCLUDED.completed_by_user_id,
-       completed_by_user_email = EXCLUDED.completed_by_user_email`,
-    [INITIAL_SETUP_KEY, step, now, actor.userId || null, actor.email || null],
+       completed_by_user_id = EXCLUDED.completed_by_user_id`,
+    [INITIAL_SETUP_KEY, step, now, actor.userId || null],
     client
   );
 }
@@ -413,14 +413,13 @@ export async function appendSetupAuditEvent(input: {
   const actor = normalizeActor(input.actor);
   await query(
     `INSERT INTO system_setup_audit_events
-      (id, occurred_at, event_name, actor_user_id, actor_user_email, setup_key, operator_id, summary, metadata)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)`,
+      (id, occurred_at, event_name, actor_user_id, setup_key, operator_id, summary, metadata)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)`,
     [
       randomUUID(),
       new Date().toISOString(),
       input.eventName,
       actor.userId || null,
-      actor.email || null,
       INITIAL_SETUP_KEY,
       input.operatorId || null,
       input.summary,
@@ -921,8 +920,7 @@ async function resolveOrCreateSetupOperator(
               trial_started_at = COALESCE(trial_started_at, $5::text),
               trial_ends_at = COALESCE(trial_ends_at, ($5::text::timestamptz + INTERVAL '1 month')::text),
               updated_by_user_id = $6,
-              updated_by_user_email = $7,
-              updated_at = $8
+              updated_at = $7
         WHERE id = $1`,
       [
         setupState.operator_id,
@@ -931,7 +929,6 @@ async function resolveOrCreateSetupOperator(
         profile.licenceHolderName,
         now,
         actor.userId || null,
-        actor.email || null,
         now
       ],
       client
@@ -942,8 +939,8 @@ async function resolveOrCreateSetupOperator(
   const operatorId = randomUUID();
   await query(
     `INSERT INTO operators
-      (id, legal_name, trading_name, license_holder_name, status, trial_started_at, trial_ends_at, created_by_user_id, created_by_user_email, updated_by_user_id, updated_by_user_email, created_at, updated_at)
-     VALUES ($1, $2, $3, $4, 'trial', $5::text, ($5::text::timestamptz + INTERVAL '1 month')::text, $6, $7, $6, $7, $8, $8)`,
+      (id, legal_name, trading_name, license_holder_name, status, trial_started_at, trial_ends_at, created_by_user_id, updated_by_user_id, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, 'trial', $5::text, ($5::text::timestamptz + INTERVAL '1 month')::text, $6, $6, $7, $7)`,
     [
       operatorId,
       profile.legalName,
@@ -951,7 +948,6 @@ async function resolveOrCreateSetupOperator(
       profile.licenceHolderName,
       now,
       actor.userId || null,
-      actor.email || null,
       now
     ],
     client
@@ -959,8 +955,8 @@ async function resolveOrCreateSetupOperator(
 
   await query(
     `INSERT INTO system_setup_state
-      (id, operator_id, setup_key, status, started_at, started_by_user_id, started_by_user_email, last_edited_at, last_edited_by_user_id, last_edited_by_user_email)
-     VALUES ($1, $2, $3, 'in_progress', $4, $5, $6, $4, $5, $6)
+      (id, operator_id, setup_key, status, started_at, started_by_user_id, last_edited_at, last_edited_by_user_id)
+     VALUES ($1, $2, $3, 'in_progress', $4, $5, $4, $5)
      ON CONFLICT (setup_key)
      DO UPDATE SET
        operator_id = EXCLUDED.operator_id,
@@ -970,11 +966,9 @@ async function resolveOrCreateSetupOperator(
        END,
        started_at = COALESCE(system_setup_state.started_at, EXCLUDED.started_at),
        started_by_user_id = COALESCE(system_setup_state.started_by_user_id, EXCLUDED.started_by_user_id),
-       started_by_user_email = COALESCE(system_setup_state.started_by_user_email, EXCLUDED.started_by_user_email),
        last_edited_at = EXCLUDED.last_edited_at,
-       last_edited_by_user_id = EXCLUDED.last_edited_by_user_id,
-       last_edited_by_user_email = EXCLUDED.last_edited_by_user_email`,
-    [randomUUID(), operatorId, INITIAL_SETUP_KEY, now, actor.userId || null, actor.email || null],
+       last_edited_by_user_id = EXCLUDED.last_edited_by_user_id`,
+    [randomUUID(), operatorId, INITIAL_SETUP_KEY, now, actor.userId || null],
     client
   );
 
@@ -1029,21 +1023,19 @@ async function syncPostSetupLicenceStatus(
       `UPDATE operator_licences
           SET status = $2,
               updated_by_user_id = $3,
-              updated_by_user_email = $4,
-              updated_at = $5
+              updated_at = $4
         WHERE id = $1`,
-      [licenceId, status, normalizedActor.userId || null, normalizedActor.email || null, now],
+      [licenceId, status, normalizedActor.userId || null, now],
       client
     );
     await query(
       `INSERT INTO operator_licence_history
-        (id, licence_id, event_type, actor_user_id, actor_user_email, previous_status, next_status, summary, metadata, occurred_at)
-       VALUES ($1, $2, 'status_changed', $3, $4, $5, $6, $7, '{}'::jsonb, $8)`,
+        (id, licence_id, event_type, actor_user_id, previous_status, next_status, summary, metadata, occurred_at)
+       VALUES ($1, $2, 'status_changed', $3, $4, $5, $6, '{}'::jsonb, $7)`,
       [
         randomUUID(),
         licenceId,
         normalizedActor.userId || null,
-        normalizedActor.email || null,
         row.status,
         status,
         `PHO licence status changed from ${row.status} to ${status}.`,
@@ -1065,7 +1057,7 @@ export async function appendOperatorConfigurationHistory(
   const normalizedActor = normalizeActor(actor);
   await client.query(
     `INSERT INTO operator_configuration_history
-      (id, version, change_type, configuration, actor_user_id, actor_email, occurred_at)
+      (id, version, change_type, configuration, actor_user_id, occurred_at)
      SELECT $1, COALESCE(MAX(version), 0) + 1, $2,
        jsonb_build_object(
          'operator', (SELECT to_jsonb(o) FROM operators o WHERE o.id = $3),
@@ -1073,14 +1065,13 @@ export async function appendOperatorConfigurationHistory(
          'licences', COALESCE((SELECT jsonb_agg(to_jsonb(l)) FROM operator_licences l WHERE l.operator_id = $3 AND l.licence_type = 'pho'), '[]'::jsonb),
          'branding', (SELECT to_jsonb(b) - 'logo_data' FROM operator_branding_settings b WHERE b.operator_id = $3)
        ),
-       $4, $5, $6
+       $4, $5
      FROM operator_configuration_history`,
     [
       randomUUID(),
       changeType,
       operatorId,
       normalizedActor.userId || null,
-      normalizedActor.email || null,
       new Date().toISOString()
     ]
   );
@@ -1108,10 +1099,9 @@ export async function saveOperatorProfile(
       `UPDATE system_setup_state
           SET status = CASE WHEN status = 'completed' THEN status ELSE 'in_progress' END,
               last_edited_at = $2,
-              last_edited_by_user_id = $3,
-              last_edited_by_user_email = $4
+              last_edited_by_user_id = $3
         WHERE setup_key = $1`,
-      [INITIAL_SETUP_KEY, now, actor.userId || null, actor.email || null],
+      [INITIAL_SETUP_KEY, now, actor.userId || null],
       client
     );
     if (!options?.postSetup) {
@@ -1272,10 +1262,9 @@ export async function saveOperatorAddress(
     await query(
       `UPDATE system_setup_state
           SET last_edited_at = $2,
-              last_edited_by_user_id = $3,
-              last_edited_by_user_email = $4
+              last_edited_by_user_id = $3
         WHERE setup_key = $1`,
-      [INITIAL_SETUP_KEY, now, actor.userId || null, actor.email || null],
+      [INITIAL_SETUP_KEY, now, actor.userId || null],
       client
     );
     if (!options?.postSetup) {
@@ -1350,8 +1339,7 @@ export async function saveOperatorLicence(
                 valid_to = $5::date,
                 status = CASE WHEN $9::boolean THEN status ELSE 'draft' END,
                 updated_by_user_id = $6,
-                updated_by_user_email = $7,
-                updated_at = $8
+                updated_at = $7
           WHERE id = $1`,
         [
           licenceId,
@@ -1360,7 +1348,6 @@ export async function saveOperatorLicence(
           licence.validFrom,
           licence.validTo,
           actor.userId || null,
-          actor.email || null,
           now,
           Boolean(options?.postSetup)
         ],
@@ -1369,8 +1356,8 @@ export async function saveOperatorLicence(
     } else {
       await query(
         `INSERT INTO operator_licences
-          (id, operator_id, licence_type, licence_number, licensing_authority_id, valid_from, valid_to, status, created_by_user_id, created_by_user_email, updated_by_user_id, updated_by_user_email, created_at, updated_at)
-         VALUES ($1, $2, 'pho', $3, $4, $5::date, $6::date, 'draft', $7, $8, $7, $8, $9, $9)`,
+          (id, operator_id, licence_type, licence_number, licensing_authority_id, valid_from, valid_to, status, created_by_user_id, updated_by_user_id, created_at, updated_at)
+         VALUES ($1, $2, 'pho', $3, $4, $5::date, $6::date, 'draft', $7, $7, $8, $8)`,
         [
           licenceId,
           state.operator_id,
@@ -1379,7 +1366,6 @@ export async function saveOperatorLicence(
           licence.validFrom,
           licence.validTo,
           actor.userId || null,
-          actor.email || null,
           now
         ],
         client
@@ -1389,10 +1375,9 @@ export async function saveOperatorLicence(
     await query(
       `UPDATE system_setup_state
           SET last_edited_at = $2,
-              last_edited_by_user_id = $3,
-              last_edited_by_user_email = $4
+              last_edited_by_user_id = $3
         WHERE setup_key = $1`,
-      [INITIAL_SETUP_KEY, now, actor.userId || null, actor.email || null],
+      [INITIAL_SETUP_KEY, now, actor.userId || null],
       client
     );
     if (!options?.postSetup) {
@@ -1487,8 +1472,8 @@ export async function saveOperatorLicenceDocument(
 
     await query(
       `INSERT INTO operator_licence_documents
-        (id, licence_id, original_filename, mime_type, byte_size, checksum, content, is_latest, uploaded_by_user_id, uploaded_by_user_email, uploaded_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE, $8, $9, $10)`,
+        (id, licence_id, original_filename, mime_type, byte_size, checksum, content, is_latest, uploaded_by_user_id, uploaded_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE, $8, $9)`,
       [
         randomUUID(),
         licence.id,
@@ -1498,7 +1483,6 @@ export async function saveOperatorLicenceDocument(
         checksumSha256(file.buffer),
         file.buffer,
         actor.userId || null,
-        actor.email || null,
         now
       ],
       client
@@ -1506,13 +1490,12 @@ export async function saveOperatorLicenceDocument(
 
     await query(
       `INSERT INTO operator_licence_history
-        (id, licence_id, event_type, actor_user_id, actor_user_email, previous_status, next_status, summary, metadata, occurred_at)
-       VALUES ($1, $2, 'document_uploaded', $3, $4, NULL, NULL, $5, $6::jsonb, $7)`,
+        (id, licence_id, event_type, actor_user_id, previous_status, next_status, summary, metadata, occurred_at)
+       VALUES ($1, $2, 'document_uploaded', $3, NULL, NULL, $4, $5::jsonb, $6)`,
       [
         randomUUID(),
         licence.id,
         actor.userId || null,
-        actor.email || null,
         "PHO licence document uploaded during initial setup.",
         JSON.stringify({
           mimeType: file.mimetype,
@@ -1526,10 +1509,9 @@ export async function saveOperatorLicenceDocument(
     await query(
       `UPDATE system_setup_state
           SET last_edited_at = $2,
-              last_edited_by_user_id = $3,
-              last_edited_by_user_email = $4
+              last_edited_by_user_id = $3
         WHERE setup_key = $1`,
-      [INITIAL_SETUP_KEY, now, actor.userId || null, actor.email || null],
+      [INITIAL_SETUP_KEY, now, actor.userId || null],
       client
     );
     if (!options?.postSetup) {
@@ -1789,10 +1771,9 @@ export async function completeInitialSetup(actorInput: SetupActor): Promise<void
       `UPDATE operator_licences
           SET status = 'active',
               updated_at = $3,
-              updated_by_user_id = $4,
-              updated_by_user_email = $5
+              updated_by_user_id = $4
         WHERE id = $1 AND operator_id = $2 AND licence_type = 'pho'`,
-      [pho.id, state.operator_id, now, actor.userId || null, actor.email || null],
+      [pho.id, state.operator_id, now, actor.userId || null],
       client
     );
     await appendSetupAuditEvent({
@@ -1812,12 +1793,10 @@ export async function completeInitialSetup(actorInput: SetupActor): Promise<void
           SET status = 'completed',
               completed_at = $2,
               completed_by_user_id = $3,
-              completed_by_user_email = $4,
               last_edited_at = $2,
-              last_edited_by_user_id = $3,
-              last_edited_by_user_email = $4
+              last_edited_by_user_id = $3
         WHERE setup_key = $1`,
-      [INITIAL_SETUP_KEY, now, actor.userId || null, actor.email || null],
+      [INITIAL_SETUP_KEY, now, actor.userId || null],
       client
     );
 
@@ -1937,27 +1916,29 @@ export async function listSetupAuditEvents(limit = 100): Promise<
   Array<{
     occurredAt: string;
     eventName: string;
-    actorUserEmail: string | null;
+    actorLabel: string;
     summary: string;
   }>
 > {
   const result = await query<{
     occurred_at: string;
     event_name: string;
+    actor_user_id: string | null;
     actor_user_email: string | null;
     summary: string;
   }>(
-    `SELECT occurred_at, event_name, actor_user_email, summary
+    `SELECT occurred_at, event_name, actor_user_id, actor_user_email, summary
        FROM system_setup_audit_events
       ORDER BY occurred_at DESC
       LIMIT $1`,
     [Math.max(1, Math.min(500, limit))]
   );
 
-  return result.rows.map((row) => ({
+  const labels = await actorLabelsForRows(result.rows, (row) => ({ userId: row.actor_user_id, legacyEmail: row.actor_user_email }));
+  return result.rows.map((row, index) => ({
     occurredAt: row.occurred_at,
     eventName: row.event_name,
-    actorUserEmail: row.actor_user_email,
+    actorLabel: labels[index],
     summary: row.summary
   }));
 }

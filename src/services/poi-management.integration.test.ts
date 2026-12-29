@@ -32,7 +32,7 @@ function feeValues(poiId: string, action: string, amount: string, feeBasis: stri
 }
 
 test("POIs persist without default fees; multiple linked fees audit separately and do not touch bookings", async () => {
-  const actor = { accountId: "poi-system-test-user", email: "poi-system@example.com" };
+  const actor = { accountId: "poi-system-test-user" };
   const beforeBookings = await query<{ count: string }>("SELECT COUNT(*)::text AS count FROM customer_bookings");
   const initialPois = await poiManagementStore.listPois();
   assert.equal(initialPois.length, 0, "test database starts without sample POIs");

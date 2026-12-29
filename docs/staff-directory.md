@@ -159,7 +159,7 @@ Behavior matches the existing `/customers` authorization pattern
 
 ## Navigation
 
-- The Admin Dashboard's "Operational shortcuts" menu (`src/routes/dashboard.ts`) has a
+- The Administration page's (`/administration`, `src/routes/dashboard.ts`) Quick links menu has a
   "Staff" row linking to `/staff`, alongside the existing "Customers" row.
 - Selecting the `staff` workspace role from `/choose-role` (or auto-selecting it as a
   user's only role) now opens `/staff` instead of `/account`

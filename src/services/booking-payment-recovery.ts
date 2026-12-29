@@ -1,3 +1,4 @@
+import { assertActorUserId } from "./actor-reference";
 import { randomUUID } from "node:crypto";
 import { query, withTransaction } from "../database/connection";
 import { recordAuditEvent } from "./audit-log";
@@ -129,7 +130,6 @@ type ReinstateRow = {
 export async function reinstateBooking(input: {
   bookingId: string;
   actorId: string;
-  actorEmail: string;
   now?: Date;
 }): Promise<ReinstateResult> {
   const now = input.now ?? new Date();
@@ -192,15 +192,13 @@ export async function reinstateBooking(input: {
       await client.query("UPDATE customer_bookings SET status = 'Accepted' WHERE id = $1", [input.bookingId]);
       await client.query(
         `INSERT INTO booking_status_audit
-           (id, booking_id, previous_status, new_status, reason, actor_user_id, actor_user_email, changed_at)
-         VALUES ($1,$2,'Cancelled','Accepted',$3,$4,$5,$6)`,
+           (id, booking_id, previous_status, new_status, reason, actor_user_id, changed_at)$([char]10)         VALUES (         ,$2,'Cancelled','Accepted',$3,$4,$5)`,
         [randomUUID(), input.bookingId, "Reinstated after automatic cancellation for non-payment.",
-          input.actorId, input.actorEmail, changedAt]
+          assertActorUserId(input.actorId), changedAt]
       );
       await recordBookingCustomerChanges(client, {
         bookingId: input.bookingId,
         actorId: input.actorId,
-        actorEmail: input.actorEmail,
         source: "payment-expiry-reinstate",
         changes: [{ field: "Booking status", from: "Cancelled", to: "Accepted" }],
         notifyCustomer: false
@@ -231,16 +229,15 @@ export async function reinstateBooking(input: {
                 payment_due_at = $2::timestamptz, payment_pay_by_at = $3::timestamptz,
                 payment_deadline_at = $4::timestamptz, payment_missed_notified_at = NULL,
                 payment_expiry_cancelled_at = NULL, payment_expiry_snapshot = NULL,
-                payment_expiry_dismissed_at = NULL, payment_expiry_dismissed_by = NULL,
-                payment_expiry_dismissed_by_email = NULL
+                payment_expiry_dismissed_at = NULL, payment_expiry_dismissed_by = NULL
           WHERE id = $1`,
         [input.bookingId, changedAt, schedule.payByAt?.toISOString() ?? null, schedule.cancelAt.toISOString()]
       );
       await recordAuditEvent(client, {
         category: "booking",
+        actorUserId: assertActorUserId(input.actorId),
         eventType: "payment_expiry_reinstated",
         summary: `Booking ${booking.reference} reinstated after automatic cancellation for non-payment.`,
-        actorEmail: input.actorEmail,
         bookingId: input.bookingId,
         occurredAt: now
       });
@@ -293,7 +290,6 @@ export function evaluateNewPaymentLink(input: NewLinkEligibilityInput): Eligibil
 export async function sendNewPaymentLink(input: {
   bookingId: string;
   actorId: string;
-  actorEmail: string;
   now?: Date;
 }): Promise<SendNewLinkResult> {
   const now = input.now ?? new Date();
@@ -355,9 +351,9 @@ export async function sendNewPaymentLink(input: {
     if (!result.rowCount) return false;
     await recordAuditEvent(client, {
       category: "booking",
+      actorUserId: assertActorUserId(input.actorId),
       eventType: "payment_link_resent",
       summary: `New payment link requested for booking ${booking.reference}.`,
-      actorEmail: input.actorEmail,
       bookingId: input.bookingId,
       occurredAt: now
     });
@@ -441,26 +437,24 @@ export async function loadPaymentRecoveryState(bookingId: string, now = new Date
 export async function dismissPaymentExpiredBooking(input: {
   bookingId: string;
   actorId: string;
-  actorEmail: string;
   now?: Date;
 }): Promise<"dismissed" | "not-pending"> {
   const now = input.now ?? new Date();
   return withTransaction(async (client) => {
     const result = await client.query<{ reference: string }>(
       `UPDATE customer_bookings
-          SET payment_expiry_dismissed_at = $2, payment_expiry_dismissed_by = $3,
-              payment_expiry_dismissed_by_email = $4
+          SET payment_expiry_dismissed_at = $2, payment_expiry_dismissed_by = $3
         WHERE id = $1 AND status = 'Cancelled' AND payment_status = 'expired'
           AND payment_expiry_cancelled_at IS NOT NULL AND payment_expiry_dismissed_at IS NULL
         RETURNING reference`,
-      [input.bookingId, now.toISOString(), input.actorId, input.actorEmail]
+      [input.bookingId, now.toISOString(), assertActorUserId(input.actorId)]
     );
     if (!result.rows[0]) return "not-pending";
     await recordAuditEvent(client, {
       category: "booking",
+      actorUserId: assertActorUserId(input.actorId),
       eventType: "payment_expiry_dismissed",
       summary: `Payment-expired booking ${result.rows[0].reference} marked as handled.`,
-      actorEmail: input.actorEmail,
       bookingId: input.bookingId,
       occurredAt: now
     });

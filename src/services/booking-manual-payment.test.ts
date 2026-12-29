@@ -13,7 +13,7 @@ function fakeTransaction(row: Record<string, unknown> | undefined, calls: { sql:
     })) as unknown as typeof withTransaction;
 }
 
-const input = { bookingId: "booking-1", actorAccountId: "acc-1", actorEmail: "dispatch@example.com" };
+const input = { bookingId: "booking-1", actorAccountId: "acc-1" };
 const base = { status: "Driver assigned", archived_at: null, payment_method: "card-in-vehicle", payment_status: "scheduled", total_fare_amount: "150" };
 
 test("manual payment marks an invoice or card-in-vehicle booking paid and records who did it", async () => {
@@ -22,7 +22,7 @@ test("manual payment marks an invoice or card-in-vehicle booking paid and record
   assert.equal(result, "marked-paid");
   assert.ok(calls.some((call) => call.sql.includes("payment_status = 'paid'")));
   const audit = calls.find((call) => call.sql.includes("booking_manual_payments"));
-  assert.deepEqual(audit?.params, ["booking-1", "card-in-vehicle", "150.00", "acc-1", "dispatch@example.com"]);
+  assert.deepEqual(audit?.params, ["booking-1", "card-in-vehicle", "150.00", "acc-1", "acc-1"]);
 });
 
 test("manual payment never settles a payment-link booking", async () => {

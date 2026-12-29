@@ -18,10 +18,10 @@ test("audit entries are append-only and retention removes only expired rows per 
   const now = new Date("2027-06-01T00:00:00Z");
   const at = (iso: string) => new Date(iso);
   await withTransaction(async (client) => {
-    await recordAuditEvent(client, { category: "system", eventType: "old_setting", summary: "old system", actorEmail: "o@example.test", occurredAt: at("2027-01-01T00:00:00Z") });
-    await recordAuditEvent(client, { category: "system", eventType: "new_setting", summary: "new system", actorEmail: "o@example.test", occurredAt: at("2027-05-20T00:00:00Z") });
-    await recordAuditEvent(client, { category: "booking", eventType: "old_booking", summary: "old booking", actorEmail: "d@example.test", occurredAt: at("2025-01-01T00:00:00Z") });
-    await recordAuditEvent(client, { category: "booking", eventType: "recent_booking", summary: "recent booking", actorEmail: "d@example.test", occurredAt: at("2026-01-01T00:00:00Z") });
+    await recordAuditEvent(client, { category: "system", eventType: "old_setting", summary: "old system", actorUserId: "user-1", occurredAt: at("2027-01-01T00:00:00Z") });
+    await recordAuditEvent(client, { category: "system", eventType: "new_setting", summary: "new system", actorUserId: "user-1", occurredAt: at("2027-05-20T00:00:00Z") });
+    await recordAuditEvent(client, { category: "booking", eventType: "old_booking", summary: "old booking", actorUserId: "user-2", occurredAt: at("2025-01-01T00:00:00Z") });
+    await recordAuditEvent(client, { category: "booking", eventType: "recent_booking", summary: "recent booking", actorUserId: "user-2", occurredAt: at("2026-01-01T00:00:00Z") });
   });
 
   await assert.rejects(query("UPDATE audit_log SET summary = 'changed'"), /append-only/);

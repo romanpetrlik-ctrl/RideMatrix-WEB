@@ -7067,3 +7067,6 @@ main table thead th {
 .booking-dashboard__pin { display: inline-block; font-weight: 700; padding: 0.1rem 0.4rem; border-radius: 4px; }
 .booking-dashboard__pin--critical { background: #fde8e8; color: #9b1c1c; }
 .booking-dashboard__pin--warning { background: #fff4d6; color: #7a4b00; }
+.booking-integrations-settings__menu ul { display: flex; flex-wrap: wrap; gap: 0.5rem; list-style: none; margin: 0 0 1rem; padding: 0; }
+.booking-integrations-settings__menu a { display: inline-block; padding: 0.4rem 0.75rem; border: 1px solid #c9d1d9; border-radius: 6px; text-decoration: none; }
+.booking-integrations-settings__menu a[aria-current="page"] { font-weight: 700; background: #eef2f7; }

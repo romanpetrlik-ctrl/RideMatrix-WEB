@@ -12,7 +12,7 @@ import {
 } from "./partner-operators";
 
 let context: TestDatabaseContext | undefined;
-const actor = { accountId: "superuser-1", email: "settings@example.test" };
+const actor = { accountId: "superuser-1" };
 const partnerInput = { name: "ABC Transfers", licenceNumber: "PHV-1234", contactPhone: "+44 7700 900111", contactEmail: "ops@abc.example.test" };
 
 async function expectCode(promise: Promise<unknown>, code: string) {

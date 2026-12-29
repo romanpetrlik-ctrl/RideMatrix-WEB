@@ -59,7 +59,6 @@ test("cancelling an assigned booking releases its driver and vehicle in the same
     status: "Cancelled",
     reason: "Customer requested cancellation",
     actorId: "admin-1",
-    actorEmail: "admin@example.test",
     now: new Date("2026-07-01T10:00:00.000Z")
   }, client);
 
@@ -96,8 +95,7 @@ test("completed and cancelled bookings cannot be moved to another workflow statu
     assert.equal(await changeBookingStatus({
       bookingId: "booking-terminal",
       status: "Accepted",
-      actorId: "admin-1",
-      actorEmail: "admin@example.test"
+      actorId: "admin-1"
     }, client), "not-changeable");
   }
 });
@@ -122,8 +120,7 @@ test("marking an assigned booking as no show releases its driver and vehicle", a
   assert.equal(await changeBookingStatus({
     bookingId: "booking-no-show",
     status: "No Show",
-    actorId: "admin-1",
-    actorEmail: "admin@example.test"
+    actorId: "admin-1"
   }, client), "updated");
   assert.ok(calls.some(({ sql, params }) =>
     sql.includes("UPDATE customer_bookings")
@@ -155,7 +152,6 @@ test("future bookings cannot be marked no show", async () => {
     bookingId: "future-booking",
     status: "No Show",
     actorId: "admin-1",
-    actorEmail: "admin@example.test",
     now: new Date("2026-07-01T10:00:00.000Z")
   }, client), "not-changeable");
 });

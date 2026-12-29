@@ -5,7 +5,7 @@ export const CONFIGURATION_HISTORY_PER_PAGE = 20;
 
 export type ConfigurationHistoryEntry = {
   version: number;
-  actorEmail: string | null;
+  actorLabel: string;
   createdAt: string;
 };
 

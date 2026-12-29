@@ -824,8 +824,38 @@ Widget token už není vázaný na IP (`beginPublicBookingFlow(widgetToken)`). T
 
 **Změna**
 - Časová osa platby (konstanty v `src/services/booking-payment-timeline.ts`, popis v `docs/booking-lifecycle.md`): odkaz se posílá nejdřív 36 h před pickupem, platit je nutné 24 h před pickupem (`payment_pay_by_at`), poté se odkaz zneplatní a zákazník dostane e-mail i SMS (`payment_missed`) s časem automatického zrušení (3 h před pickupem, Europe/London). Nezaplacený booking se ruší 3 h před pickupem. Krátké notice: platba ihned, odkaz min. 30 min, zrušení = max(pickup − 3 h, expirace odkazu).
-- Dashboard „Next 10 live bookings“: navíc nad 10 řádky se připínají (a) nedokončené bookingy po pickupu, (b) bookingy zrušené kvůli nezaplacení, dokud je dispečer neobnoví nebo nestiskne „Handled / Dismiss“ (migrace `0088`).
+- Dashboard „Next 10 live bookings“: navíc nad 10 řádky se připínají (a) nedokončené bookingy po pickupu, (b) bookingy zrušené kvůli nezaplacení, dokud je dispečer neobnoví nebo nestiskne „Handled / Dismiss“ (migrace `0089`).
 - Nové akce: Reinstate booking, Send new payment link, Handled / Dismiss (detail bookingu i připnutý řádek, CSRF, audit).
 
 **Otevřené / neověřeno**
 - Skutečný Stripe, Firetext SMS a doručení e-mailů nebyly vyzkoušeny; integrační testy s DB nebyly spuštěny (chybí `TEST_DATABASE_URL`).
+
+## 2026-12-29 — Settings → Booking integrations rozděleno na podmenu
+
+**Změna (jen struktura, žádná změna chování nastavení)**
+- `/settings/booking-integrations` přesměruje (302) na první podstránku. Podstránky `/settings/booking-integrations/<sekce>` mají každá vlastní URL a vlastní formulář/uložení: `online-booking`, `email`, `reviews`, `new-booking-notifications`, `companies-house`, `sms`, `whatsapp`, `ms365-calendar`, `google-driver-calendar`, `intelliflight`. Podmenu je v tomto pořadí, max. dvě úrovně.
+- Stávající POST cesty (`/online-alert`, `/google-review`, `/sms`, `/calendar/*`, `/driver-google/*`, …) zůstaly, jen přesměrovávají zpět na svou podstránku. Superuser a CSRF platí na všech cestách.
+- IntelliFlight beze změny, zůstává jako poslední položka (spolu s přehledem Integration readiness); přesun do menu Plugins je plánován samostatným PR.
+- Hlášení (notice) pro SMS, Companies House, review a alert se nyní skutečně zobrazují (dřív nebyla na seznamu povolených).
+
+**Otevřené**
+- „Online booking restrictions“ dnes obsahuje jen časový limit (min. předstih); samostatný přepínač zapnuto/vypnuto zatím neexistuje, přidání by byla změna chování.
+- V tomto prostředí (Windows) selhává `npm test` runner (`spawn tsx`) a `npm run build` (mkdir/cp); typecheck a testy dotčených souborů prošly.
+
+## 2026-12-29 — Dashboard: shortcut buttons and Administration page
+
+**Zadání (uživatel):** Pod hnědou lištu přidat tlačítka New booking, All customers, All drivers, Calendar a Administration. Quick links přesunout na samostatnou stránku Administration; dashboard má pod seznamem bookingů zůstat volné místo pro budoucí bloky.
+
+**Změny:**
+- `src/routes/dashboard.ts`: nový export `dashboardShortcutLinks` a admin-only `GET /administration`.
+- `src/views/pages/administration.ejs`: původní Quick links beze změny.
+- `src/views/pages/dashboard.ejs`: blok Quick links odstraněn, tlačítka přidána do řady modulů (wrap na úzkých displejích).
+- `src/middleware/setup-gate.ts`: `/administration` je chráněná cesta.
+- Upraveny testy `workspaces.test.ts` a docs (crm-contacts, vehicle-management, staff-directory).
+
+## GDPR: audit data bez e-mailů zaměstnanců
+- Nové audit/history záznamy ukládají jen ID uživatele (`actor_user_id`, `created_by_user_id`, `updated_by_user_id` ...); UI zobrazuje krátké jméno (např. „Roman P“) dohledané při čtení, jinak „Former user“ / „Unknown user“ / „System“.
+- Sdílený helper `src/services/actor-reference.ts` (`actorUserId`, `resolveActorLabels` s dávkovým dotazem + cache); guard test `src/services/actor-reference.test.ts`.
+- Migrace `0088_audit_actor_user_ids`: aditivní, idempotentní (přidá `*_user_id`, zruší NOT NULL u starých e-mail sloupců, CHECK bez `@`, best-effort backfill). Staré e-mailové sloupce zůstávají, nezobrazují se.
+- Login audit neukládá e-mail (úspěch: `account_id`; neúspěch bez shody: žádný identifikátor). Rate limiting je podle IP, beze změny.
+- Doporučeno později: purge migrace, která staré `*_email` sloupce vynuluje/odstraní. Viz `docs/audit-actor-policy.md`.

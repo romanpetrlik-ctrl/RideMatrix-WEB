@@ -1,4 +1,5 @@
 import { withTransaction } from "../database/connection";
+import { optionalActorUserId } from "./actor-reference";
 
 export type ManualPaymentResult = "marked-paid" | "not-found" | "not-payable";
 
@@ -12,7 +13,6 @@ const CLOSED_STATUSES = new Set(["Cancelled", "No Show"]);
 export async function markBookingPaidManually(input: {
   bookingId: string;
   actorAccountId: string | null;
-  actorEmail: string;
 }, runTransaction: typeof withTransaction = withTransaction): Promise<ManualPaymentResult> {
   return runTransaction(async (client) => {
     const found = await client.query<{
@@ -40,10 +40,10 @@ export async function markBookingPaidManually(input: {
       [input.bookingId]
     );
     await client.query(
-      `INSERT INTO booking_manual_payments (booking_id, payment_method, amount, actor_account_id, actor_email)
+      `INSERT INTO booking_manual_payments (booking_id, payment_method, amount,       actor_account_id, actor_user_id)
        VALUES ($1,$2,$3,$4,$5)`,
       [input.bookingId, booking.payment_method, Number(booking.total_fare_amount ?? 0).toFixed(2),
-        input.actorAccountId, input.actorEmail]
+              input.actorAccountId, optionalActorUserId(input.actorAccountId)]
     );
     return "marked-paid";
   });

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { assertActorUserId, resolveActorLabel } from "./actor-reference";
 import type { PoolClient } from "pg";
 import { query, withTransaction } from "../database/connection";
 import {
@@ -27,7 +28,7 @@ export type MicrosoftDispatchCalendarSettings = {
   encryptionAvailable: boolean;
   source: "database" | "environment" | "none";
   updatedAt: string | null;
-  updatedByEmail: string | null;
+  updatedByLabel: string | null;
 };
 
 type SettingsRow = {
@@ -42,6 +43,7 @@ type SettingsRow = {
   verified_fingerprint: string | null;
   updated_at: string | null;
   updated_by_account_id: string | null;
+  updated_by_user_id: string | null;
   updated_by_email: string | null;
 };
 
@@ -117,7 +119,7 @@ async function loadRow(client?: PoolClient, lock = false): Promise<SettingsRow> 
   const result = await query<SettingsRow>(
     `SELECT enabled, tenant_id, client_id, calendar_user, calendar_id,
             encrypted_client_secret, encryption_iv, encryption_auth_tag,
-            verified_fingerprint, updated_at, updated_by_account_id, updated_by_email
+            verified_fingerprint, updated_at, updated_by_account_id, updated_by_user_id, updated_by_email
        FROM microsoft_dispatch_calendar_settings
       WHERE id = 1${lock ? " FOR UPDATE" : ""}`,
     [],
@@ -172,7 +174,9 @@ export async function getMicrosoftDispatchCalendarSettings(): Promise<MicrosoftD
       encryptionAvailable: keyAvailable,
       source: "database",
       updatedAt: row.updated_at,
-      updatedByEmail: row.updated_by_email
+      updatedByLabel: row.updated_by_user_id || row.updated_by_email
+        ? await resolveActorLabel({ userId: row.updated_by_user_id, legacyEmail: row.updated_by_email })
+        : null
     };
   }
 
@@ -193,7 +197,9 @@ export async function getMicrosoftDispatchCalendarSettings(): Promise<MicrosoftD
     encryptionAvailable: keyAvailable,
     source: legacy ? "environment" : "none",
     updatedAt: row.updated_at,
-    updatedByEmail: row.updated_by_email
+    updatedByLabel: row.updated_by_user_id || row.updated_by_email
+      ? await resolveActorLabel({ userId: row.updated_by_user_id, legacyEmail: row.updated_by_email })
+      : null
   };
 }
 
@@ -215,7 +221,7 @@ export async function saveMicrosoftDispatchCalendarCredentials(input: {
   calendarUser: string;
   calendarId: string;
   actorId: string;
-  actorEmail: string;
+  actorUserId: string;
 }): Promise<MicrosoftDispatchCalendarSettings> {
   await withTransaction(async (client) => {
     const row = await loadRow(client, true);
@@ -237,10 +243,10 @@ export async function saveMicrosoftDispatchCalendarCredentials(input: {
           SET tenant_id = $1, client_id = $2, calendar_user = $3, calendar_id = $4,
               encrypted_client_secret = $5, encryption_iv = $6, encryption_auth_tag = $7,
               enabled = FALSE, verified_fingerprint = NULL,
-              updated_by_account_id = $8, updated_by_email = $9, updated_at = CURRENT_TIMESTAMP
+              updated_by_account_id = $8, updated_by_user_id = $9, updated_at = CURRENT_TIMESTAMP
         WHERE id = 1`,
       [credentials.tenantId, credentials.clientId, credentials.calendarUser, credentials.calendarId,
-        encrypted.ciphertext, encrypted.iv, encrypted.authTag, input.actorId, input.actorEmail]
+        encrypted.ciphertext, encrypted.iv, encrypted.authTag, input.actorId, assertActorUserId(input.actorUserId)]
     );
   });
   return getMicrosoftDispatchCalendarSettings();
@@ -328,7 +334,7 @@ let applicationToken: { key: string; value: string; expiresAt: number } | null =
 
 export async function testMicrosoftDispatchCalendarConnection(input: {
   actorId: string;
-  actorEmail: string;
+  actorUserId: string;
 }, fetcher: typeof fetch = fetch): Promise<void> {
   const original = await loadRow();
   const credentials = decryptStoredCredentials(original);
@@ -345,9 +351,9 @@ export async function testMicrosoftDispatchCalendarConnection(input: {
     await client.query(
       `UPDATE microsoft_dispatch_calendar_settings
           SET verified_fingerprint = $1, updated_by_account_id = $2,
-              updated_by_email = $3, updated_at = CURRENT_TIMESTAMP
+              updated_by_user_id = $3, updated_at = CURRENT_TIMESTAMP
         WHERE id = 1`,
-      [expectedFingerprint, input.actorId, input.actorEmail]
+      [expectedFingerprint, input.actorId, assertActorUserId(input.actorUserId)]
     );
   });
 }
@@ -355,7 +361,7 @@ export async function testMicrosoftDispatchCalendarConnection(input: {
 export async function setMicrosoftDispatchCalendarEnabled(input: {
   enabled: boolean;
   actorId: string;
-  actorEmail: string;
+  actorUserId: string;
 }): Promise<void> {
   await withTransaction(async (client) => {
     const row = await loadRow(client, true);
@@ -368,9 +374,9 @@ export async function setMicrosoftDispatchCalendarEnabled(input: {
     await client.query(
       `UPDATE microsoft_dispatch_calendar_settings
           SET enabled = $1, updated_by_account_id = $2,
-              updated_by_email = $3, updated_at = CURRENT_TIMESTAMP
+              updated_by_user_id = $3, updated_at = CURRENT_TIMESTAMP
         WHERE id = 1`,
-      [input.enabled, input.actorId, input.actorEmail]
+      [input.enabled, input.actorId, assertActorUserId(input.actorUserId)]
     );
   });
 }

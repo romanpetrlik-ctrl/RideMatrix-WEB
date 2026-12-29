@@ -328,18 +328,18 @@ function renderUnavailable(res: Response, appTitle: string, module: WorkspaceMod
   });
 }
 
-function safeHistoryEntries(entries: ConfigurationHistoryEntry[], fallbackActor: string) {
+function safeHistoryEntries(entries: ConfigurationHistoryEntry[]) {
   return entries.map((entry) => ({
     version: entry.version,
-    actorEmail: entry.actorEmail ? escapeHtml(entry.actorEmail) : fallbackActor,
+    actorLabel: escapeHtml(entry.actorLabel),
     createdAt: escapeHtml(entry.createdAt)
   }));
 }
 
 /** Inline history on a settings page: only the most recent entries plus an optional full-history link. */
-function recentHistoryView(entries: ConfigurationHistoryEntry[], total: number, historyHref: string, fallbackActor: string) {
+function recentHistoryView(entries: ConfigurationHistoryEntry[], total: number, historyHref: string) {
   return {
-    entries: safeHistoryEntries(entries.slice(0, RECENT_CONFIGURATION_HISTORY_LIMIT), fallbackActor),
+    entries: safeHistoryEntries(entries.slice(0, RECENT_CONFIGURATION_HISTORY_LIMIT)),
     total,
     href: total > RECENT_CONFIGURATION_HISTORY_LIMIT ? historyHref : ""
   };
@@ -353,7 +353,6 @@ type ConfigurationHistoryPageOptions = {
   basePath: string;
   backHref: string;
   backLabel: string;
-  fallbackActor: string;
   loadPage: (page: number) => Promise<ConfigurationHistoryPage>;
 };
 
@@ -388,7 +387,7 @@ async function renderConfigurationHistoryPage(
       breadcrumbs: view.breadcrumbs.map((crumb) => ({ ...crumb, label: escapeHtml(crumb.label) })),
       backHref: view.backHref,
       backLabel: escapeHtml(view.backLabel),
-      entries: safeHistoryEntries(result.entries, view.fallbackActor),
+      entries: safeHistoryEntries(result.entries),
       pagination: {
         page: result.page,
         totalPages: result.totalPages,
@@ -438,6 +437,7 @@ type RoadChargeViewState = {
   submittedEffectiveDates: { effectiveFrom: string; effectiveUntil: string } | null;
   activationErrors: string[];
   submittedVerifiedOn: string;
+  verifiedByLabel: string | null;
 };
 
 /** Plain view model for the structured schedule partial (the partial escapes every value). */
@@ -502,6 +502,8 @@ async function renderTollFeesPage(
               : undefined;
     const feeScheduleSnapshot = renderOptions.feeScheduleSnapshot ??
       (feeScheduleScheme ? await feeScheduleStore.load(feeScheduleScheme) : undefined);
+    const verification = feeScheduleSnapshot && isRoadChargeSchedule(feeScheduleSnapshot.schedule) ? feeScheduleSnapshot.schedule.verification : null;
+    const verifiedByLabel = verification ? feeScheduleSnapshot?.verifiedByLabel ?? null : null;
     const airportEditingId = page.category?.slug === "airport-fees" && typeof req.query.edit === "string"
       ? req.query.edit
       : "";
@@ -553,7 +555,8 @@ async function renderTollFeesPage(
           submittedAmounts: renderOptions.submittedAmounts ?? {},
           submittedEffectiveDates: renderOptions.submittedEffectiveDates ?? null,
           activationErrors: renderOptions.activationErrors ?? [],
-          submittedVerifiedOn: renderOptions.submittedVerifiedOn ?? ""
+          submittedVerifiedOn: renderOptions.submittedVerifiedOn ?? "",
+          verifiedByLabel
         })
         : undefined,
       airportFeeRecords,
@@ -577,8 +580,7 @@ async function renderTollFeesPage(
         ? recentHistoryView(
           feeScheduleSnapshot.history,
           feeScheduleSnapshot.historyTotal,
-          `${leafPathFor(page)}/fee-settings/history`,
-          "Initial supplied draft"
+          `${leafPathFor(page)}/fee-settings/history`
         )
         : undefined,
       londonLezBoundaryMetadata,
@@ -722,7 +724,7 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
           }))
         }
       };
-      const history = recentHistoryView(snapshot.history, snapshot.historyTotal, fareSettingsHistoryPath, "System");
+      const history = recentHistoryView(snapshot.history, snapshot.historyTotal, fareSettingsHistoryPath);
       const safeErrors = Object.fromEntries(
         Object.entries(renderOptions.errors ?? {}).map(([key, value]) => [key, escapeHtml(value)])
       );
@@ -988,7 +990,6 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
       basePath: fareSettingsHistoryPath,
       backHref: fareSettingsPath,
       backLabel: "Fare Settings",
-      fallbackActor: "System",
       loadPage: (page) => fareStore.loadHistoryPage(page)
     });
   });
@@ -1129,8 +1130,7 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
 
         try {
           await fareStore.save(expectedVersion, withAdditionalDistanceSlabSets(snapshot.configuration, nextSets), {
-            accountId: session.user.id,
-            email: session.user.email
+            accountId: session.user.id
           });
         } catch (error) {
           if (!(error instanceof FareSettingsVersionConflictError)) throw error;
@@ -1269,8 +1269,7 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
 
         try {
           await fareStore.save(expectedVersion, { ...snapshot.configuration, locationDiscounts: nextRules }, {
-            accountId: session.user.id,
-            email: session.user.email
+            accountId: session.user.id
           });
         } catch (error) {
           if (!(error instanceof FareSettingsVersionConflictError)) throw error;
@@ -1412,8 +1411,7 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
 
         try {
           await fareStore.save(expectedVersion, { ...snapshot.configuration, radiusLocationDiscounts: nextRules }, {
-            accountId: session.user.id,
-            email: session.user.email
+            accountId: session.user.id
           });
         } catch (error) {
           if (!(error instanceof FareSettingsVersionConflictError)) throw error;
@@ -1502,8 +1500,7 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
                 ratePerMile: validation.ratePerMile
               }
             }, {
-              accountId: session.user.id,
-              email: session.user.email
+              accountId: session.user.id
             });
           } catch (error) {
             if (!(error instanceof FareSettingsVersionConflictError)) throw error;
@@ -1628,8 +1625,7 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
             };
           try {
             await fareStore.save(expectedVersion, nextConfiguration, {
-              accountId: session.user.id,
-              email: session.user.email
+              accountId: session.user.id
             });
           } catch (error) {
             if (!(error instanceof FareSettingsVersionConflictError)) throw error;
@@ -1687,8 +1683,7 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
 
         try {
           await fareStore.save(expectedVersion, configuration, {
-            accountId: session.user.id,
-            email: session.user.email
+            accountId: session.user.id
           });
         } catch (error) {
           if (!(error instanceof FareSettingsVersionConflictError)) throw error;
@@ -1833,8 +1828,7 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
 
         try {
           await feeScheduleStore.save(scheme, expectedVersion, amounts, {
-            accountId: session.user.id,
-            email: session.user.email
+            accountId: session.user.id
           }, structuredEdit ? { effectiveFrom: structuredEdit.effectiveFrom, effectiveUntil: structuredEdit.effectiveUntil } : undefined);
         } catch (error) {
           if (!(error instanceof LondonFeeScheduleVersionConflictError)) throw error;
@@ -1874,7 +1868,6 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
         basePath: historyPath,
         backHref: feeSettingsPath,
         backLabel: pageTitle(feeSettingsPage),
-        fallbackActor: "Initial supplied draft",
         loadPage: (requestedPage) => feeScheduleStore.loadHistoryPage(scheme, requestedPage)
       });
     });
@@ -1921,7 +1914,7 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
             action === "enable"
               ? { action, verifiedOn, sourcesConfirmed: req.body?.confirmSources === "yes" }
               : { action },
-            { accountId: session.user.id, email: session.user.email },
+            { accountId: session.user.id },
             new Date()
           );
         } catch (error) {
@@ -1967,8 +1960,7 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
         }
 
         const record = await airportFeesStore.save(recordId, values, {
-          accountId: session.user.id,
-          email: session.user.email
+          accountId: session.user.id
         });
         if (!record) {
           return res.status(404).render("pages/unavailable", { title: "Not found", appTitle: options.appTitle });
@@ -1989,8 +1981,7 @@ export function createRoleSectionsRouter(options: RoleSectionsRouterOptions): Ro
         }
 
         const archived = await airportFeesStore.archive(String(req.params.airportId), {
-          accountId: session.user.id,
-          email: session.user.email
+          accountId: session.user.id
         });
         if (!archived) {
           return res.status(404).render("pages/unavailable", { title: "Not found", appTitle: options.appTitle });

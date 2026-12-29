@@ -15,6 +15,13 @@
         <p>Configure online booking lead time and operational integrations.</p>
         <a href="/settings">Back to System Settings</a>
       </header>
+      <nav class="booking-integrations-settings__menu" aria-label="Booking integrations sections">
+        <ul>
+          <% sections.forEach((entry) => { %>
+            <li><a href="/settings/booking-integrations/<%= entry.key %>" <%- entry.key === section ? 'aria-current="page"' : "" %>><%= entry.label %></a></li>
+          <% }) %>
+        </ul>
+      </nav>
       <% if (notice === "sms-saved") { %><section class="notice" role="status">SMS settings saved.</section><% } %>
       <% if (notice === "sms-test-sent") { %><section class="notice" role="status">Test SMS sent. Check the handset.</section><% } %>
       <% if (notice === "sms-test-failed") { %><section class="notice notice--critical" role="alert">Firetext did not accept the test SMS. Check the API key and sender.</section><% } %>
@@ -39,10 +46,11 @@
       <% if (notice === "driver-google-not-ready") { %><section class="notice notice--critical" role="alert">Save the Google client credentials before enabling driver calendar sync.</section><% } %>
       <% if (notice === "driver-google-encryption-key-required") { %><section class="notice notice--critical" role="alert">Set STRIPE_CONFIG_ENCRYPTION_KEY on the server before saving Google credentials.</section><% } %>
       <% if (notice === "calendar-encryption-key-required") { %><section class="notice notice--critical" role="alert">Set the existing STRIPE_CONFIG_ENCRYPTION_KEY on the server before saving or testing Microsoft credentials.</section><% } %>
+      <% if (section === "online-booking") { %>
       <section class="panel rm-card">
-        <h2>Online booking availability</h2>
+        <h2>Online booking restrictions</h2>
         <p>This limit is for online-widget submissions only. Internal dispatcher bookings are not restricted by this setting.</p>
-        <form method="post" action="/settings/booking-integrations">
+        <form method="post" action="/settings/booking-integrations/online-booking">
           <%- locals.csrfField || "" %>
           <div class="form-field">
             <label for="minimumOnlineNoticeHours">Minimum notice before pickup</label>
@@ -56,11 +64,17 @@
         </form>
         <p class="form-hint">Current value: <%= settings.minimumOnlineNoticeHours %> hours. The online-widget API must enforce the same policy server-side.</p>
       </section>
+      <% } %>
+      <% if (section === "email") { %>
       <section class="panel rm-card" aria-labelledby="email-settings-title">
         <h2 id="email-settings-title">E-mail</h2>
         <p><strong>Delivery status:</strong> <%= emailStatus %>. Booking e-mails and the online booking alert are sent only when e-mail is On and the delivery connection is tested.</p>
         <p><a class="button button--secondary" href="/settings/messaging/email">E-mail delivery (On/Off)</a> <a class="button button--secondary" href="/settings/messaging/email/templates">E-mail templates</a></p>
-        <h3>Online booking request alert</h3>
+      </section>
+      <% } %>
+      <% if (section === "new-booking-notifications") { %>
+      <section class="panel rm-card" aria-labelledby="new-booking-notifications-title">
+        <h2 id="new-booking-notifications-title">New booking notifications</h2>
         <p>When a customer submits a new booking from the website, RideMatrix e-mails this address. Leave it empty to turn alerts off.</p>
         <form method="post" action="/settings/booking-integrations/online-alert">
           <%- locals.csrfField || "" %>
@@ -71,7 +85,11 @@
           <button class="button" type="submit">Save alert address</button>
         </form>
         <p class="form-hint">Current value: <%= settings.onlineRequestAlertEmail || "off" %>.</p>
-        <h3>Google review request</h3>
+      </section>
+      <% } %>
+      <% if (section === "reviews") { %>
+      <section class="panel rm-card" aria-labelledby="reviews-settings-title">
+        <h2 id="reviews-settings-title">Google review request</h2>
         <p>Used when a booking has the review request switched on in New booking. The passenger receives this link by e-mail 24 hours after drop-off.</p>
         <form method="post" action="/settings/booking-integrations/google-review">
           <%- locals.csrfField || "" %>
@@ -84,10 +102,12 @@
         </form>
         <p class="form-hint">Current value: <%= settings.googleReviewUrl ? "set" : "not set — review requests cannot be sent" %>.</p>
       </section>
+      <% } %>
+      <% if (section === "companies-house") { %>
       <section class="panel rm-card" aria-labelledby="companies-house-title">
         <h2 id="companies-house-title">Companies House</h2>
         <p>REST API key for looking up business customers' registered details. The key is stored encrypted and is never shown again.</p>
-        <p class="form-hint">Current value: <%= companiesHouse.hasApiKey ? `saved${companiesHouse.updatedAt ? ` (updated ${companiesHouse.updatedAt.slice(0, 10)}${companiesHouse.updatedByEmail ? ` by ${companiesHouse.updatedByEmail}` : ""})` : ""}` : "not set" %>.</p>
+        <p class="form-hint">Current value: <%= companiesHouse.hasApiKey ? `saved${companiesHouse.updatedAt ? ` (updated ${companiesHouse.updatedAt.slice(0, 10)}${companiesHouse.updatedByLabel ? ` by ${companiesHouse.updatedByLabel}` : ""})` : ""}` : "not set" %>.</p>
         <form method="post" action="/settings/booking-integrations/companies-house">
           <%- locals.csrfField || "" %>
           <div class="form-field">
@@ -97,7 +117,8 @@
           <button type="submit">Save Companies House key</button>
         </form>
       </section>
-      <% if (locals.intelliFlight) { %>
+      <% } %>
+      <% if (section === "intelliflight" && locals.intelliFlight) { %>
       <section class="panel rm-card" aria-labelledby="intelliflight-title">
         <h2 id="intelliflight-title">IntelliFlight</h2>
         <p>Live flight status badges (on time, delayed, diverted, cancelled) on airport pickups. When switched off, flight badges stay blue and link to PlaneFinder; no flight data provider is called.</p>
@@ -113,6 +134,7 @@
         <% } %>
       </section>
       <% } %>
+      <% if (section === "sms") { %>
       <section class="panel rm-card" aria-labelledby="sms-settings-title">
         <h2 id="sms-settings-title">SMS (Firetext)</h2>
         <p>Sends a short SMS to the lead passenger's UK mobile when the journey status changes. Each status can be switched on or off. Messages are limited to 160 characters.</p>
@@ -153,14 +175,18 @@
           </div>
           <button class="button button--secondary" type="submit">Send test SMS</button>
         </form>
-        <p class="form-hint"><%= sms.updatedByEmail ? `Last saved by ${sms.updatedByEmail}.` : "" %></p>
+        <p class="form-hint"><%= sms.updatedByLabel ? `Last saved by ${sms.updatedByLabel}.` : "" %></p>
       </section>
+      <% } %>
+      <% if (section === "whatsapp") { %>
       <section class="panel rm-card" aria-labelledby="whatsapp-settings-title">
         <h2 id="whatsapp-settings-title">WhatsApp</h2>
         <p><strong>Status:</strong> <%= whatsappReady ? "Business API credentials are configured" : "Not configured" %>. Booking messages are sent only when WhatsApp is On and the event has an approved template.</p>
         <p>The on/off switch, per-event notifications and templates are managed in Messaging.</p>
         <p><a class="button button--secondary" href="/settings/messaging/whatsapp">WhatsApp (On/Off)</a> <a class="button button--secondary" href="/settings/messaging/whatsapp/booking-notifications">Booking notifications</a> <a class="button button--secondary" href="/settings/messaging/whatsapp/templates">WhatsApp templates</a></p>
       </section>
+      <% } %>
+      <% if (section === "ms365-calendar") { %>
       <section class="panel rm-card">
         <h2>Microsoft 365 dispatch calendar</h2>
         <p>RideMatrix creates and updates private booking events in the configured Microsoft 365 calendar. Credentials saved here are encrypted at rest and the client secret is never displayed.</p>
@@ -225,6 +251,8 @@
         </div>
         <p class="form-hint">The scheduled booking-integrations job must be running. When enabled, it syncs active bookings from the previous day onward.</p>
       </section>
+      <% } %>
+      <% if (section === "google-driver-calendar") { %>
       <section class="panel rm-card">
         <h2>Google Calendar for drivers</h2>
         <p>Drivers connect their own Google Calendar from their profile page, and their assigned journeys appear as events. Use an OAuth client of type <strong>Web application</strong> in Google Cloud with the Google Calendar API enabled.</p>
@@ -235,7 +263,7 @@
           <% if (driverGoogle.enabled) { %>Enabled
           <% } else if (driverGoogle.configured) { %>Saved, not enabled
           <% } else { %>Not configured<% } %>
-          <% if (driverGoogle.updatedAt) { %> · Last changed <%= driverGoogle.updatedByEmail || "by an administrator" %><% } %>
+          <% if (driverGoogle.updatedAt) { %> · Last changed <%= driverGoogle.updatedByLabel || "by an administrator" %><% } %>
         </p>
         <% if (!driverGoogle.encryptionAvailable) { %>
           <p class="notice notice--critical" role="alert">Encryption is unavailable. Ask the server administrator to set STRIPE_CONFIG_ENCRYPTION_KEY.</p>
@@ -262,6 +290,8 @@
         </form>
         <p class="form-hint">Credentials are encrypted at rest and the secret is never displayed again. Google Cloud apps in "Testing" mode allow only listed test users and expire driver connections after 7 days; publish the OAuth consent screen for production.</p>
       </section>
+      <% } %>
+      <% if (section === "intelliflight") { %>
       <section class="panel rm-card">
         <h2>Integration readiness</h2>
         <p>Integration readiness is based on the saved configuration and provider connection state.</p>
@@ -274,6 +304,7 @@
         <p><a href="/calendar">Open booking calendar</a></p>
         <p class="form-hint">Driver calendar OAuth, SES production access and approved WhatsApp templates must also be completed with their providers before production delivery.</p>
       </section>
+      <% } %>
     </main>
     <%- include("../partials/footer") %>
     <script>

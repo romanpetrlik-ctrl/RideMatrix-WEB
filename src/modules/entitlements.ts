@@ -1,3 +1,4 @@
+import { optionalActorUserId } from "../services/actor-reference";
 import { query } from "../database/connection";
 import { INITIAL_SETUP_KEY } from "../services/system-setup";
 
@@ -28,13 +29,13 @@ export async function setModuleEnabled(input: {
   operatorId: string;
   moduleKey: string;
   enabled: boolean;
-  actorEmail: string;
+  actorUserId: string | null;
 }): Promise<void> {
   await query(
-    `INSERT INTO operator_module_entitlements (operator_id, module_key, enabled, updated_by_email, updated_at)
+    `INSERT INTO operator_module_entitlements (operator_id, module_key, enabled, updated_by_user_id, updated_at)
      VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP)
      ON CONFLICT (operator_id, module_key) DO UPDATE
-       SET enabled = EXCLUDED.enabled, updated_by_email = EXCLUDED.updated_by_email, updated_at = CURRENT_TIMESTAMP`,
-    [input.operatorId, input.moduleKey, input.enabled, input.actorEmail]
+       SET enabled = EXCLUDED.enabled, updated_by_user_id = EXCLUDED.updated_by_user_id, updated_at = CURRENT_TIMESTAMP`,
+    [input.operatorId, input.moduleKey, input.enabled, optionalActorUserId(input.actorUserId)]
   );
 }

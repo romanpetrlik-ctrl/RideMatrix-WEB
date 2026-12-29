@@ -3,6 +3,7 @@ import multer from "multer";
 import { rateLimit } from "express-rate-limit";
 import { requireCsrfToken } from "../middleware/csrf";
 import { noStoreProtectedResponse } from "../middleware/no-store";
+import { actorUserId } from "../services/actor-reference";
 import { getSessionAccount, type SessionAccount } from "../services/api";
 import {
   importCrmContacts,
@@ -94,7 +95,7 @@ export function createCrmContactsRouter(options: CrmContactsRouterOptions): Rout
       const summary = await importCrmContacts({
         csvContent: file.buffer.toString("utf-8"),
         filename: file.originalname,
-        actorEmail: admin.email
+        actorUserId: actorUserId(admin)
       });
       return await renderPage(res, {
         email: admin.email, search: "", notice: "", summary, status: summary.missingColumns.length ? 400 : 200
@@ -108,7 +109,7 @@ export function createCrmContactsRouter(options: CrmContactsRouterOptions): Rout
     try {
       const admin = await requireAdmin(req.headers.cookie, loadSession);
       const contactId = String(req.params.contactId);
-      const result = await transferCrmContact({ contactId, actorEmail: admin.email });
+      const result = await transferCrmContact({ contactId, actorUserId: actorUserId(admin) });
       const notice = result.status === "transferred"
         ? (result.reusedExisting ? "transferred-existing" : "transferred")
         : result.status;
@@ -128,7 +129,7 @@ export function createCrmContactsRouter(options: CrmContactsRouterOptions): Rout
         subject: typeof req.body?.subject === "string" ? req.body.subject : "",
         body: typeof req.body?.body === "string" ? req.body.body : "",
         contactIds,
-        actorEmail: admin.email
+        actorUserId: actorUserId(admin)
       });
       if (result.status !== "sent") {
         const map: Record<string, string> = {

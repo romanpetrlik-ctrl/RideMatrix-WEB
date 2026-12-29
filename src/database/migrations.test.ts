@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+﻿import assert from "node:assert/strict";
 import test from "node:test";
 import { MIGRATIONS, MIGRATION_ADVISORY_LOCK_KEY, runMigrations } from "./migrations";
 
@@ -106,7 +106,7 @@ test("automated booking integrations persist payment, notification, and calendar
 });
 
 test("payment expiry recovery migration adds dismissal state and a non-overwriting missed-payment template", () => {
-  const migration = MIGRATIONS.find((item) => item.id === "0088_payment_expiry_recovery");
+  const migration = MIGRATIONS.find((item) => item.id === "0089_payment_expiry_recovery");
   assert.ok(migration);
   assert.match(migration.sql, /ADD COLUMN IF NOT EXISTS payment_expiry_dismissed_at TIMESTAMPTZ/);
   assert.match(migration.sql, /ADD COLUMN IF NOT EXISTS payment_expiry_snapshot JSONB/);

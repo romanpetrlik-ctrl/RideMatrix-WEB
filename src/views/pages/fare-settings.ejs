@@ -669,7 +669,7 @@
             <h2 id="fare-settings-history-title">Configuration history</h2>
             ${history.href ? `<p class="configuration-history__summary">Showing the ${history.entries.length} most recent of ${history.total} versions, newest first.</p>` : ""}
             <ol>
-              ${history.entries.map((entry) => `<li><strong>Version ${entry.version}</strong> — ${entry.actorEmail}, ${entry.createdAt}</li>`).join("")}
+              ${history.entries.map((entry) => `<li><strong>Version ${entry.version}</strong> — ${entry.actorLabel}, ${entry.createdAt}</li>`).join("")}
             </ol>
             ${history.href ? `<p class="configuration-history__more"><a href="${history.href}">View all history<span class="visually-hidden"> for Fare Settings configuration</span></a></p>` : ""}
           </section>

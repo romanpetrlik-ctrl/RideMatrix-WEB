@@ -59,7 +59,8 @@ export function createPartnerOperatorsRouter(options: Options): Router {
       if (!session.user.roles.includes("superuser")) {
         return res.status(403).render("pages/unavailable", { title: "Unavailable", appTitle: options.appTitle });
       }
-      res.locals.partnerActor = { accountId: session.user.id, email: session.user.email } satisfies PartnerActor;
+      res.locals.partnerActor = { accountId: session.user.id } satisfies PartnerActor;
+      res.locals.partnerUserEmail = session.user.email;
       return next();
     } catch (error) {
       return next(error);
@@ -83,7 +84,7 @@ export function createPartnerOperatorsRouter(options: Options): Router {
       return res.render("pages/partner-operators", {
         title: "Partners",
         appTitle: options.appTitle,
-        email: actorOf(res).email,
+        email: res.locals.partnerUserEmail as string,
         partners: await listPartners(),
         notice
       });

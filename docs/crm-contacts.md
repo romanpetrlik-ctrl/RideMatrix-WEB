@@ -1,6 +1,6 @@
 # CRM contacts and e-mail campaigns
 
-Dashboard → Customers → **Contacts** (`/crm/contacts`, admin only).
+Administration → Customers → **Contacts** (`/crm/contacts`, admin only; the Administration page is `/administration`, opened by the dashboard's **Administration** button).
 
 - **Import:** CSV with `Name` (or `First name` and `Surname`), `Email` and optional `Phone`. E-mails are lower-cased; phones are stored in E.164 (default GB). Invalid rows are reported and skipped. Existing e-mails, including transferred or unsubscribed contacts, are never overwritten. Migration `0077_crm_contacts_and_campaigns`.
 - **Transfer contact into registered customer:** creates a customer with the contact's name, e-mail and phone. If an active customer already has that e-mail, the contact is linked to that customer and no duplicate is created. A transferred contact cannot be transferred again.

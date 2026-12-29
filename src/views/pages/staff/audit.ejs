@@ -149,7 +149,7 @@
                     <td data-label="Outcome">
                       <span class="status-pill status-pill--<%= event.success ? "succeeded" : "failed" %>"><%= event.outcomeLabel %></span>
                     </td>
-                    <td data-label="Actor"><%= event.actorEmail || "Unknown" %></td>
+                    <td data-label="Actor"><%= event.actorLabel %></td>
                     <td data-label="Before"><%= event.beforeRolesLabel %></td>
                     <td data-label="After"><%= event.afterRolesLabel %></td>
                     <td data-label="Reason"><code><%= event.reason %></code></td>

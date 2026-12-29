@@ -2,6 +2,7 @@ import { parsePhoneNumberFromString } from "libphonenumber-js";
 import nodemailer from "nodemailer";
 import { randomUUID } from "node:crypto";
 import { query, withTransaction } from "../database/connection";
+import { optionalActorUserId } from "./actor-reference";
 import {
   getStoredEmailDeliveryConfig,
   getEmailDeliveryConfigFingerprint,
@@ -362,19 +363,18 @@ export async function enqueueDelivery(input: {
   availableAt?: Date;
   eventKey?: string;
   actorId?: string;
-  actorEmail?: string;
 }): Promise<void> {
   if (!input.recipientContact.trim()) throw new TypeError("A delivery recipient contact is required.");
   await query(
     `INSERT INTO booking_delivery_outbox (
        id, booking_id, event_type, event_key, recipient_type, channel, recipient_name, recipient_contact,
-       payload, available_at, created_by_account_id, created_by_email
+       payload, available_at, created_by_account_id, created_by_user_id
      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12)
      ON CONFLICT (booking_id, event_type, event_key, recipient_type, channel, recipient_contact) DO NOTHING`,
     [randomUUID(), input.bookingId, input.eventType, input.eventKey ?? "", input.recipientType, input.channel,
       input.recipientName.trim().slice(0, 200), input.recipientContact.trim().slice(0, 254),
       JSON.stringify(input.payload), (input.availableAt ?? new Date()).toISOString(),
-      input.actorId ?? null, input.actorEmail ?? null]
+      input.actorId ?? null, optionalActorUserId(input.actorId)]
   );
 }
 

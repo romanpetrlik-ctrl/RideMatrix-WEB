@@ -11,7 +11,7 @@ const booking: SavedNewBooking = {
   customerId: "customer-1",
   reference: "RM-123",
   createdAt: "2099-01-01T00:00:00.000Z",
-  createdByEmail: null,
+  createdByLabel: null,
   serviceDate: "2099-09-20",
   serviceTime: "22:45",
   serviceTimezone: "Europe/London",
@@ -34,7 +34,7 @@ const booking: SavedNewBooking = {
     { position: 0, stopType: "pickup", kind: "address", managedId: null, placeId: null, label: "Heathrow Airport", latitude: null, longitude: null, postcode: null, coordinatesVerified: false },
     { position: 1, stopType: "dropoff", kind: "address", managedId: null, placeId: null, label: "BH25 0TD", latitude: null, longitude: null, postcode: null, coordinatesVerified: false }
   ],
-  price: { status: "complete", total: "25.00", fareSettingsVersion: 1, route: { status: "unresolved" }, createdAt: "2099-01-01T00:00:00.000Z", createdByEmail: "dispatcher@example.com", lines: [] }
+  price: { status: "complete", total: "25.00", fareSettingsVersion: 1, route: { status: "unresolved" }, createdAt: "2099-01-01T00:00:00.000Z", createdByLabel: "Roman P", lines: [] }
 };
 
 test("booking confirmation renders as a downloadable PDF with customer-facing details", async () => {

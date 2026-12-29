@@ -1,4 +1,5 @@
 import type { PoolClient } from "pg";
+import { assertActorUserId, resolveActorLabel } from "./actor-reference";
 import { query, withTransaction } from "../database/connection";
 import { serviceLocalToUtc } from "./new-bookings";
 import { normaliseGoogleReviewUrl } from "./google-review-request";
@@ -11,7 +12,7 @@ export type BookingIntegrationSettings = {
   onlineRequestAlertEmail: string | null;
   googleReviewUrl: string | null;
   updatedAt: string;
-  updatedByEmail: string | null;
+  updatedByLabel: string | null;
 };
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -26,19 +27,19 @@ export function normaliseAlertEmail(value: string): string | null {
   return email;
 }
 
-export async function getBookingIntegrationSettings(): Promise<BookingIntegrationSettings> {
-  const result = await query<{
-    minimum_online_notice_hours: number;
-    online_request_alert_email: string | null;
-    google_review_url: string | null;
-    updated_at: string;
-    updated_by_email: string | null;
-  }>(
-    `SELECT minimum_online_notice_hours, online_request_alert_email, google_review_url, updated_at, updated_by_email
-       FROM booking_integration_settings WHERE id = 1`
-  );
-  const row = result.rows[0];
-  if (!row) throw new Error("Booking integration settings have not been initialized.");
+type SettingsRow = {
+  minimum_online_notice_hours: number;
+  online_request_alert_email: string | null;
+  google_review_url: string | null;
+  updated_at: string;
+  updated_by_user_id: string | null;
+  updated_by_email: string | null;
+};
+
+const SETTINGS_COLUMNS = `minimum_online_notice_hours, online_request_alert_email, google_review_url, updated_at,
+  updated_by_user_id, updated_by_email`;
+
+async function toSettings(row: SettingsRow): Promise<BookingIntegrationSettings> {
   if (!ONLINE_BOOKING_NOTICE_HOURS.includes(row.minimum_online_notice_hours as OnlineBookingNoticeHours)) {
     throw new Error("Stored minimum online booking notice is invalid.");
   }
@@ -47,18 +48,29 @@ export async function getBookingIntegrationSettings(): Promise<BookingIntegratio
     onlineRequestAlertEmail: row.online_request_alert_email,
     googleReviewUrl: row.google_review_url,
     updatedAt: row.updated_at,
-    updatedByEmail: row.updated_by_email
+    updatedByLabel: row.updated_by_user_id || row.updated_by_email
+      ? await resolveActorLabel({ userId: row.updated_by_user_id, legacyEmail: row.updated_by_email })
+      : null
   };
 }
 
-export async function saveGoogleReviewUrl(input: { url: string; actorId: string; actorEmail: string }): Promise<string | null> {
+export async function getBookingIntegrationSettings(): Promise<BookingIntegrationSettings> {
+  const result = await query<SettingsRow>(
+    `SELECT ${SETTINGS_COLUMNS} FROM booking_integration_settings WHERE id = 1`
+  );
+  const row = result.rows[0];
+  if (!row) throw new Error("Booking integration settings have not been initialized.");
+  return toSettings(row);
+}
+
+export async function saveGoogleReviewUrl(input: { url: string; actorId: string; actorUserId: string }): Promise<string | null> {
   const url = normaliseGoogleReviewUrl(input.url);
   await query(
     `UPDATE booking_integration_settings
         SET google_review_url = $1, updated_by_account_id = $2,
-            updated_by_email = $3, updated_at = CURRENT_TIMESTAMP
+            updated_by_user_id = $3, updated_at = CURRENT_TIMESTAMP
       WHERE id = 1`,
-    [url, input.actorId, input.actorEmail]
+    [url, input.actorId, assertActorUserId(input.actorUserId)]
   );
   return url;
 }
@@ -66,15 +78,15 @@ export async function saveGoogleReviewUrl(input: { url: string; actorId: string;
 export async function saveOnlineRequestAlertEmail(input: {
   email: string;
   actorId: string;
-  actorEmail: string;
+  actorUserId: string;
 }): Promise<string | null> {
   const email = normaliseAlertEmail(input.email);
   await query(
     `UPDATE booking_integration_settings
         SET online_request_alert_email = $1, updated_by_account_id = $2,
-            updated_by_email = $3, updated_at = CURRENT_TIMESTAMP
+            updated_by_user_id = $3, updated_at = CURRENT_TIMESTAMP
       WHERE id = 1`,
-    [email, input.actorId, input.actorEmail]
+    [email, input.actorId, assertActorUserId(input.actorUserId)]
   );
   return email;
 }
@@ -82,34 +94,22 @@ export async function saveOnlineRequestAlertEmail(input: {
 export async function saveMinimumOnlineNotice(input: {
   hours: number;
   actorId: string;
-  actorEmail: string;
+  actorUserId: string;
 }): Promise<BookingIntegrationSettings> {
   if (!ONLINE_BOOKING_NOTICE_HOURS.includes(input.hours as OnlineBookingNoticeHours)) {
     throw new TypeError("Select a minimum online booking notice of 6, 12 or 24 hours.");
   }
-  const result = await query<{
-    minimum_online_notice_hours: number;
-    online_request_alert_email: string | null;
-    google_review_url: string | null;
-    updated_at: string;
-    updated_by_email: string | null;
-  }>(
+  const result = await query<SettingsRow>(
     `UPDATE booking_integration_settings
         SET minimum_online_notice_hours = $1, updated_by_account_id = $2,
-            updated_by_email = $3, updated_at = CURRENT_TIMESTAMP
+            updated_by_user_id = $3, updated_at = CURRENT_TIMESTAMP
       WHERE id = 1
-      RETURNING minimum_online_notice_hours, online_request_alert_email, google_review_url, updated_at, updated_by_email`,
-    [input.hours, input.actorId, input.actorEmail]
+      RETURNING ${SETTINGS_COLUMNS}`,
+    [input.hours, input.actorId, assertActorUserId(input.actorUserId)]
   );
   const row = result.rows[0];
   if (!row) throw new Error("Booking integration settings have not been initialized.");
-  return {
-    minimumOnlineNoticeHours: row.minimum_online_notice_hours as OnlineBookingNoticeHours,
-    onlineRequestAlertEmail: row.online_request_alert_email,
-    googleReviewUrl: row.google_review_url,
-    updatedAt: row.updated_at,
-    updatedByEmail: row.updated_by_email
-  };
+  return toSettings(row);
 }
 
 export async function isOnlineBookingAllowed(input: {

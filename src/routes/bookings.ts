@@ -426,7 +426,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       timeMinuteOptions: serviceTimeMinuteOptions(),
       serviceTimezone: SERVICE_TIMEZONE,
       cargoSummaryText: cargoSummary(counts, draft.childSeatRequired === "yes", draft.boosterRequired === "yes"),
-      createdByEmail: actor.email,
+      createdByLabel: publicContext ? "Online customer" : "You",
       isPublicBooking: Boolean(publicContext),
       publicBranding,
       publicEmail: publicContext?.email ?? "",
@@ -1108,8 +1108,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       const actor = res.locals.bookingActor as BookingActor;
       await (options.resolveIntegrationAlert ?? resolveBookingIntegrationAlert)({
         alertId: String(req.params.alertId),
-        actorId: actor.accountId,
-        actorEmail: actor.email
+        actorId: actor.accountId
       });
       const view = typeof req.body?.view === "string" && BOOKING_DASHBOARD_VIEWS.includes(req.body.view as BookingDashboardView)
         ? req.body.view : "today";
@@ -1161,8 +1160,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
         statusType,
         statusKey,
         colorHex,
-        actorId: actor.accountId,
-        actorEmail: actor.email
+        actorId: actor.accountId
       });
       return res.redirect(303, `/bookings/status-colors?notice=${result}`);
     } catch (error) {
@@ -1275,8 +1273,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       const result = await archiveSavedBooking({
         bookingId,
         reason,
-        actorId: actor.accountId,
-        actorEmail: actor.email
+        actorId: actor.accountId
       });
 
       if (result === "not-found") return res.status(404).render("pages/unavailable", { title: "Not found", appTitle: options.appTitle });
@@ -1302,7 +1299,6 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
           newTotal: total,
           reason,
           actorAccountId: actor.accountId,
-          actorEmail: actor.email,
           now: options.now?.()
         });
       } catch (error) {
@@ -1327,7 +1323,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
       const redirectBase = `/bookings/${encodeURIComponent(bookingId)}`;
       if (!reason || reason.length > 500) return res.redirect(303, `${redirectBase}?notice=live-status-reason-required`);
-      const result = await overrideLiveStatus({ bookingId, status, reason, actorId: actor.accountId, actorEmail: actor.email, now: options.now?.() });
+      const result = await overrideLiveStatus({ bookingId, status, reason, actorId: actor.accountId, now: options.now?.() });
       if (result === "not-found") return res.status(404).render("pages/unavailable", { title: "Not found", appTitle: options.appTitle });
       return res.redirect(303, `${redirectBase}?notice=${result === "updated" ? "live-status-updated" : `live-status-${result}`}`);
     } catch (error) {
@@ -1342,7 +1338,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
       const redirectBase = `/bookings/${encodeURIComponent(bookingId)}`;
       if (!reason || reason.length > 500) return res.redirect(303, `${redirectBase}?notice=live-status-reason-required`);
-      const result = await resetLiveStatus({ bookingId, reason, actorId: actor.accountId, actorEmail: actor.email, now: options.now?.() });
+      const result = await resetLiveStatus({ bookingId, reason, actorId: actor.accountId, now: options.now?.() });
       if (result === "not-found") return res.status(404).render("pages/unavailable", { title: "Not found", appTitle: options.appTitle });
       return res.redirect(303, `${redirectBase}?notice=${result === "reset" ? "live-status-reset" : "live-status-reset-not-changeable"}`);
     } catch (error) {
@@ -1370,7 +1366,6 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
           serviceTime,
           reason,
           actorAccountId: actor.accountId,
-          actorEmail: actor.email,
           now: options.now?.()
         });
       } catch (error) {
@@ -1400,8 +1395,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
         result = await changeSavedPaymentMethod({
           bookingId,
           paymentMethod,
-          actorAccountId: actor.accountId,
-          actorEmail: actor.email
+          actorAccountId: actor.accountId
         });
       } catch (error) {
         console.error(`[bookings] Payment method change failed for ${bookingId}: ${error instanceof Error ? error.message : "unknown error"}`);
@@ -1427,7 +1421,6 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       const result = await reinstateSavedBooking({
         bookingId,
         actorId: actor.accountId,
-        actorEmail: actor.email,
         now: options.now?.()
       });
       if (result.status === "not-found") return res.status(404).render("pages/unavailable", { title: "Not found", appTitle: options.appTitle });
@@ -1448,7 +1441,6 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       const result = await sendSavedNewPaymentLink({
         bookingId,
         actorId: actor.accountId,
-        actorEmail: actor.email,
         now: options.now?.()
       });
       if (result.status === "not-found") return res.status(404).render("pages/unavailable", { title: "Not found", appTitle: options.appTitle });
@@ -1469,7 +1461,6 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       const result = await dismissPaymentExpired({
         bookingId,
         actorId: actor.accountId,
-        actorEmail: actor.email,
         now: options.now?.()
       });
       return res.redirect(303, paymentRecoveryRedirect(req, bookingId, result === "dismissed" ? "payment-expiry-dismissed" : "payment-expiry-not-pending"));
@@ -1490,8 +1481,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       const queryString = new URLSearchParams({ view, ...(search ? { search } : {}) }).toString();
       const result = await markBookingPaidManually({
         bookingId,
-        actorAccountId: actor.accountId,
-        actorEmail: actor.email
+        actorAccountId: actor.accountId
       });
       if (result === "not-found") return res.status(404).render("pages/unavailable", { title: "Not found", appTitle: options.appTitle });
       const notice = result === "marked-paid" ? "payment-marked-paid" : "payment-not-payable";
@@ -1527,8 +1517,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
         bookingId,
         status,
         reason,
-        actorId: actor.accountId,
-        actorEmail: actor.email
+        actorId: actor.accountId
       });
       if (result === "not-found") return res.status(404).render("pages/unavailable", { title: "Not found", appTitle: options.appTitle });
       const notice = result === "updated" ? "status-updated" : result === "unchanged" ? "status-unchanged" : "status-not-changed";
@@ -1547,7 +1536,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
       const actor = res.locals.bookingActor as BookingActor;
       const bookingId = String(req.params.bookingId);
       try {
-        await queueDriverIcs({ bookingId, actorId: actor.accountId, actorEmail: actor.email });
+        await queueDriverIcs({ bookingId, actorId: actor.accountId });
         return res.redirect(303, `/bookings/${encodeURIComponent(bookingId)}?notice=driver-ics-queued`);
       } catch (error) {
         if (error instanceof DriverIcsError) {
@@ -1580,8 +1569,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
           bookingId,
           kind: kind as BookingNotificationKind,
           channel: channel as BookingNotificationChannel,
-          actorId: actor.accountId,
-          actorEmail: actor.email
+          actorId: actor.accountId
         });
         return res.redirect(303, `/bookings/${encodeURIComponent(bookingId)}?notice=notification-queued`);
       } catch (error) {
