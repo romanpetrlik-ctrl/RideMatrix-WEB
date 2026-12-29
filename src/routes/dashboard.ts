@@ -82,6 +82,48 @@ export const dashboardShortcutLinks: OperationalMenuAction[] = [
   { label: "Administration", href: "/administration" }
 ];
 
+export type DashboardBarGroup = { key: string; links: OperationalMenuAction[] };
+
+const DASHBOARD_BAR_LAYOUT: { key: string; items: string[] }[] = [
+  { key: "plugins", items: ["module:plugins"] },
+  { key: "bookings", items: ["shortcut:New booking", "shortcut:Calendar"] },
+  { key: "directories", items: ["shortcut:All customers", "shortcut:All drivers", "module:staff"] },
+  { key: "administration", items: ["shortcut:Administration"] },
+  { key: "system", items: ["module:system-settings", "module:technical-support", "module:manage-vps"] }
+];
+
+/**
+ * Orders the dashboard button bar into separator-delimited groups. Inputs are already
+ * role-filtered; groups left empty are dropped, so separators never dangle.
+ * Modules not named in the layout (e.g. Driver journeys) are kept in a trailing group.
+ */
+export function buildDashboardBarGroups(
+  moduleLinks: { key: string; title: string; href: string }[],
+  shortcuts: OperationalMenuAction[] = dashboardShortcutLinks
+): DashboardBarGroup[] {
+  const placed = new Set<string>();
+  const groups: DashboardBarGroup[] = DASHBOARD_BAR_LAYOUT.map((group) => {
+    const links: OperationalMenuAction[] = [];
+    for (const item of group.items) {
+      const [kind, id] = [item.slice(0, item.indexOf(":")), item.slice(item.indexOf(":") + 1)];
+      if (kind === "module") {
+        const found = moduleLinks.find((module) => module.key === id);
+        if (found) {
+          placed.add(found.key);
+          links.push({ label: found.title, href: found.href });
+        }
+      } else {
+        const found = shortcuts.find((shortcut) => shortcut.label === id);
+        if (found) links.push(found);
+      }
+    }
+    return { key: group.key, links };
+  });
+  const remaining = moduleLinks.filter((module) => !placed.has(module.key)).map((module) => ({ label: module.title, href: module.href }));
+  groups.push({ key: "other", links: remaining });
+  return groups.filter((group) => group.links.length > 0);
+}
+
 export function createDashboardRouter(options: DashboardRouterOptions): Router {
   const router = Router();
   router.use(noStoreProtectedResponse);
@@ -122,12 +164,11 @@ export function createDashboardRouter(options: DashboardRouterOptions): Router {
         title: "Admin Dashboard",
         appTitle: options.appTitle,
         email: session.user.email,
-        moduleLinks: availableWorkspaceModules(roles).filter((module) => module.href !== "/dashboard"),
+        barGroups: buildDashboardBarGroups(availableWorkspaceModules(roles).filter((module) => module.href !== "/dashboard")),
         weekDays: buildCalendarDays("week", today, weekEvents, today),
         nearestBookings,
         dashboardNotice: dashboardNotice(req.query.notice, req.query.reason),
-        formatEuropeanDateTime,
-        shortcutLinks: dashboardShortcutLinks
+        formatEuropeanDateTime
       });
     } catch (error) {
       next(error);

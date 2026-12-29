@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { getLandingRoute } from "./auth-callback";
-import { dashboardShortcutLinks, operationalMenuRows } from "./dashboard";
+import { buildDashboardBarGroups, dashboardShortcutLinks, operationalMenuRows } from "./dashboard";
 import { availableWorkspaceModules, canAccessWorkspace, workspaceModules } from "./role-sections";
 
 function escapeRegExp(value: string): string {
@@ -122,13 +122,33 @@ test("booking date-range shortcuts open the live booking dashboard", () => {
 test("dashboard template renders shortcut buttons and no longer embeds the quick links", () => {
   const template = readFileSync(path.join(process.cwd(), "src/views/pages/dashboard.ejs"), "utf8");
   assert.doesNotMatch(template, /Quick links|operations-menu-prototype/);
-  assert.match(template, /shortcutLinks/);
+  assert.match(template, /barGroups/);
   assert.deepEqual(dashboardShortcutLinks.map((link) => link.label), ["New booking", "All customers", "All drivers", "Calendar", "Administration"]);
   assert.equal(dashboardShortcutLinks.find((link) => link.label === "Administration")?.href, "/administration");
   const hrefs = new Set(operationalMenuRows.flatMap((row) => row.actions).map((action) => action.href));
   for (const href of ["/bookings/new", "/customers", "/drivers", "/calendar"]) {
     assert.ok(hrefs.has(href), `${href} stays in the Administration quick links`);
   }
+});
+
+test("dashboard button bar follows the requested group order and drops empty groups", () => {
+  const modules = workspaceModules.filter((module) => module.href !== "/dashboard");
+  const labels = (mods: typeof modules) => buildDashboardBarGroups(mods).map((group) => group.links.map((link) => link.label));
+  const all = modules.filter((module) => module.key !== "driver-journeys");
+  assert.deepEqual(labels(all), [
+    ["Plugins"],
+    ["New booking", "Calendar"],
+    ["All customers", "All drivers", "Staff"],
+    ["Administration"],
+    ["System settings", "Technical Support", "Manage VPS"]
+  ]);
+  const adminOnly = modules.filter((module) => module.allowedRoles.includes("admin") && module.key !== "administration");
+  assert.deepEqual(labels(adminOnly), [
+    ["New booking", "Calendar"],
+    ["All customers", "All drivers", "Staff"],
+    ["Administration"]
+  ]);
+  assert.deepEqual(labels(modules).at(-1), ["Driver journeys"]);
 });
 
 test("administration template renders the canonical operational menu", () => {

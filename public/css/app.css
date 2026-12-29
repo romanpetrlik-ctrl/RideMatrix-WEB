@@ -6852,6 +6852,18 @@ main table thead th {
   margin: 1rem 0 1.25rem;
 }
 
+.dashboard-modules__group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* Divider between groups; CSS-only so an absent group can never leave a stray separator. */
+.dashboard-modules__group + .dashboard-modules__group {
+  padding-left: 0.75rem;
+  border-left: 1px solid var(--border-color, #c9c2b8);
+}
+
 .dashboard-calendar,
 .dashboard-nearest {
   margin-bottom: 1rem;

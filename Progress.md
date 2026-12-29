@@ -862,6 +862,16 @@ Widget token už není vázaný na IP (`beginPublicBookingFlow(widgetToken)`). T
 - `src/middleware/setup-gate.ts`: `/administration` je chráněná cesta.
 - Upraveny testy `workspaces.test.ts` a docs (crm-contacts, vehicle-management, staff-directory).
 
+## 2026-12-29 — Dashboard: pořadí a skupiny tlačítek v horní liště
+
+**Zadání (uživatel):** Plugins | New booking, Calendar | All customers, All drivers, Staff | Administration | System settings, Tech support, Manage VPS, s viditelnými oddělovači.
+
+**Změny:**
+- `src/routes/dashboard.ts`: nová funkce `buildDashboardBarGroups` skládá už role-filtrované moduly a zkratky do skupin; prázdné skupiny se vynechají, takže oddělovač nikdy nevisí na kraji ani nejsou dva za sebou. Pravidla viditelnosti (role, `availableWorkspaceModules`) beze změny. Moduly mimo zadání (Driver journeys) jsou v poslední skupině.
+- `src/views/pages/dashboard.ejs`: skupiny `.dashboard-modules__group`; `public/css/app.css`: oddělovač (svislá linka) jen mezi sousedními skupinami, wrap na úzkých displejích zachován.
+- Staff odkazuje na existující `/staff` (modul Staff, role admin). Lištu používá jen dashboard (`administration.ejs` má vlastní jednotlačítkovou navigaci).
+- Test: `src/routes/workspaces.test.ts`. Vizuální kontrola v prohlížeči neproběhla.
+
 ## 2026-12-29 — Nové menu Plugins (IntelliFlight přesunut)
 
 - Nová položka pracovního prostoru **Plugins** (`/plugins`, pouze superuser): jedna stránka s kartami pluginů a filtrem All / Free / Premium / Enabled. Karta ukazuje název, popis, štítek Free/Premium, stav (Enabled / Disabled / Requires licence) a tlačítko Settings. Premium pluginy bez licence se zobrazují také (popis + nápověda k aktivaci).
