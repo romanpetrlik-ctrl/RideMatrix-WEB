@@ -8,8 +8,11 @@ import {
 import { deliverPendingBookingMessages } from "../services/booking-delivery";
 import { syncBookingCalendars } from "../services/booking-calendars";
 import { purgeExpiredAuditEntries } from "../services/audit-log";
+import { registerAllModules } from "../modules";
+import { runModuleJobs } from "../modules/registry";
 
 dotenv.config();
+registerAllModules();
 
 async function run(): Promise<void> {
   try {
@@ -19,7 +22,8 @@ async function run(): Promise<void> {
     const calendarEvents = await syncBookingCalendars();
     const deliveredMessages = await deliverPendingBookingMessages();
     const purgedAuditEntries = await purgeExpiredAuditEntries();
-    console.log(`[booking-integrations] Payment links: ${paymentLinks}; cancelled: ${cancelledBookings}; reminders queued: ${reminders}; calendar events synced: ${calendarEvents}; messages delivered: ${deliveredMessages}; audit entries purged: ${purgedAuditEntries}.`);
+    const moduleLines = await runModuleJobs();
+    console.log(`[booking-integrations] Payment links: ${paymentLinks}; cancelled: ${cancelledBookings}; reminders queued: ${reminders}; calendar events synced: ${calendarEvents}; messages delivered: ${deliveredMessages}; audit entries purged: ${purgedAuditEntries}.${moduleLines.length ? ` ${moduleLines.join("; ")}.` : ""}`);
   } finally {
     await closeDatabase();
   }

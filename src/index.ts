@@ -38,12 +38,14 @@ import { createSystemStatusBarViewModelMiddleware } from "./middleware/system-st
 import { createLayoutContextMiddleware } from "./middleware/layout-context";
 import { createSetupGateMiddleware } from "./middleware/setup-gate";
 import { initializeDatabase } from "./database/connection";
+import { registerAllModules } from "./modules";
 import { configureTrustedProxies } from "./config/trusted-proxies";
 import { domainRoutingMiddleware } from "./middleware/domain-routing";
 import { createPublicHubRouter } from "./routes/public-hub";
 import { createPublicFooterMiddleware } from "./middleware/public-footer";
 
 dotenv.config();
+registerAllModules();
 
 async function startServer() {
   const app = express();

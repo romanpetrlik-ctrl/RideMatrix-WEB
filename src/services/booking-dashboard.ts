@@ -9,6 +9,7 @@ import { formatFareTotal } from "./booking-pricing";
 import { formatEuropeanDate } from "./date-time-format";
 import { bookingPaymentIndicator, type BookingPaymentIndicator } from "./booking-display";
 import { getPhoneDisplayValue, getPhoneTelHref, getWhatsAppHref } from "./phone-numbers";
+import { resolveFlightBadges, type FlightBadgeRequest, type FlightBadgeView } from "../modules/registry";
 
 export type PassengerPhoneContact = {
   display: string;
@@ -90,6 +91,7 @@ export type BookingDashboardRecord = {
   extrasPaidAt?: string | null;
   driverNotes?: string | null;
   flightNumber?: string | null;
+  flightBadge?: FlightBadgeView | null;
   paymentIndicator?: BookingPaymentIndicator;
   operationalColor?: string;
   liveColor?: string;
@@ -262,12 +264,13 @@ export async function listBookingDashboard(
     operational_color: string | null;
     live_color: string | null;
     pickup_kind: string | null;
+    pickup_label: string | null;
     dropoff_kind: string | null;
     journey_leg: "outbound" | "return" | null;
     journey_partner_reference: string | null;
   }>(
     `SELECT b.id, b.customer_id, b.reference, b.service_date, b.service_time,
-            pickup_stop.location_kind AS pickup_kind, dropoff_stop.location_kind AS dropoff_kind,
+            pickup_stop.location_kind AS pickup_kind, pickup_stop.label AS pickup_label, dropoff_stop.location_kind AS dropoff_kind,
             b.journey_leg,
             (SELECT p.reference FROM customer_bookings p
               WHERE b.journey_group_id IS NOT NULL AND p.journey_group_id = b.journey_group_id AND p.id <> b.id
@@ -300,7 +303,7 @@ export async function listBookingDashboard(
        LEFT JOIN vehicles v ON v.id = b.vehicle_id
        LEFT JOIN driver_presence dpres ON dpres.driver_id::text = b.driver_id
        LEFT JOIN LATERAL (
-         SELECT location_kind FROM booking_journey_stops
+         SELECT location_kind, label FROM booking_journey_stops
           WHERE booking_id = b.id AND stop_type = 'pickup'
           ORDER BY position ASC LIMIT 1
        ) pickup_stop ON TRUE
@@ -319,7 +322,7 @@ export async function listBookingDashboard(
       LIMIT $3`,
     [normalizedSearch, selectedDate, limit]
   );
-  return result.rows.map((row) => ({
+  const records: BookingDashboardRecord[] = result.rows.map((row) => ({
     id: row.id,
     customerId: row.customer_id,
     reference: row.reference,
@@ -360,6 +363,18 @@ export async function listBookingDashboard(
     operationalColor: row.operational_color ?? "#FFFFFF",
     liveColor: row.live_color ?? "transparent"
   }));
+  const badgeRequests: FlightBadgeRequest[] = result.rows
+    .filter((row) => row.flight_number && row.pickup_kind === "airport" && row.pickup_label)
+    .map((row) => ({
+      bookingId: row.id,
+      flightNumber: row.flight_number as string,
+      pickupAirportLabel: row.pickup_label as string,
+      serviceDate: row.service_date,
+      serviceTime: row.service_time
+    }));
+  const badges = await resolveFlightBadges(badgeRequests);
+  for (const record of records) record.flightBadge = badges.get(record.id) ?? null;
+  return records;
 }
 
 export async function listBookingStatusColors(): Promise<Array<{

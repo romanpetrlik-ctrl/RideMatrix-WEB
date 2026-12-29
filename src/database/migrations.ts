@@ -3160,6 +3160,45 @@ export const MIGRATIONS: Migration[] = [
         ADD COLUMN IF NOT EXISTS exclude_from_return_discount BOOLEAN NOT NULL DEFAULT FALSE;
     `
   }
+  ,{
+    id: "0087_intelliflight_module",
+    sql: `
+      CREATE TABLE IF NOT EXISTS operator_module_entitlements (
+        operator_id TEXT NOT NULL REFERENCES operators(id) ON DELETE CASCADE,
+        module_key TEXT NOT NULL CHECK (btrim(module_key) <> ''),
+        enabled BOOLEAN NOT NULL DEFAULT FALSE,
+        updated_by_email TEXT,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (operator_id, module_key)
+      );
+
+      CREATE TABLE IF NOT EXISTS intelliflight_flight_status (
+        operator_id TEXT NOT NULL,
+        flight_number TEXT NOT NULL,
+        flight_date TEXT NOT NULL,
+        arrival_iata TEXT NOT NULL,
+        state TEXT NOT NULL CHECK (state IN ('on_time', 'delayed', 'very_delayed', 'diverted', 'cancelled', 'unknown')),
+        provider_status TEXT,
+        delay_minutes INTEGER,
+        scheduled_arrival TIMESTAMPTZ,
+        best_arrival TIMESTAMPTZ,
+        last_error TEXT,
+        fetched_at TIMESTAMPTZ NOT NULL,
+        PRIMARY KEY (operator_id, flight_number, flight_date, arrival_iata)
+      );
+
+      CREATE TABLE IF NOT EXISTS intelliflight_api_usage (
+        id BIGSERIAL PRIMARY KEY,
+        operator_id TEXT NOT NULL,
+        called_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        flight_number TEXT NOT NULL,
+        flight_date TEXT NOT NULL,
+        outcome TEXT NOT NULL CHECK (outcome IN ('ok', 'no_data', 'error'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_intelliflight_api_usage_operator
+        ON intelliflight_api_usage (operator_id, called_at DESC);
+    `
+  }
 ];
 
 async function ensureMigrationsTable(client: Queryable): Promise<void> {

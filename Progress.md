@@ -806,3 +806,16 @@ Widget token už není vázaný na IP (`beginPublicBookingFlow(widgetToken)`). T
 - **Payment link bez e-mailu platebníka:** správně. Neodešle se, dispečer to vyřeší ručně.
 - **CRM kontakty:** odloženo, zatím neřešíme.
 - **Partner (fáze 1, #331):** na `main`. Nasazení na VPS nelze ověřit: produkce není dostupná a repozitář VPS nemá záznam o nasazení po říjnu 2026.
+
+## 2026-12-11 — IntelliFlight: štítek letu na řádku bookingu (první verze)
+
+**Změna**
+- Nový modul `src/modules/intelliflight/` (jediný vstup `index.ts`), jádro ho volá jen přes `src/modules/registry.ts` (extension point `flightBadges`, `runJob`). Dokumentace: `docs/intelliflight.md`.
+- Licencovaný režim: barva štítku podle stavu z AeroDataBox (≤15 min zelená, >15 oranžová, >30 červená, diverted střídá červenou/oranžovou, cancelled černá, unknown zůstává modrá s textem „unknown“). Free režim: žádná volání API, modrý štítek s odkazem na PlaneFinder.
+- Licence per provozovatel: tabulka `operator_module_entitlements` (migrace `0087`), přepínač v Settings → Booking integrations. Cache `intelliflight_flight_status`, spotřeba API po provozovatelích `intelliflight_api_usage`.
+- Polling v jobu `bookings:integrations` jen pro letištní vyzvednutí v okně ~24 h, častěji blíž příletu. Env: `AERODATABOX_RAPIDAPI_KEY`, `AERODATABOX_RAPIDAPI_HOST` (prázdné v `.env.example`).
+
+**Otevřené**
+- Před nabídnutím modulu třetím stranám ověřit podmínky RapidAPI/AeroDataBox pro redistribuci dat.
+- Detailní fáze letu a notifikace (placený doplněk) nejsou součástí.
+- Změna nebyla v tomto prostředí spuštěna (chyběl Node): je nutné pustit `npm run typecheck`, `npm test`, `npm run build`.
