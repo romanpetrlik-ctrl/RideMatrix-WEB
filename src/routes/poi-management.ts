@@ -182,7 +182,7 @@ export function createPoiManagementRouter(options: PoiManagementRouterOptions): 
         if (!session.authenticated || !session.user) return res.redirect("/access");
         const roles = Array.isArray(session.user.roles) ? session.user.roles : [];
         if (!hasSystemSettingsAccess(roles)) return unavailable(res, options.appTitle);
-        const actor = { accountId: session.user.id || null, email: session.user.email };
+        const actor = { accountId: session.user.id || null };
 
         if (page === "pois") {
           const validation = validatePoiForm(req.body);
@@ -245,7 +245,7 @@ export function createPoiManagementRouter(options: PoiManagementRouterOptions): 
         if (!session.authenticated || !session.user) return res.redirect("/access");
         const roles = Array.isArray(session.user.roles) ? session.user.roles : [];
         if (!hasSystemSettingsAccess(roles)) return unavailable(res, options.appTitle);
-        const actor = { accountId: session.user.id || null, email: session.user.email };
+        const actor = { accountId: session.user.id || null };
         const recordId = typeof req.params.id === "string" ? req.params.id : "";
         if (page === "pois") {
           const result = await store.deletePoi(recordId, actor);

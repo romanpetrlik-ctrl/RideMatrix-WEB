@@ -842,3 +842,10 @@ Widget token už není vázaný na IP (`beginPublicBookingFlow(widgetToken)`). T
 - `src/views/pages/dashboard.ejs`: blok Quick links odstraněn, tlačítka přidána do řady modulů (wrap na úzkých displejích).
 - `src/middleware/setup-gate.ts`: `/administration` je chráněná cesta.
 - Upraveny testy `workspaces.test.ts` a docs (crm-contacts, vehicle-management, staff-directory).
+
+## GDPR: audit data bez e-mailů zaměstnanců
+- Nové audit/history záznamy ukládají jen ID uživatele (`actor_user_id`, `created_by_user_id`, `updated_by_user_id` ...); UI zobrazuje krátké jméno (např. „Roman P“) dohledané při čtení, jinak „Former user“ / „Unknown user“ / „System“.
+- Sdílený helper `src/services/actor-reference.ts` (`actorUserId`, `resolveActorLabels` s dávkovým dotazem + cache); guard test `src/services/actor-reference.test.ts`.
+- Migrace `0088_audit_actor_user_ids`: aditivní, idempotentní (přidá `*_user_id`, zruší NOT NULL u starých e-mail sloupců, CHECK bez `@`, best-effort backfill). Staré e-mailové sloupce zůstávají, nezobrazují se.
+- Login audit neukládá e-mail (úspěch: `account_id`; neúspěch bez shody: žádný identifikátor). Rate limiting je podle IP, beze změny.
+- Doporučeno později: purge migrace, která staré `*_email` sloupce vynuluje/odstraní. Viz `docs/audit-actor-policy.md`.

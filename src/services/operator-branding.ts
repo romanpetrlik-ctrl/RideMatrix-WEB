@@ -1,5 +1,6 @@
 import type { PoolClient } from "pg";
 import { query, withTransaction } from "../database/connection";
+import { optionalActorUserId } from "./actor-reference";
 import {
   appendOperatorConfigurationHistory,
   INITIAL_SETUP_KEY,
@@ -144,17 +145,16 @@ export async function saveOperatorBranding(
     await client.query(
       `INSERT INTO operator_branding_settings (
          operator_id, contact_email, contact_phone, website_url, logo_data, logo_mime_type,
-         logo_updated_at, updated_by_user_id, updated_by_email, updated_at
-       ) VALUES ($1,$2,$3,$4,$5,$6,CASE WHEN $7 THEN $8::timestamptz ELSE NULL END,$9,$10,$8)
+         logo_updated_at, updated_by_user_id, updated_at
+       ) VALUES ($1,$2,$3,$4,$5,$6,CASE WHEN $7 THEN $8::timestamptz ELSE NULL END,$9,$8)
        ON CONFLICT (operator_id) DO UPDATE SET
          contact_email = EXCLUDED.contact_email,
          contact_phone = EXCLUDED.contact_phone,
          website_url = EXCLUDED.website_url,
-         logo_data = CASE WHEN $7 THEN EXCLUDED.logo_data WHEN $11 THEN NULL ELSE operator_branding_settings.logo_data END,
-         logo_mime_type = CASE WHEN $7 THEN EXCLUDED.logo_mime_type WHEN $11 THEN NULL ELSE operator_branding_settings.logo_mime_type END,
-         logo_updated_at = CASE WHEN $7 THEN EXCLUDED.logo_updated_at WHEN $11 THEN NULL ELSE operator_branding_settings.logo_updated_at END,
+         logo_data = CASE WHEN $7 THEN EXCLUDED.logo_data WHEN $10 THEN NULL ELSE operator_branding_settings.logo_data END,
+         logo_mime_type = CASE WHEN $7 THEN EXCLUDED.logo_mime_type WHEN $10 THEN NULL ELSE operator_branding_settings.logo_mime_type END,
+         logo_updated_at = CASE WHEN $7 THEN EXCLUDED.logo_updated_at WHEN $10 THEN NULL ELSE operator_branding_settings.logo_updated_at END,
          updated_by_user_id = EXCLUDED.updated_by_user_id,
-         updated_by_email = EXCLUDED.updated_by_email,
          updated_at = EXCLUDED.updated_at`,
       [
         operatorId,
@@ -165,8 +165,7 @@ export async function saveOperatorBranding(
         branding.logo?.mimetype ?? null,
         Boolean(branding.logo),
         now,
-        actor.userId || null,
-        actor.email.trim().toLowerCase() || null,
+        optionalActorUserId(actor.userId),
         branding.removeLogo
       ]
     );

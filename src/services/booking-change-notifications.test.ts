@@ -35,7 +35,6 @@ test("booking changes are audited and queued to the opted-in booking manager ato
   await recordBookingCustomerChanges(client, {
     bookingId: "booking-42",
     actorId: "admin-1",
-    actorEmail: "admin@example.test",
     source: "booking-assignment",
     changes: [{ field: "Vehicle", from: "Not assigned", to: "AB12 CDE" }]
   });
@@ -77,7 +76,6 @@ test("booking changes remain audited when no customer email is available", async
   await recordBookingCustomerChanges(client, {
     bookingId: "booking-43",
     actorId: "admin-1",
-    actorEmail: "admin@example.test",
     source: "booking-status",
     changes: [{ field: "Booking status", from: "New", to: "Accepted" }]
   });

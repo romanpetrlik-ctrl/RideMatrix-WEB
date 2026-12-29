@@ -20,7 +20,7 @@ let context: TestDatabaseContext | undefined;
 let airportId = "";
 let customerId = "";
 const actor = { accountId: "dispatcher-1", email: "dispatcher@example.test" };
-const by = { actorId: actor.accountId, actorEmail: actor.email };
+const by = { actorId: actor.accountId };
 const dependencies = { now: () => new Date(), verifyPlace: async () => ({ status: "unverified" as const }) };
 const route: BookingRouteProvider = async () => ({
   status: "resolved", provider: "google-routes", distanceMeters: 16093.44, distanceMiles: "10.000000", durationSeconds: 1500,

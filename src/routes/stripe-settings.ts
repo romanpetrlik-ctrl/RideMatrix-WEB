@@ -1,4 +1,5 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
+import { assertActorUserId } from "../services/actor-reference";
 import { requireCsrfToken } from "../middleware/csrf";
 import { noStoreProtectedResponse } from "../middleware/no-store";
 import { getSessionAccount, type SessionAccount } from "../services/api";
@@ -79,7 +80,7 @@ export function createStripeSettingsRouter(options: Options): Router {
         secretKey: String(req.body?.secretKey ?? ""),
         webhookSecret: String(req.body?.webhookSecret ?? ""),
         actorId: actor.id,
-        actorEmail: actor.email
+        actorUserId: assertActorUserId(actor.id)
       });
       return res.redirect(303, `${BASE_PATH}?notice=saved`);
     } catch (error) {
@@ -99,7 +100,7 @@ export function createStripeSettingsRouter(options: Options): Router {
   router.post(`${BASE_PATH}/test`, requireSuperuser, csrf, async (_req, res, next) => {
     try {
       const actor = res.locals.stripeSettingsActor as { id: string; email: string };
-      await testConnection({ actorId: actor.id, actorEmail: actor.email });
+      await testConnection({ actorId: actor.id, actorUserId: assertActorUserId(actor.id) });
       return res.redirect(303, `${BASE_PATH}?notice=tested`);
     } catch (error) {
       if (error instanceof TypeError) return res.redirect(303, `${BASE_PATH}?notice=not-ready`);
@@ -117,7 +118,7 @@ export function createStripeSettingsRouter(options: Options): Router {
     const actor = res.locals.stripeSettingsActor as { id: string; email: string };
     const enabled = req.body?.enabled === "on";
     try {
-      await setEnabled({ enabled, actorId: actor.id, actorEmail: actor.email });
+      await setEnabled({ enabled, actorId: actor.id, actorUserId: assertActorUserId(actor.id) });
       return res.redirect(303, `${BASE_PATH}?notice=${enabled ? "enabled" : "disabled"}`);
     } catch (error) {
       if (error instanceof TypeError) return res.redirect(303, `${BASE_PATH}?notice=not-ready`);

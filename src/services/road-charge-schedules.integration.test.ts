@@ -14,7 +14,7 @@ before(async () => {
 
 after(async () => safeCleanupTestDatabase(context));
 
-const actor = { accountId: "admin-1", email: "admin@example.test" };
+const actor = { accountId: "admin-1" };
 const now = new Date("2026-11-20T00:00:00Z");
 
 test("migrations preserve drafts and activate only the unchanged default tunnel schedule", async () => {
@@ -51,10 +51,10 @@ test("migrations preserve drafts and activate only the unchanged default tunnel 
 test("activation is gated, actor-attributed and append-only", async () => {
   const lez = await londonFeeScheduleStore.load("london-lez");
   await londonFeeScheduleStore.setActivation("london-lez", lez.currentVersion, { action: "enable", verifiedOn: "2026-11-19", sourcesConfirmed: true }, actor, now);
-  let latest = await query<{ version: number; status: string; actor_email: string; payload: Record<string, any> }>(
-    "SELECT version, status, actor_email, payload FROM london_fee_schedule_versions WHERE scheme = 'london-lez' ORDER BY version DESC LIMIT 1"
+  let latest = await query<{ version: number; status: string; actor_user_id: string; payload: Record<string, any> }>(
+    "SELECT version, status, actor_user_id, payload FROM london_fee_schedule_versions WHERE scheme = 'london-lez' ORDER BY version DESC LIMIT 1"
   );
-  assert.deepEqual([latest.rows[0].version, latest.rows[0].status, latest.rows[0].actor_email], [lez.currentVersion + 1, "active", actor.email]);
+  assert.deepEqual([latest.rows[0].version, latest.rows[0].status, latest.rows[0].actor_user_id], [lez.currentVersion + 1, "active", actor.accountId]);
   assert.equal(latest.rows[0].payload.verification.verifiedOn, "2026-11-19");
   assert.equal((await londonFeeScheduleStore.loadPricingSchedules())["london-lez"]?.version, lez.currentVersion + 1);
 
@@ -64,7 +64,7 @@ test("activation is gated, actor-attributed and append-only", async () => {
     "stale versions are rejected"
   );
   await londonFeeScheduleStore.setActivation("london-lez", lez.currentVersion + 1, { action: "disable" }, actor, now);
-  latest = await query("SELECT version, status, actor_email, payload FROM london_fee_schedule_versions WHERE scheme = 'london-lez' ORDER BY version DESC LIMIT 1");
+  latest = await query("SELECT version, status, actor_user_id, payload FROM london_fee_schedule_versions WHERE scheme = 'london-lez' ORDER BY version DESC LIMIT 1");
   assert.equal(latest.rows[0].status, "inactive");
   assert.equal(latest.rows[0].payload.verification, null);
 

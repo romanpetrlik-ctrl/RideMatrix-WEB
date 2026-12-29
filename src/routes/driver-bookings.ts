@@ -211,7 +211,6 @@ export function createDriverBookingsRouter(options: DriverBookingsRouterOptions)
       const result = await updateDriverBookingStatus({
         bookingId: String(req.params.bookingId),
         driverId: session.user.id,
-        actorEmail: session.user.email,
         status: statusText as BookingLiveStatus,
         extrasDescription: typeof req.body?.extrasDescription === "string" ? req.body.extrasDescription : "",
         extrasAmount: typeof req.body?.extrasAmount === "string" ? req.body.extrasAmount : "",
@@ -233,7 +232,6 @@ export function createDriverBookingsRouter(options: DriverBookingsRouterOptions)
       const result = await reportDriverNoShow({
         bookingId: String(req.params.bookingId),
         driverId: session.user.id,
-        actorEmail: session.user.email,
         note: typeof req.body?.driverNotes === "string" ? req.body.driverNotes : ""
       });
       if (result === "not-found") return res.status(404).render("pages/unavailable", { title: "Not found", appTitle: options.appTitle });

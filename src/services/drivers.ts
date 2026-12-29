@@ -3,6 +3,7 @@ import type { Pool, PoolClient } from "pg";
 import { parsePhoneNumberFromString } from "libphonenumber-js";
 import { DOCUMENT_MAX_FILES_PER_CATEGORY } from "../config/documents";
 import { getPool } from "../database/connection";
+import { optionalActorUserId } from "./actor-reference";
 import { buildEntityVaultRelativePath, readVaultFile, removeVaultFile, sanitizeOriginalFilename, writeVaultFile } from "./document-vault";
 import { validateVehicleDocumentUpload, VEHICLE_DOCUMENT_MAX_BYTES } from "./vehicles";
 
@@ -471,7 +472,6 @@ export async function transitionDriverStatus(input: {
   status: DriverLifecycleStatus;
   reason?: string;
   actorId?: string;
-  actorEmail?: string;
 }, client?: Queryable): Promise<void> {
   if (!isValidDriverId(input.driverId)) throw new DriverValidationError("Driver not found.");
   const reason = text(input.reason);
@@ -532,9 +532,9 @@ export async function transitionDriverStatus(input: {
     if (failure) {
       await runner.query(
         `INSERT INTO driver_lifecycle_audit
-          (id, occurred_at, driver_id, actor_id, actor_email, previous_status, requested_status, reason, success, detail)
+          (id, occurred_at, driver_id,           actor_id, actor_user_id, previous_status, requested_status, reason, success, detail)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, FALSE, $9)`,
-        [randomUUID(), now, input.driverId, text(input.actorId) || null, text(input.actorEmail) || null,
+                  [randomUUID(), now, input.driverId, text(input.actorId) || null, optionalActorUserId(text(input.actorId) || null),
           existing.status, input.status, reason || null, failure]
       );
       return { error: failure };
@@ -551,9 +551,9 @@ export async function transitionDriverStatus(input: {
     );
     await runner.query(
       `INSERT INTO driver_lifecycle_audit
-        (id, occurred_at, driver_id, actor_id, actor_email, previous_status, requested_status, reason, success, detail)
+        (id, occurred_at, driver_id,         actor_id, actor_user_id, previous_status, requested_status, reason, success, detail)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, TRUE, NULL)`,
-      [randomUUID(), now, input.driverId, text(input.actorId) || null, text(input.actorEmail) || null,
+              [randomUUID(), now, input.driverId, text(input.actorId) || null, optionalActorUserId(text(input.actorId) || null),
         existing.status, input.status, reason || null]
     );
     return {};

@@ -65,13 +65,12 @@ async function withApp(
     csrf?: boolean;
     booking?: SavedNewBooking;
     listDashboardBookings?: (view: BookingDashboardView, search: string) => Promise<BookingDashboardRecord[]>;
-    archiveBooking?: (input: { bookingId: string; reason: string; actorId: string; actorEmail: string }) => Promise<"archived" | "not-found" | "already-archived">;
+    archiveBooking?: (input: { bookingId: string; reason: string; actorId: string; }) => Promise<"archived" | "not-found" | "already-archived">;
     changeBookingStatus?: (input: {
       bookingId: string;
       status: BookingWorkflowStatus;
       reason?: string;
       actorId: string;
-      actorEmail: string;
     }) => Promise<"updated" | "unchanged" | "not-found" | "not-changeable">;
     resendNotification?: BookingsRouterOptions["resendNotification"];
     changeBookingServiceTime?: BookingsRouterOptions["changeBookingServiceTime"];
@@ -173,7 +172,7 @@ const savedBooking: SavedNewBooking = {
   serviceTimeChangeable: false,
   liveStatus: null,
   serviceTimeChanges: [],
-  id: "booking-uuid", customerId: "cust-b", reference: "RMB-000042", createdAt: "2027-03-10T09:00:00.000Z", createdByEmail: "dispatcher@example.test",
+  id: "booking-uuid", customerId: "cust-b", reference: "RMB-000042", createdAt: "2027-03-10T09:00:00.000Z", createdByLabel: "Roman P",
   serviceDate: "2027-03-10", serviceTime: "14:30", serviceTimezone: "Europe/London", status: "Scheduled",
   managerName: "Blair Booker", managerPhone: "+44 7700 900002", managerEmail: "blair@example.test", passengerIsManager: true,
   vehicleClassKey: "standard_sedan_hatchback", vehicleClassLabel: "Standard Sedan / Hatchback", paymentMethod: "payment-link",
@@ -182,7 +181,7 @@ const savedBooking: SavedNewBooking = {
   childSeatRequired: false, boosterRequired: false,
   stops: [],
   price: {
-    status: "complete", total: "33.00", fareSettingsVersion: 4, route: resolvedRoute, createdAt: "2027-03-10T09:00:00.000Z", createdByEmail: "dispatcher@example.test",
+    status: "complete", total: "33.00", fareSettingsVersion: 4, route: resolvedRoute, createdAt: "2027-03-10T09:00:00.000Z", createdByLabel: "Roman P",
     lines: [
       { type: "ride-fare", label: "Ride fare", status: "applied", amount: "20.00", basis: "10 mi", source: {} },
       { type: "airport-pickup-fee", label: "Airport pick-up fee — Airport X", status: "applied", amount: "7.00", basis: "", source: {} },
@@ -598,7 +597,7 @@ test("dispatchers get a read-only booking detail while mutations stay admin-only
 });
 
 test("dispatchers can queue and audit manual booking messages from the booking detail", async () => {
-  let request: { bookingId: string; kind: string; channel: string; actorId: string; actorEmail: string } | undefined;
+  let request: { bookingId: string; kind: string; channel: string; actorId: string; } | undefined;
   await withApp({
     roles: ["dispatcher"],
     csrf: true,
@@ -629,8 +628,7 @@ test("dispatchers can queue and audit manual booking messages from the booking d
     bookingId: "booking-uuid",
     kind: "booking_received",
     channel: "email",
-    actorId: "acct-7",
-    actorEmail: "dispatcher@example.test"
+    actorId: "acct-7"
   });
 });
 
@@ -658,7 +656,7 @@ test("new booking page shows the assigned-on-save reference, five blocks and exi
     assert.match(response.headers.get("cache-control") ?? "", /no-store/);
     const html = await response.text();
     assert.match(html, /data-booking-id><em>Assigned on save/);
-    assert.match(html, /dispatcher@example\.test <em>\(recorded on save\)/);
+    assert.match(html, /You <em>\(recorded on save\)/);
     for (const heading of ["1. Booking reference", "2. Booking manager and passenger", "3. Journey details and map", "4. Passengers and luggage", "5. Fare and itemized breakdown"]) {
       assert.ok(html.includes(heading), heading);
     }
@@ -840,7 +838,7 @@ test("archived bookings are shown as retained history without operational action
 });
 
 test("booking archive requires CSRF and a reason, then redirects to the selected dashboard view", async () => {
-  let archivedInput: { bookingId: string; reason: string; actorId: string; actorEmail: string } | undefined;
+  let archivedInput: { bookingId: string; reason: string; actorId: string; } | undefined;
   await withApp({
     csrf: true,
     listDashboardBookings: async () => [],
@@ -873,8 +871,7 @@ test("booking archive requires CSRF and a reason, then redirects to the selected
     assert.deepEqual(archivedInput, {
       bookingId: "booking-uuid",
       reason: "Duplicate booking created during testing",
-      actorId: "acct-7",
-      actorEmail: "dispatcher@example.test"
+      actorId: "acct-7"
     });
 
     const missingReason = await fetch(`${baseUrl}/bookings/booking-uuid/archive`, {
@@ -893,7 +890,6 @@ test("booking status changes require CSRF and cancellation reason, then preserve
     status: BookingWorkflowStatus;
     reason?: string;
     actorId: string;
-    actorEmail: string;
   }> = [];
   await withApp({
     csrf: true,
@@ -948,22 +944,19 @@ test("booking status changes require CSRF and cancellation reason, then preserve
         bookingId: "booking-uuid",
         status: "Accepted",
         reason: "",
-        actorId: "acct-7",
-        actorEmail: "dispatcher@example.test"
+        actorId: "acct-7"
       },
       {
         bookingId: "booking-uuid",
         status: "Cancelled",
         reason: "Customer requested cancellation",
-        actorId: "acct-7",
-        actorEmail: "dispatcher@example.test"
+        actorId: "acct-7"
       },
       {
         bookingId: "booking-uuid",
         status: "No Show",
         reason: "",
-        actorId: "acct-7",
-        actorEmail: "dispatcher@example.test"
+        actorId: "acct-7"
       }
     ]);
   });
@@ -1078,7 +1071,7 @@ test("booking detail shows the saved reference, actor and snapshot lines with To
     const html = await (await fetch(`${baseUrl}/bookings/booking-uuid?notice=created`)).text();
     assert.match(html, /data-booking-id>RMB-000042/);
     assert.match(html, /data-booking-created>10-03-2027 09:00 \(Europe\/London\)/);
-    assert.match(html, /data-booking-created-by>dispatcher@example\.test/);
+    assert.match(html, /data-booking-created-by>Roman P/);
     assert.match(html, /Fare Settings version 4/);
     assert.ok(html.lastIndexOf("data-price-line=") < html.indexOf("Total payable"));
     assert.match(html, /£33\.0/);
@@ -1200,7 +1193,7 @@ test("customer quote preview and diagnostic breakdown are unavailable to non-adm
 });
 
 test("pickup time changes validate input, go through the service and map its outcome to a notice", async () => {
-  const calls: Array<{ bookingId: string; serviceDate: string; serviceTime: string; reason: string; actorAccountId: string; actorEmail: string }> = [];
+  const calls: Array<{ bookingId: string; serviceDate: string; serviceTime: string; reason: string; actorAccountId: string; }> = [];
   const results: ServiceTimeChangeResult[] = [
     { status: "changed", outcome: "amended", previousTotal: "27.00", newTotal: "31.00", priceDifference: "4.00", paymentLinkResent: false },
     { status: "changed", outcome: "manual-settlement", previousTotal: "27.00", newTotal: "27.00", priceDifference: "4.00", paymentLinkResent: false },
@@ -1215,8 +1208,7 @@ test("pickup time changes validate input, go through the service and map its out
         serviceDate: input.serviceDate,
         serviceTime: input.serviceTime,
         reason: input.reason,
-        actorAccountId: input.actorAccountId,
-        actorEmail: input.actorEmail
+        actorAccountId: input.actorAccountId
       });
       return results.shift() ?? { status: "conflict" };
     }
@@ -1259,9 +1251,9 @@ test("pickup time changes validate input, go through the service and map its out
     assert.equal(conflict.headers.get("location"), "/bookings/booking-uuid?notice=service-time-conflict");
 
     assert.deepEqual(calls, [
-      { bookingId: "booking-uuid", serviceDate: "2027-03-10", serviceTime: "17:05", reason: "Customer call", actorAccountId: "acct-7", actorEmail: "dispatcher@example.test" },
-      { bookingId: "booking-uuid", serviceDate: "2027-03-10", serviceTime: "17:05", reason: "Customer call", actorAccountId: "acct-7", actorEmail: "dispatcher@example.test" },
-      { bookingId: "booking-uuid", serviceDate: "2027-03-10", serviceTime: "17:05", reason: "Customer call", actorAccountId: "acct-7", actorEmail: "dispatcher@example.test" }
+      { bookingId: "booking-uuid", serviceDate: "2027-03-10", serviceTime: "17:05", reason: "Customer call", actorAccountId: "acct-7" },
+      { bookingId: "booking-uuid", serviceDate: "2027-03-10", serviceTime: "17:05", reason: "Customer call", actorAccountId: "acct-7" },
+      { bookingId: "booking-uuid", serviceDate: "2027-03-10", serviceTime: "17:05", reason: "Customer call", actorAccountId: "acct-7" }
     ]);
   });
 });
@@ -1269,7 +1261,7 @@ test("pickup time changes validate input, go through the service and map its out
 test("the booking detail offers a pickup time change to admins only and lists earlier changes with their outcome", async () => {
   const earlier = {
     previousDate: "2027-03-10", previousTime: "12:00", newDate: "2027-03-10", newTime: "17:05", outcome: "amended",
-    priceDifference: "4.00", reason: "Customer phoned", actorEmail: "dispatcher@example.test", createdAt: "2027-03-09T10:00:00.000Z"
+    priceDifference: "4.00", reason: "Customer phoned", actorLabel: "Roman P", createdAt: "2027-03-09T10:00:00.000Z"
   };
   await withApp({ booking: { ...savedBooking, serviceTimeChangeable: true, serviceTimeChanges: [earlier] } }, async (baseUrl) => {
     const detail = await fetch(`${baseUrl}/bookings/booking-uuid?notice=service-time-changed-amended`);
@@ -1287,13 +1279,13 @@ test("the booking detail offers a pickup time change to admins only and lists ea
 });
 
 test("a dispatcher's manual journey status needs a reason and maps the service result to a notice", async () => {
-  const calls: Array<{ status: string; reason: string; actorEmail: string }> = [];
+  const calls: Array<{ status: string; reason: string; }> = [];
   const results = ["updated", "not-changeable"] as const;
   await withApp({
     csrf: true,
     listDashboardBookings: async () => [],
     overrideBookingLiveStatus: async (input) => {
-      calls.push({ status: input.status, reason: input.reason, actorEmail: input.actorEmail });
+      calls.push({ status: input.status, reason: input.reason });
       return results[calls.length - 1] ?? "not-changeable";
     }
   }, async (baseUrl) => {
@@ -1342,8 +1334,8 @@ test("a dispatcher's manual journey status needs a reason and maps the service r
     }), { cookie });
     assert.equal(refused.headers.get("location"), "/bookings/booking-uuid?notice=live-status-not-changeable");
     assert.deepEqual(calls, [
-      { status: "Arrived at pickup", reason: "Driver phone flat", actorEmail: "dispatcher@example.test" },
-      { status: "En route", reason: "Late", actorEmail: "dispatcher@example.test" }
+      { status: "Arrived at pickup", reason: "Driver phone flat" },
+      { status: "En route", reason: "Late" }
     ]);
   });
 });

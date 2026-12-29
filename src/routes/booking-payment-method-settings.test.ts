@@ -73,7 +73,7 @@ test("payment method settings render all configured methods and explain public b
 });
 
 test("saving enabled payment methods requires CSRF and records the selected methods", async () => {
-  let saved: { enabledMethods: readonly string[]; actorId: string; actorEmail: string } | undefined;
+  let saved: { enabledMethods: readonly string[]; actorId: string; actorUserId: string } | undefined;
   await withServer(sessionFor(["superuser"]), async (baseUrl) => {
     const page = await fetch(`${baseUrl}${BASE}`);
     const cookie = page.headers.get("set-cookie")?.split(";")[0];
@@ -100,7 +100,7 @@ test("saving enabled payment methods requires CSRF and records the selected meth
   assert.deepEqual(saved, {
     enabledMethods: ["invoice", "card-in-vehicle"],
     actorId: "superuser-1",
-    actorEmail: "settings@example.com"
+    actorUserId: "superuser-1"
   });
 });
 

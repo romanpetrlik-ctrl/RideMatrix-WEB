@@ -1,5 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
+import { optionalActorUserId } from "./actor-reference";
+
+/** Identifier the booking automation passes as actorId; it is a system actor, not a user, so no user ID is stored. */
+export const BOOKING_AUTOMATION_ACTOR_ID = "booking-integrations";
+
+export function auditUserIdForActor(actorId: string | null | undefined): string | null {
+  return actorId === BOOKING_AUTOMATION_ACTOR_ID ? null : optionalActorUserId(actorId);
+}
 
 type Queryable = Pool | PoolClient;
 export type BookingCustomerChange = {
@@ -24,7 +32,6 @@ export async function recordBookingCustomerChanges(
   input: {
     bookingId: string;
     actorId: string;
-    actorEmail: string;
     source: string;
     changes: BookingCustomerChange[];
     notifyCustomer?: boolean;
@@ -43,9 +50,9 @@ export async function recordBookingCustomerChanges(
     }));
   await client.query(
     `INSERT INTO booking_customer_change_audit
-       (id, booking_id, source, changes, actor_account_id, actor_email)
+       (id, booking_id, source, changes,        actor_account_id, actor_user_id)
      VALUES ($1,$2,$3,$4::jsonb,$5,$6)`,
-    [auditId, input.bookingId, input.source, JSON.stringify(changes), input.actorId, input.actorEmail]
+           [auditId, input.bookingId, input.source, JSON.stringify(changes),            input.actorId, auditUserIdForActor(input.actorId)]
   );
   if (input.notifyCustomer === false) return;
 
@@ -92,10 +99,10 @@ export async function recordBookingCustomerChanges(
   await client.query(
     `INSERT INTO booking_delivery_outbox (
        id, booking_id, event_type, event_key, recipient_type, channel,
-       recipient_name, recipient_contact, payload, created_by_account_id, created_by_email
+       recipient_name, recipient_contact, payload,        created_by_account_id, created_by_user_id
      ) VALUES ($1,$2,'booking_changed',$3,$4,'email',$5,$6,$7::jsonb,$8,$9)
      ON CONFLICT (booking_id, event_type, event_key, recipient_type, channel, recipient_contact) DO NOTHING`,
     [randomUUID(), input.bookingId, auditId, recipientType, recipientName, recipientContact,
-      JSON.stringify(payload), input.actorId, input.actorEmail]
+             JSON.stringify(payload),              input.actorId, auditUserIdForActor(input.actorId)]
   );
 }

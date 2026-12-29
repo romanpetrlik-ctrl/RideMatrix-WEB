@@ -1,4 +1,5 @@
 import { query, withTransaction } from "../database/connection";
+import { optionalActorUserId } from "./actor-reference";
 import { recordBookingIntegrationAlert } from "./booking-delivery";
 import { releaseBookingPaymentLink, sendBookingPaymentLink } from "./payment-provider";
 
@@ -47,7 +48,6 @@ export async function amendBookingFare(input: {
   newTotal: string;
   reason: string;
   actorAccountId: string | null;
-  actorEmail: string;
   now?: Date;
 }): Promise<FareAmendmentResult> {
   const newTotal = parseFareTotal(input.newTotal);
@@ -92,9 +92,9 @@ export async function amendBookingFare(input: {
       return false;
     }
     await client.query(
-      `INSERT INTO booking_fare_adjustments (booking_id, previous_total, new_total, reason, actor_account_id, actor_email)
+      `INSERT INTO booking_fare_adjustments (booking_id, previous_total, new_total, reason,       actor_account_id, actor_user_id)
        VALUES ($1,$2,$3,$4,$5,$6)`,
-      [input.bookingId, previousTotal, newTotal, reason, input.actorAccountId, input.actorEmail]
+            [input.bookingId, previousTotal, newTotal, reason, input.actorAccountId, optionalActorUserId(input.actorAccountId)]
     );
     await client.query(
       `UPDATE customer_bookings

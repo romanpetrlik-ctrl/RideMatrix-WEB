@@ -238,8 +238,7 @@ test("archive transitions save the mandatory reason and lifecycle audit event", 
     driverId: "driver-legacy",
     status: "archived",
     reason: "Legacy duplicate record",
-    actorId: "admin-1",
-    actorEmail: "admin@example.com"
+    actorId: "admin-1"
   }, client as any);
 
   assert.equal(auditRows.length, 1);

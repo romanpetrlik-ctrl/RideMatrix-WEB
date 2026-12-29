@@ -81,7 +81,6 @@ export async function resendBookingNotification(input: {
   kind: BookingNotificationKind;
   channel: BookingNotificationChannel;
   actorId: string;
-  actorEmail: string;
 }): Promise<void> {
   const result = await query<BookingNotificationRow>(
     `SELECT b.id, b.reference, b.status, b.archived_at, b.service_date, b.service_time,
@@ -199,7 +198,6 @@ export async function resendBookingNotification(input: {
     recipientName: recipientName?.trim() || (recipientType === "payer" ? "Payer" : "Passenger"),
     recipientContact: recipientContact.trim(),
     payload,
-    actorId: input.actorId,
-    actorEmail: input.actorEmail
+    actorId: input.actorId
   });
 }

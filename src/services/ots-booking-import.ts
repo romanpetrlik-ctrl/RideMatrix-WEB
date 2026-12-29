@@ -1,4 +1,5 @@
 import { query } from "../database/connection";
+import { optionalActorUserId } from "./actor-reference";
 
 const OTS_HOST = "ots-system.net";
 const OTS_PATH = "/respond.php";
@@ -14,7 +15,7 @@ export type OtsBookingSnapshot = {
   passengerName: string;
 };
 
-export type OtsImportActor = { accountId: string; email: string };
+export type OtsImportActor = { accountId: string };
 
 export class OtsBookingImportError extends Error {
   constructor(message: string) {
@@ -237,7 +238,7 @@ type SaveOtsBookingImportInput = {
 
 export async function saveOtsBookingImport(input: SaveOtsBookingImportInput): Promise<boolean> {
   const result = await query(
-    `INSERT INTO ots_booking_imports (reservation_id, source_url, snapshot, imported_by_account_id, imported_by_email)
+    `INSERT INTO ots_booking_imports (reservation_id, source_url, snapshot, imported_by_account_id, imported_by_user_id)
      VALUES ($1, $2, $3::jsonb, $4, $5)
      ON CONFLICT (reservation_id) DO NOTHING
      RETURNING reservation_id`,
@@ -246,7 +247,7 @@ export async function saveOtsBookingImport(input: SaveOtsBookingImportInput): Pr
       input.sourceUrl,
       JSON.stringify(input.snapshot),
       input.actor.accountId,
-      input.actor.email
+      optionalActorUserId(input.actor.accountId)
     ]
   );
   return Boolean(result.rowCount);

@@ -56,7 +56,7 @@ test("finishing a ride completes the booking, removes it from the live board and
   assert.ok((await listedIds("today")).includes("finish-ride"));
 
   const result = await updateDriverBookingStatus({
-    bookingId: "finish-ride", driverId: DRIVER_ID, actorEmail: DRIVER_EMAIL, status: "Ride finished", now: NOW
+    bookingId: "finish-ride", driverId: DRIVER_ID, status: "Ride finished", now: NOW
   });
   assert.equal(result, "updated");
   assert.deepEqual(await bookingState("finish-ride"), { status: "Completed", live_status: "Ride finished" });
@@ -83,7 +83,7 @@ test("finishing a ride completes the booking, removes it from the live board and
 test("a ride with extras completes only after the extras are paid", async () => {
   await insertBooking({ id: "extras-unpaid", status: "Driver assigned", liveStatus: "Extras payable", extrasAmount: "10.00" });
   assert.equal(await updateDriverBookingStatus({
-    bookingId: "extras-unpaid", driverId: DRIVER_ID, actorEmail: DRIVER_EMAIL, status: "Ride finished", now: NOW
+    bookingId: "extras-unpaid", driverId: DRIVER_ID, status: "Ride finished", now: NOW
   }), "not-changeable");
   assert.deepEqual(await bookingState("extras-unpaid"), { status: "Driver assigned", live_status: "Extras payable" });
 
@@ -92,7 +92,7 @@ test("a ride with extras completes only after the extras are paid", async () => 
     extrasPaidAt: "2026-12-05T15:50:00.000Z"
   });
   assert.equal(await updateDriverBookingStatus({
-    bookingId: "extras-paid", driverId: DRIVER_ID, actorEmail: DRIVER_EMAIL, status: "Ride finished", now: NOW
+    bookingId: "extras-paid", driverId: DRIVER_ID, status: "Ride finished", now: NOW
   }), "updated");
   assert.equal((await bookingState("extras-paid")).status, "Completed");
 });
@@ -102,7 +102,7 @@ test("a booking already marked Ride finished stays open for the dispatcher, whos
   assert.ok((await listedIds("today")).includes("legacy-finished"));
 
   const result = await changeBookingStatus({
-    bookingId: "legacy-finished", status: "Completed", actorId: "dispatcher-account", actorEmail: DISPATCHER_EMAIL
+    bookingId: "legacy-finished", status: "Completed", actorId: "dispatcher-account"
   });
   assert.equal(result, "updated");
   const changedEmails = await query(

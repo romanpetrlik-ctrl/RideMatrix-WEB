@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { query, withTransaction } from "../database/connection";
+import { actorLabelsForRows, optionalActorUserId } from "./actor-reference";
 
 export const AUDIT_CATEGORIES = ["booking", "driver_ride", "customer", "account", "system"] as const;
 export type AuditCategory = (typeof AUDIT_CATEGORIES)[number];
@@ -26,7 +27,7 @@ export type AuditEvent = {
   category: AuditCategory;
   eventType: string;
   summary: string;
-  actorEmail: string;
+  actorUserId?: string | null;
   bookingId?: string | null;
   details?: Record<string, unknown>;
   occurredAt?: Date;
@@ -37,7 +38,7 @@ type Db = Pick<PoolClient, "query">;
 /** Appends one audit entry. Call it inside the same transaction as the change it records. */
 export async function recordAuditEvent(client: Db, event: AuditEvent): Promise<void> {
   await client.query(
-    `INSERT INTO audit_log (id, occurred_at, category, event_type, booking_id, actor_email, summary, details)
+    `INSERT INTO audit_log (id, occurred_at, category, event_type, booking_id, actor_user_id, summary, details)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)`,
     [
       randomUUID(),
@@ -45,7 +46,7 @@ export async function recordAuditEvent(client: Db, event: AuditEvent): Promise<v
       event.category,
       event.eventType,
       event.bookingId ?? null,
-      event.actorEmail || "system",
+      optionalActorUserId(event.actorUserId),
       event.summary.slice(0, 1000),
       JSON.stringify(event.details ?? {})
     ]
@@ -59,7 +60,7 @@ export type AuditEntry = {
   eventType: string;
   bookingId: string | null;
   bookingReference: string | null;
-  actorEmail: string;
+  actorLabel: string;
   summary: string;
   details: Record<string, unknown>;
 };
@@ -92,12 +93,13 @@ export async function listAuditEntries(filter: AuditFilter = {}): Promise<AuditE
     event_type: string;
     booking_id: string | null;
     booking_reference: string | null;
-    actor_email: string;
+    actor_user_id: string | null;
+    actor_email: string | null;
     summary: string;
     details: Record<string, unknown>;
   }>(
     `SELECT a.id, a.occurred_at, a.category, a.event_type, a.booking_id, b.reference AS booking_reference,
-            a.actor_email, a.summary, a.details
+            a.actor_user_id, a.actor_email, a.summary, a.details
        FROM audit_log a
        LEFT JOIN customer_bookings b ON b.id = a.booking_id
       ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""}
@@ -105,14 +107,15 @@ export async function listAuditEntries(filter: AuditFilter = {}): Promise<AuditE
       LIMIT $${params.length}`,
     params
   );
-  return result.rows.map((row) => ({
+  const labels = await actorLabelsForRows(result.rows, (row) => ({ userId: row.actor_user_id, legacyEmail: row.actor_email }));
+  return result.rows.map((row, index) => ({
     id: row.id,
     occurredAt: new Date(row.occurred_at).toISOString(),
     category: row.category,
     eventType: row.event_type,
     bookingId: row.booking_id,
     bookingReference: row.booking_reference,
-    actorEmail: row.actor_email,
+    actorLabel: labels[index],
     summary: row.summary,
     details: row.details ?? {}
   }));
@@ -122,7 +125,7 @@ export async function listAuditEntries(filter: AuditFilter = {}): Promise<AuditE
 export function auditEntriesToText(entries: AuditEntry[]): string {
   const lines = [...entries].reverse().map((entry) => {
     const booking = entry.bookingReference ? ` booking=${entry.bookingReference}` : "";
-    const head = `[${entry.occurredAt}] [${entry.category}] ${entry.eventType}${booking} actor=${entry.actorEmail}: ${entry.summary}`;
+    const head = `[${entry.occurredAt}] [${entry.category}] ${entry.eventType}${booking} actor=${entry.actorLabel}: ${entry.summary}`;
     return Object.keys(entry.details).length ? `${head}\n    details: ${JSON.stringify(entry.details)}` : head;
   });
   return `${lines.join("\n")}${lines.length ? "\n" : ""}`;

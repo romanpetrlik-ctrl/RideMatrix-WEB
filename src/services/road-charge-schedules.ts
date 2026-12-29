@@ -35,8 +35,9 @@ export type RoadChargeRate = {
 
 export type RoadChargeVerification = {
   verifiedOn: string;
-  verifiedByEmail: string;
   verifiedByAccountId: string | null;
+  /** Legacy versions only: never written any more and never displayed (see resolveActorLabel). */
+  verifiedByEmail?: string;
   recordedAt: string;
   sourcesConfirmed: true;
 };
@@ -535,7 +536,7 @@ export type RoadChargeActivationRequest =
   | { action: "enable"; verifiedOn: string; sourcesConfirmed: boolean }
   | { action: "disable" };
 
-export type RoadChargeTransitionActor = { accountId: string | null; email: string };
+export type RoadChargeTransitionActor = { accountId: string | null };
 
 export class RoadChargeActivationError extends Error {
   constructor(readonly blockers: string[]) {
@@ -572,7 +573,6 @@ export function applyRoadChargeActivation(
     bookingPriceUsage: "new-booking-quotes",
     verification: {
       verifiedOn: request.verifiedOn,
-      verifiedByEmail: actor.email,
       verifiedByAccountId: actor.accountId,
       recordedAt: now.toISOString(),
       sourcesConfirmed: true

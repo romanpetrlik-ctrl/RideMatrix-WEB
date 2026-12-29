@@ -1,4 +1,5 @@
 import { query, withTransaction } from "../database/connection";
+import { actorUserId } from "./actor-reference";
 import { createOrReuseAuthUserByEmail } from "./auth-user-provisioning";
 import { isValidUserEmail, normalizeUserEmail } from "./staff-users";
 
@@ -20,7 +21,7 @@ export type PartnerOperatorInput = {
   contactEmail: string;
 };
 
-export type PartnerActor = { accountId: string; email: string };
+export type PartnerActor = { accountId: string };
 
 export type PartnerOperatorErrorCode =
   | "invalid-name"
@@ -98,9 +99,9 @@ export async function createPartnerOperator(input: PartnerOperatorInput, actor: 
       client
     );
     await query(
-      `INSERT INTO partner_operator_events (partner_id, action, actor_account_id, actor_email, details)
+      `INSERT INTO partner_operator_events (partner_id, action, actor_account_id, actor_user_id, details)
        VALUES ($1, 'created', $2, $3, $4::jsonb)`,
-      [inserted.rows[0].id, actor.accountId, actor.email, JSON.stringify({ name: clean.name })],
+      [inserted.rows[0].id, actor.accountId, actorUserId({ id: actor.accountId }), JSON.stringify({ name: clean.name })],
       client
     );
     const created = await query<PartnerRow>(`${PARTNER_SELECT} WHERE p.id = $1`, [inserted.rows[0].id], client);
@@ -129,9 +130,9 @@ export async function updatePartnerOperator(
       client
     );
     await query(
-      `INSERT INTO partner_operator_events (partner_id, action, actor_account_id, actor_email, details)
+      `INSERT INTO partner_operator_events (partner_id, action, actor_account_id, actor_user_id, details)
        VALUES ($1, 'updated', $2, $3, $4::jsonb)`,
-      [partnerId, actor.accountId, actor.email, JSON.stringify({ name: clean.name, licenceNumber: clean.licenceNumber })],
+      [partnerId, actor.accountId, actorUserId({ id: actor.accountId }), JSON.stringify({ name: clean.name, licenceNumber: clean.licenceNumber })],
       client
     );
     const updated = await query<PartnerRow>(`${PARTNER_SELECT} WHERE p.id = $1`, [partnerId], client);
@@ -167,9 +168,9 @@ export async function setPartnerOperatorActive(partnerId: string, active: boolea
       );
     }
     await query(
-      `INSERT INTO partner_operator_events (partner_id, action, actor_account_id, actor_email, details)
+      `INSERT INTO partner_operator_events (partner_id, action, actor_account_id, actor_user_id, details)
        VALUES ($1, $2, $3, $4, '{}'::jsonb)`,
-      [partnerId, active ? "activated" : "deactivated", actor.accountId, actor.email],
+      [partnerId, active ? "activated" : "deactivated", actor.accountId, actorUserId({ id: actor.accountId })],
       client
     );
   });
@@ -223,14 +224,14 @@ export async function invitePartnerUser(partnerId: string, emailInput: string, a
       client
     );
     await query(
-      `INSERT INTO partner_user_links (partner_id, user_id, granted_by_email) VALUES ($1, $2, $3)`,
-      [partnerId, user.id, actor.email],
+      `INSERT INTO partner_user_links (partner_id, user_id, granted_by_user_id) VALUES ($1, $2, $3)`,
+      [partnerId, user.id, actorUserId({ id: actor.accountId })],
       client
     );
     await query(
-      `INSERT INTO partner_operator_events (partner_id, action, actor_account_id, actor_email, details)
+      `INSERT INTO partner_operator_events (partner_id, action, actor_account_id, actor_user_id, details)
        VALUES ($1, 'user-invited', $2, $3, $4::jsonb)`,
-      [partnerId, actor.accountId, actor.email, JSON.stringify({ userEmail: user.email })],
+      [partnerId, actor.accountId, actorUserId({ id: actor.accountId }), JSON.stringify({ userEmail: user.email })],
       client
     );
   });

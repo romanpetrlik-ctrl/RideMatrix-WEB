@@ -1,4 +1,5 @@
 import { query } from "../database/connection";
+import { assertActorUserId } from "./actor-reference";
 import {
   cancelGoCardlessBillingRequest,
   getGoCardlessBillingRequestStatus,
@@ -19,11 +20,11 @@ export async function getActivePaymentProvider(): Promise<PaymentProvider> {
   return result.rows[0]?.provider === "gocardless" ? "gocardless" : "stripe";
 }
 
-export async function setActivePaymentProvider(provider: PaymentProvider, actorEmail: string): Promise<void> {
+export async function setActivePaymentProvider(provider: PaymentProvider, actorUserId: string): Promise<void> {
   if (provider !== "stripe" && provider !== "gocardless") throw new TypeError("Unknown payment provider.");
   await query(
-    `UPDATE payment_provider_settings SET provider = $1, updated_by_email = $2, updated_at = CURRENT_TIMESTAMP WHERE id = 1`,
-    [provider, actorEmail]
+    `UPDATE payment_provider_settings SET provider = $1, updated_by_user_id = $2, updated_at = CURRENT_TIMESTAMP WHERE id = 1`,
+    [provider, assertActorUserId(actorUserId)]
   );
 }
 

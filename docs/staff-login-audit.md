@@ -10,6 +10,14 @@ one category: `invalid_credentials`, `disabled_account`, `unauthorized`,
 `blocked`, or `system_failure`. Passwords, hashes, cookies, tokens, and CSRF
 values are never persisted.
 
+**No e-mail address is stored** (data minimisation). Successful sign-ins store
+the user ID only. A failed attempt stores the user ID if the user is known;
+otherwise it stores no identity at all and `failure_category` carries the
+non-identifying reason. The legacy `login_identifier` column is no longer
+written; rows recorded before this change keep their value, which is retained
+only as a read-side lookup key (see below) and is never displayed.
+Sign-in rate limiting is keyed by IP address, not e-mail, so it is unaffected.
+
 ## Which sign-ins are recorded
 
 Events are written by the web layer only:
@@ -45,7 +53,8 @@ The staff directory (`GET /staff`) shows **Last login** as the most recent of:
 
 1. the latest `staff_login_succeeded` event in `staff_login_audit` for the
    account — matched by `account_id`, or, only for events stored without an
-   account id, by case-insensitive trimmed email (`login_identifier`); and
+   account id, by the legacy case-insensitive trimmed `login_identifier` of rows written
+   before e-mails stopped being stored (lookup only, never returned); and
 2. an optional last-login column on the externally owned `users` table
    (`last_login_at`, `last_login`, `last_sign_in_at`, or `last_signed_in_at`)
    when one exists.

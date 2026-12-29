@@ -1,4 +1,5 @@
 import type { PoolClient } from "pg";
+import { assertActorUserId, resolveActorLabel } from "./actor-reference";
 import { query, withTransaction } from "../database/connection";
 import {
   decryptIntegrationConfig,
@@ -23,7 +24,7 @@ export type StripeSettingsSummary = {
   publicUrlConfigured: boolean;
   verifiedMode: StripeMode | null;
   updatedAt: string | null;
-  updatedByEmail: string | null;
+  updatedByLabel: string | null;
 };
 
 const EMPTY_CREDENTIALS: StripeCredentials = {
@@ -49,6 +50,7 @@ type SettingsRow = {
   encryption_auth_tag: string | null;
   verified_mode: StripeMode | null;
   updated_at: string | null;
+  updated_by_user_id: string | null;
   updated_by_email: string | null;
 };
 
@@ -71,7 +73,7 @@ function hasSecret(row: SettingsRow): boolean {
 async function loadRow(client?: PoolClient, lock = false): Promise<SettingsRow> {
   const result = await query<SettingsRow>(
     `SELECT enabled, mode, encrypted_credentials, encryption_iv, encryption_auth_tag,
-            verified_mode, updated_at, updated_by_email
+            verified_mode, updated_at, updated_by_user_id, updated_by_email
        FROM stripe_payment_settings WHERE id = 1${lock ? " FOR UPDATE" : ""}`,
     [],
     client
@@ -127,7 +129,9 @@ export async function getStripeSettingsSummary(): Promise<StripeSettingsSummary>
     publicUrlConfigured: isValidStripeReturnUrl(String(process.env.APP_BASE_URL ?? "")),
     verifiedMode: row.verified_mode,
     updatedAt: row.updated_at,
-    updatedByEmail: row.updated_by_email
+    updatedByLabel: row.updated_by_user_id || row.updated_by_email
+      ? await resolveActorLabel({ userId: row.updated_by_user_id, legacyEmail: row.updated_by_email })
+      : null
   };
 }
 
@@ -159,7 +163,7 @@ export async function saveStripeCredentials(input: {
   secretKey: string;
   webhookSecret: string;
   actorId: string;
-  actorEmail: string;
+  actorUserId: string;
 }): Promise<StripeSettingsSummary> {
   if (input.mode !== "test" && input.mode !== "live") throw new TypeError("Select Stripe test or live mode.");
   await withTransaction(async (client) => {
@@ -200,14 +204,14 @@ export async function saveStripeCredentials(input: {
       `UPDATE stripe_payment_settings
           SET mode = $1, enabled = FALSE, verified_mode = NULL,
               encrypted_credentials = $2, encryption_iv = $3, encryption_auth_tag = $4,
-              updated_by_account_id = $5, updated_by_email = $6, updated_at = CURRENT_TIMESTAMP
+              updated_by_account_id = $5, updated_by_user_id = $6, updated_at = CURRENT_TIMESTAMP
         WHERE id = 1`,
-      [input.mode, encrypted.ciphertext, encrypted.iv, encrypted.authTag, input.actorId, input.actorEmail]
+      [input.mode, encrypted.ciphertext, encrypted.iv, encrypted.authTag, input.actorId, assertActorUserId(input.actorUserId)]
     );
     await client.query(
-      `INSERT INTO stripe_payment_settings_history (mode, action, actor_account_id, actor_email)
+      `INSERT INTO stripe_payment_settings_history (mode, action, actor_account_id, actor_user_id)
        VALUES ($1, 'credentials_saved', $2, $3)`,
-      [input.mode, input.actorId, input.actorEmail]
+      [input.mode, input.actorId, assertActorUserId(input.actorUserId)]
     );
   });
   return getStripeSettingsSummary();
@@ -231,7 +235,7 @@ export async function checkStripeAccountApi(secretKey: string, fetcher: typeof f
 
 export async function testStripeConnection(input: {
   actorId: string;
-  actorEmail: string;
+  actorUserId: string;
 }, fetcher: typeof fetch = fetch): Promise<StripeMode> {
   const row = await loadRow();
   const credentials = decryptRow(row)[row.mode];
@@ -250,9 +254,9 @@ export async function testStripeConnection(input: {
         WHERE id = 1`
     );
     await client.query(
-      `INSERT INTO stripe_payment_settings_history (mode, action, actor_account_id, actor_email)
+      `INSERT INTO stripe_payment_settings_history (mode, action, actor_account_id, actor_user_id)
        VALUES ($1, 'connection_tested', $2, $3)`,
-      [row.mode, input.actorId, input.actorEmail]
+      [row.mode, input.actorId, assertActorUserId(input.actorUserId)]
     );
   });
   return row.mode;
@@ -261,7 +265,7 @@ export async function testStripeConnection(input: {
 export async function setStripePaymentsEnabled(input: {
   enabled: boolean;
   actorId: string;
-  actorEmail: string;
+  actorUserId: string;
 }): Promise<void> {
   await withTransaction(async (client) => {
     const row = await loadRow(client, true);
@@ -276,15 +280,15 @@ export async function setStripePaymentsEnabled(input: {
     }
     await client.query(
       `UPDATE stripe_payment_settings
-          SET enabled = $1, updated_by_account_id = $2, updated_by_email = $3,
+          SET enabled = $1, updated_by_account_id = $2, updated_by_user_id = $3,
               updated_at = CURRENT_TIMESTAMP
         WHERE id = 1`,
-      [input.enabled, input.actorId, input.actorEmail]
+      [input.enabled, input.actorId, assertActorUserId(input.actorUserId)]
     );
     await client.query(
-      `INSERT INTO stripe_payment_settings_history (mode, action, actor_account_id, actor_email)
+      `INSERT INTO stripe_payment_settings_history (mode, action, actor_account_id, actor_user_id)
        VALUES ($1, $2, $3, $4)`,
-      [row.mode, input.enabled ? "enabled" : "disabled", input.actorId, input.actorEmail]
+      [row.mode, input.enabled ? "enabled" : "disabled", input.actorId, assertActorUserId(input.actorUserId)]
     );
   });
 }

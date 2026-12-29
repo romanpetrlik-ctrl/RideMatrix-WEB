@@ -1,4 +1,5 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
+import { assertActorUserId } from "../services/actor-reference";
 import { requireCsrfToken } from "../middleware/csrf";
 import { noStoreProtectedResponse } from "../middleware/no-store";
 import { getSessionAccount } from "../services/api";
@@ -202,7 +203,7 @@ export function createBookingIntegrationSettingsRouter(options: Options): Router
       if (!ONLINE_BOOKING_NOTICE_HOURS.includes(hours as (typeof ONLINE_BOOKING_NOTICE_HOURS)[number])) {
         return res.redirect(303, `${BASE}/online-booking?notice=invalid`);
       }
-      await saveMinimumNotice({ hours, actorId: actor.id, actorEmail: actor.email });
+      await saveMinimumNotice({ hours, actorId: actor.id, actorUserId: assertActorUserId(actor.id) });
       return res.redirect(303, `${BASE}/online-booking?notice=saved`);
     } catch (error) {
       return next(error);
@@ -218,7 +219,7 @@ export function createBookingIntegrationSettingsRouter(options: Options): Router
         operatorId,
         moduleKey: INTELLIFLIGHT_MODULE_KEY,
         enabled: req.body?.enabled === "yes",
-        actorEmail: actor.email
+        actorUserId: assertActorUserId(actor.id)
       });
       return res.redirect(303, `${BASE}/intelliflight`);
     } catch (error) {
@@ -232,7 +233,7 @@ export function createBookingIntegrationSettingsRouter(options: Options): Router
       await saveCompaniesHouseApiKey({
         apiKey: typeof req.body?.companiesHouseApiKey === "string" ? req.body.companiesHouseApiKey : "",
         actorId: actor.id,
-        actorEmail: actor.email
+        actorUserId: assertActorUserId(actor.id)
       });
       return res.redirect(303, `${BASE}/companies-house?notice=companies-house-saved`);
     } catch (error) {
@@ -259,7 +260,7 @@ export function createBookingIntegrationSettingsRouter(options: Options): Router
         apiKey: typeof body.smsApiKey === "string" ? body.smsApiKey : "",
         statuses,
         actorId: actor.id,
-        actorEmail: actor.email
+        actorUserId: assertActorUserId(actor.id)
       });
       return res.redirect(303, `${BASE}/sms?notice=sms-saved`);
     } catch (error) {
@@ -287,7 +288,7 @@ export function createBookingIntegrationSettingsRouter(options: Options): Router
       await saveGoogleReviewUrl({
         url: typeof req.body?.googleReviewUrl === "string" ? req.body.googleReviewUrl : "",
         actorId: actor.id,
-        actorEmail: actor.email
+        actorUserId: assertActorUserId(actor.id)
       });
       return res.redirect(303, `${BASE}/reviews?notice=review-saved`);
     } catch (error) {
@@ -302,7 +303,7 @@ export function createBookingIntegrationSettingsRouter(options: Options): Router
       await saveOnlineRequestAlertEmail({
         email: typeof req.body?.onlineRequestAlertEmail === "string" ? req.body.onlineRequestAlertEmail : "",
         actorId: actor.id,
-        actorEmail: actor.email
+        actorUserId: assertActorUserId(actor.id)
       });
       return res.redirect(303, `${BASE}/new-booking-notifications?notice=alert-saved`);
     } catch (error) {
@@ -321,7 +322,7 @@ export function createBookingIntegrationSettingsRouter(options: Options): Router
         calendarUser: String(req.body?.calendarUser ?? ""),
         calendarId: String(req.body?.calendarId ?? ""),
         actorId: actor.id,
-        actorEmail: actor.email
+        actorUserId: assertActorUserId(actor.id)
       });
       return res.redirect(303, `${BASE}/ms365-calendar?notice=calendar-saved`);
     } catch (error) {
@@ -338,7 +339,7 @@ export function createBookingIntegrationSettingsRouter(options: Options): Router
   router.post(`${BASE}/calendar/test`, requireSuperuser, csrf, async (_req, res, next) => {
     try {
       const actor = res.locals.integrationSettingsActor as { id: string; email: string };
-      await testDispatchCalendarConnection({ actorId: actor.id, actorEmail: actor.email });
+      await testDispatchCalendarConnection({ actorId: actor.id, actorUserId: assertActorUserId(actor.id) });
       return res.redirect(303, `${BASE}/ms365-calendar?notice=calendar-tested`);
     } catch (error) {
       if (error instanceof TypeError) {
@@ -358,7 +359,7 @@ export function createBookingIntegrationSettingsRouter(options: Options): Router
     try {
       const actor = res.locals.integrationSettingsActor as { id: string; email: string };
       const enabled = req.body?.enabled === "on";
-      await setDispatchCalendarEnabled({ enabled, actorId: actor.id, actorEmail: actor.email });
+      await setDispatchCalendarEnabled({ enabled, actorId: actor.id, actorUserId: assertActorUserId(actor.id) });
       return res.redirect(303, `${BASE}/ms365-calendar?notice=${enabled ? "calendar-enabled" : "calendar-disabled"}`);
     } catch (error) {
       if (error instanceof TypeError) {
@@ -375,7 +376,7 @@ export function createBookingIntegrationSettingsRouter(options: Options): Router
         clientId: String(req.body?.clientId ?? ""),
         clientSecret: String(req.body?.clientSecret ?? ""),
         actorId: actor.id,
-        actorEmail: actor.email
+        actorUserId: assertActorUserId(actor.id)
       });
       return res.redirect(303, `${BASE}/google-driver-calendar?notice=driver-google-saved`);
     } catch (error) {
@@ -391,7 +392,7 @@ export function createBookingIntegrationSettingsRouter(options: Options): Router
     try {
       const actor = res.locals.integrationSettingsActor as { id: string; email: string };
       const enabled = req.body?.enabled === "on";
-      await setDriverGoogleCalendarEnabled({ enabled, actorId: actor.id, actorEmail: actor.email });
+      await setDriverGoogleCalendarEnabled({ enabled, actorId: actor.id, actorUserId: assertActorUserId(actor.id) });
       return res.redirect(303, `${BASE}/google-driver-calendar?notice=${enabled ? "driver-google-enabled" : "driver-google-disabled"}`);
     } catch (error) {
       if (error instanceof TypeError) return res.redirect(303, `${BASE}/google-driver-calendar?notice=driver-google-not-ready`);

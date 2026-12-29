@@ -171,7 +171,7 @@
         <dl class="new-booking-reference">
           <div><dt>Booking ID</dt><dd data-booking-id><%= booking.reference %></dd></div>
           <div><dt>Created</dt><dd data-booking-created><%= createdAtDisplay %> (<%= serviceTimezone %>)</dd></div>
-          <div><dt>Created by</dt><dd data-booking-created-by><%= booking.createdByEmail || "Not recorded" %></dd></div>
+          <div><dt>Created by</dt><dd data-booking-created-by><%= booking.createdByLabel || "Not recorded" %></dd></div>
           <div><dt>Status</dt><dd><%- include("../../partials/booking-status-label", { status: booking.status, driverName: booking.driverName }) %></dd></div>
           <div><dt>Payment status</dt><dd><%- include("../../partials/booking-payment-rail", { indicator: booking.paymentIndicator }) %><%= booking.paymentStatus || "scheduled" %></dd></div>
         </dl>
@@ -237,7 +237,7 @@
                 <%= formatEuropeanDate(change.previousDate) %> <%= format24HourTime(change.previousTime) %> → <%= formatEuropeanDate(change.newDate) %> <%= format24HourTime(change.newTime) %>:
                 <%= { unchanged: "price unchanged", amended: "fare amended", "manual-settlement": "paid, settle the difference manually", "review-required": "price needs review" }[change.outcome] || change.outcome %>
                 <% if (change.priceDifference && difference !== 0) { %>(difference <%= difference < 0 ? "-" : "+" %>£<%= Math.abs(difference).toFixed(2) %>)<% } %>
-                — <%= change.reason %> (<%= change.actorEmail %>, <%= formatEuropeanDateTime(change.createdAt, serviceTimezone) %>)
+                — <%= change.reason %> (<%= change.actorLabel %>, <%= formatEuropeanDateTime(change.createdAt, serviceTimezone) %>)
               </li>
             <% }) %>
           </ol>
@@ -301,7 +301,7 @@
       <section class="panel rm-card new-booking-block" aria-labelledby="detail-fare-title">
         <h2 id="detail-fare-title">5. Fare and itemized breakdown (saved snapshot)</h2>
         <% if (booking.price) { %>
-          <p class="form-hint">Quoted <%= booking.price.createdAt ? formatEuropeanDateTime(booking.price.createdAt, serviceTimezone) : "" %> by <%= booking.price.createdByEmail %> using Fare Settings version <%= booking.price.fareSettingsVersion ?? "unavailable" %>. Later configuration edits do not change this snapshot.</p>
+          <p class="form-hint">Quoted <%= booking.price.createdAt ? formatEuropeanDateTime(booking.price.createdAt, serviceTimezone) : "" %> by <%= booking.price.createdByLabel %> using Fare Settings version <%= booking.price.fareSettingsVersion ?? "unavailable" %>. Later configuration edits do not change this snapshot.</p>
           <%- include("../../partials/booking-price-breakdown", { price: { status: booking.price.status, total: booking.price.total, lines: booking.price.lines } }) %>
           <% if (canManageBooking && booking.price.status === "complete" && booking.paymentStatus !== "paid" && booking.paymentStatus !== "refunded" && booking.status !== "Completed" && booking.status !== "Cancelled" && booking.status !== "No Show") { %>
             <form class="form-grid" method="post" action="/bookings/<%= encodeURIComponent(booking.id) %>/amend-fare" data-amend-fare-form>
@@ -345,7 +345,7 @@
                 <tr>
                   <td><%= entry.occurredAt %></td>
                   <td><%= entry.eventType %></td>
-                  <td><%= entry.actorEmail %></td>
+                  <td><%= entry.actorLabel %></td>
                   <td><%= entry.summary %></td>
                 </tr>
               <% }) %>
