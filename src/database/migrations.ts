@@ -3273,9 +3273,20 @@ export const MIGRATIONS: Migration[] = [
 
       -- Bookings cancelled by the payment-expiry job before this migration: reconstruct the cancellation moment.
       -- Those whose pickup has passed are treated as already handled; future ones stay pinned for the dispatcher.
+      -- booking_status_audit.changed_at, service_date and service_time are TEXT: parse them defensively so an
+      -- unparsable legacy value falls back instead of aborting the migration.
+      CREATE FUNCTION pg_temp.rm_try_timestamptz(value text) RETURNS timestamptz
+      LANGUAGE plpgsql IMMUTABLE AS $fn$
+      BEGIN
+        RETURN value::timestamptz;
+      EXCEPTION WHEN OTHERS THEN
+        RETURN NULL;
+      END
+      $fn$;
+
       UPDATE customer_bookings b
          SET payment_expiry_cancelled_at = COALESCE((
-               SELECT max(a.changed_at) FROM booking_status_audit a
+               SELECT max(pg_temp.rm_try_timestamptz(a.changed_at)) FROM booking_status_audit a
                 WHERE a.booking_id = b.id AND a.new_status = 'Cancelled'
                   AND (a.actor_user_id IS NULL OR a.actor_user_id = 'booking-integrations')
              ), CURRENT_TIMESTAMP)
@@ -3285,8 +3296,8 @@ export const MIGRATIONS: Migration[] = [
          SET payment_expiry_dismissed_at = CURRENT_TIMESTAMP,
              payment_expiry_dismissed_by = 'migration'
        WHERE payment_expiry_cancelled_at IS NOT NULL AND payment_expiry_dismissed_at IS NULL
-         AND ((service_date::date + COALESCE(service_time, '00:00')::time)
-               AT TIME ZONE COALESCE(service_timezone, 'Europe/London')) <= CURRENT_TIMESTAMP;
+         AND pg_temp.rm_try_timestamptz(service_date || ' ' || COALESCE(service_time, '00:00')
+               || ' ' || COALESCE(service_timezone, 'Europe/London')) <= CURRENT_TIMESTAMP;
 
       CREATE INDEX IF NOT EXISTS idx_customer_bookings_payment_expiry_pending
         ON customer_bookings (payment_expiry_cancelled_at)
