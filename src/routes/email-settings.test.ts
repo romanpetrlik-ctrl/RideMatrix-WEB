@@ -13,7 +13,7 @@ const template: EmailTemplate = {
   subjectTemplate: "Payment for {{reference}}",
   bodyTemplate: "Pay here: {{paymentUrl}}",
   updatedAt: null,
-  updatedByEmail: null
+  updatedByLabel: null
 };
 const settings = {
   enabled: false,
@@ -24,7 +24,7 @@ const settings = {
   verifiedDeliveryMode: null,
   deliveryTested: false,
   updatedAt: "2030-01-01T00:00:00Z",
-  updatedByEmail: null
+  updatedByLabel: null
 };
 
 function sessionFor(roles: string[]): SessionAccount {

@@ -1,4 +1,5 @@
 import type { PoolClient } from "pg";
+import { assertActorUserId, resolveActorLabels, resolveActorLabel } from "./actor-reference";
 import { randomUUID } from "node:crypto";
 import { query } from "../database/connection";
 import { formatEuropeanServiceDateTime } from "./date-time-format";
@@ -94,14 +95,14 @@ export type WhatsAppEventSetting = {
   templateLanguage: string;
   includeOperatorDetails: boolean;
   updatedAt: string | null;
-  updatedByEmail: string | null;
+  updatedByLabel: string | null;
 };
 
 export type SendableWhatsAppEventSetting = WhatsAppEventSetting & { templateName: string };
 export type WhatsAppMessagingSwitch = {
   enabled: boolean;
   updatedAt: string;
-  updatedByEmail: string | null;
+  updatedByLabel: string | null;
 };
 
 const TEMPLATE_NAME_PATTERN = /^[a-z0-9_]{1,512}$/;
@@ -172,10 +173,11 @@ type SettingRow = {
   template_language: string;
   include_operator_details: boolean;
   updated_at: string | null;
+  updated_by_user_id: string | null;
   updated_by_email: string | null;
 };
 
-function mapSetting(row: SettingRow): WhatsAppEventSetting {
+function mapSetting(row: SettingRow, labelOf: (row: SettingRow) => string | null): WhatsAppEventSetting {
   return {
     eventType: row.event_type,
     enabled: row.enabled,
@@ -183,16 +185,24 @@ function mapSetting(row: SettingRow): WhatsAppEventSetting {
     templateLanguage: row.template_language,
     includeOperatorDetails: row.include_operator_details,
     updatedAt: row.updated_at,
-    updatedByEmail: row.updated_by_email
+    updatedByLabel: labelOf(row)
   };
+}
+
+async function settingLabeller(rows: SettingRow[]): Promise<(row: SettingRow) => string | null> {
+  const resolve = await resolveActorLabels(rows.map((row) => ({ userId: row.updated_by_user_id, legacyEmail: row.updated_by_email })));
+  return (row) => row.updated_by_user_id || row.updated_by_email
+    ? resolve({ userId: row.updated_by_user_id, legacyEmail: row.updated_by_email })
+    : null;
 }
 
 export async function listWhatsAppBookingNotificationSettings(client?: PoolClient): Promise<WhatsAppEventSetting[]> {
   const result = await runQuery<SettingRow>(client,
-    `SELECT event_type, enabled, template_name, template_language, include_operator_details, updated_at, updated_by_email
+    `SELECT event_type, enabled, template_name, template_language, include_operator_details, updated_at, updated_by_user_id, updated_by_email
        FROM whatsapp_booking_notification_settings`
   );
-  const byType = new Map(result.rows.map((row) => [row.event_type, mapSetting(row)]));
+  const labelOf = await settingLabeller(result.rows);
+  const byType = new Map(result.rows.map((row) => [row.event_type, mapSetting(row, labelOf)]));
   return WHATSAPP_BOOKING_EVENTS.map((event) => byType.get(event.type) ?? {
     eventType: event.type,
     enabled: false,
@@ -200,43 +210,51 @@ export async function listWhatsAppBookingNotificationSettings(client?: PoolClien
     templateLanguage: "en_GB",
     includeOperatorDetails: false,
     updatedAt: null,
-    updatedByEmail: null
+    updatedByLabel: null
   });
+}
+
+async function switchLabel(row: { updated_by_user_id: string | null; updated_by_email: string | null }): Promise<string | null> {
+  return row.updated_by_user_id || row.updated_by_email
+    ? resolveActorLabel({ userId: row.updated_by_user_id, legacyEmail: row.updated_by_email })
+    : null;
 }
 
 export async function getWhatsAppMessagingSwitch(client?: PoolClient): Promise<WhatsAppMessagingSwitch> {
   const result = await runQuery<{
     enabled: boolean;
     updated_at: string;
+    updated_by_user_id: string | null;
     updated_by_email: string | null;
   }>(client,
-  `SELECT enabled, updated_at, updated_by_email
+  `SELECT enabled, updated_at, updated_by_user_id, updated_by_email
      FROM whatsapp_messaging_settings WHERE id = 1`);
   const row = result.rows[0];
   if (!row) throw new Error("WhatsApp messaging switch has not been initialized.");
-  return { enabled: row.enabled, updatedAt: row.updated_at, updatedByEmail: row.updated_by_email };
+  return { enabled: row.enabled, updatedAt: row.updated_at, updatedByLabel: await switchLabel(row) };
 }
 
 export async function saveWhatsAppMessagingSwitch(input: {
   enabled: boolean;
   actorId: string;
-  actorEmail: string;
+  actorUserId: string;
 }): Promise<WhatsAppMessagingSwitch> {
   const result = await query<{
     enabled: boolean;
     updated_at: string;
+    updated_by_user_id: string | null;
     updated_by_email: string | null;
   }>(
     `UPDATE whatsapp_messaging_settings
         SET enabled = $1, updated_at = CURRENT_TIMESTAMP,
-            updated_by_account_id = $2, updated_by_email = $3
+            updated_by_account_id = $2, updated_by_user_id = $3
       WHERE id = 1
-      RETURNING enabled, updated_at, updated_by_email`,
-    [input.enabled, input.actorId, input.actorEmail]
+      RETURNING enabled, updated_at, updated_by_user_id, updated_by_email`,
+    [input.enabled, input.actorId, assertActorUserId(input.actorUserId)]
   );
   const row = result.rows[0];
   if (!row) throw new Error("WhatsApp messaging switch has not been initialized.");
-  return { enabled: row.enabled, updatedAt: row.updated_at, updatedByEmail: row.updated_by_email };
+  return { enabled: row.enabled, updatedAt: row.updated_at, updatedByLabel: await switchLabel(row) };
 }
 
 export async function getWhatsAppBookingNotificationSetting(eventType: string, client?: PoolClient): Promise<WhatsAppEventSetting | null> {
@@ -252,20 +270,20 @@ export async function saveWhatsAppBookingNotificationSetting(input: {
   templateLanguage: string;
   includeOperatorDetails?: boolean;
   actorId: string;
-  actorEmail: string;
+  actorUserId: string;
 }): Promise<WhatsAppEventSetting> {
   const valid = validateWhatsAppEventSetting(input);
   const result = await query<SettingRow>(
     `UPDATE whatsapp_booking_notification_settings
         SET enabled = $2, template_name = $3, template_language = $4, include_operator_details = $5,
-            updated_by_account_id = $6, updated_by_email = $7, updated_at = CURRENT_TIMESTAMP
+            updated_by_account_id = $6, updated_by_user_id = $7, updated_at = CURRENT_TIMESTAMP
       WHERE event_type = $1
-      RETURNING event_type, enabled, template_name, template_language, include_operator_details, updated_at, updated_by_email`,
-    [input.eventType, valid.enabled, valid.templateName, valid.templateLanguage, input.includeOperatorDetails, input.actorId, input.actorEmail]
+      RETURNING event_type, enabled, template_name, template_language, include_operator_details, updated_at, updated_by_user_id, updated_by_email`,
+    [input.eventType, valid.enabled, valid.templateName, valid.templateLanguage, input.includeOperatorDetails, input.actorId, assertActorUserId(input.actorUserId)]
   );
   const row = result.rows[0];
   if (!row) throw new Error("WhatsApp booking notification settings have not been initialized.");
-  return mapSetting(row);
+  return mapSetting(row, await settingLabeller([row]));
 }
 
 export async function loadSendableWhatsAppSettings(client?: PoolClient): Promise<Map<WhatsAppBookingEventType, SendableWhatsAppEventSetting>> {

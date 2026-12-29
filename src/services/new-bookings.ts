@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type pg from "pg";
 import { query, withTransaction } from "../database/connection";
+import { optionalActorUserId, resolveActorLabels } from "./actor-reference";
 import { airportFeeStore, type AirportFeeRecord } from "./airport-fees";
 import { createGoogleRoutesProvider, type BookingRoute, type BookingRouteProvider } from "./booking-routing";
 import { isServiceTimeChangeable } from "./booking-schedule";
@@ -968,7 +969,7 @@ async function persistBookingLeg(
   await client.query(
     `INSERT INTO customer_bookings (
        id, customer_id, reference, service_date, pickup, dropoff, status, created_at,
-       total_fare_amount, service_time, service_timezone, created_by_account_id, created_by_email,
+       total_fare_amount, service_time, service_timezone, created_by_account_id, created_by_user_id,
        booking_manager_name, booking_manager_phone, booking_manager_email, passenger_is_booking_manager,
        passenger_name, passenger_phone, adults, children, sports_equipment, xl_baggage, l_baggage,
        cabin_hand_bags, backpacks, child_seat_required, booster_required, price_status,
@@ -978,7 +979,7 @@ async function persistBookingLeg(
      ) VALUES ($1,$2,$3,$4,$5,$6,'New',$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43)`,
     [
       id, customerId, reference, journey.serviceDate, journey.stops.pickup.label, journey.stops.dropoff.label, createdAt,
-      price.total, journey.serviceTime, SERVICE_TIMEZONE, actorAccountId, actor.email,
+      price.total, journey.serviceTime, SERVICE_TIMEZONE, actorAccountId, optionalActorUserId(actorAccountId),
       booking.managerName, booking.managerPhone, booking.managerEmail || null, booking.passengerIsManager,
       booking.passengerName, booking.passengerPhone, booking.counts.adults, booking.counts.children,
       booking.counts.sportsEquipment, booking.counts.xlBaggage, booking.counts.lBaggage,
@@ -1005,13 +1006,13 @@ async function persistBookingLeg(
   }
   await client.query(
     `INSERT INTO booking_price_snapshots (id, booking_id, status, total_amount, fare_settings_version, inputs, route,
-       calculation, unresolved_acknowledged, created_at, created_by_account_id, created_by_email)
+       calculation, unresolved_acknowledged,        created_at, created_by_account_id, created_by_user_id)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
     [
       snapshotId, id, price.status, price.total, price.fareSettingsVersion,
       JSON.stringify(journey.pricingInputs), JSON.stringify(routeForSnapshot(route)),
       JSON.stringify({ unresolvedCount: price.unresolvedCount, method: "booking-pricing-v2", roadChargeSchedules: quote.roadChargeSchedules }),
-      price.status === "incomplete", createdAt, actorAccountId, actor.email
+             price.status === "incomplete", createdAt, actorAccountId, optionalActorUserId(actorAccountId)
     ]
   );
   for (const [position, line] of price.lines.entries()) {
@@ -1037,11 +1038,11 @@ async function persistBookingLeg(
     await client.query(
       `INSERT INTO booking_delivery_outbox (
          id, booking_id, event_type, event_key, recipient_type, channel,
-         recipient_name, recipient_contact, payload, created_by_account_id, created_by_email
+         recipient_name, recipient_contact, payload,          created_by_account_id, created_by_user_id
        ) VALUES ($1,$2,'booking_received','','lead_passenger','email',$3,$4,$5::jsonb,$6,$7)
        ON CONFLICT (booking_id, event_type, event_key, recipient_type, channel, recipient_contact) DO NOTHING`,
       [randomUUID(), id, booking.passengerName, notificationEmail.trim(),
-        JSON.stringify(payload), actorAccountId, actor.email]
+                 JSON.stringify(payload), actorAccountId, optionalActorUserId(actorAccountId)]
     );
   }
   return { id, reference };
@@ -1081,9 +1082,9 @@ export async function createNewBooking(
     const journeyGroupId = booking.returnJourney ? randomUUID() : null;
     if (journeyGroupId) {
       await client.query(
-        `INSERT INTO booking_journey_groups (id, created_at, created_by_account_id, created_by_email)
+        `INSERT INTO booking_journey_groups (id, created_at,         created_by_account_id, created_by_user_id)
          VALUES ($1,$2,$3,$4)`,
-        [journeyGroupId, createdAt, actorAccountId, actor.email]
+                [journeyGroupId, createdAt, actorAccountId, optionalActorUserId(actorAccountId)]
       );
     }
     const outbound = await persistBookingLeg(
@@ -1138,7 +1139,7 @@ export async function createNewBooking(
         await client.query(
           `INSERT INTO booking_delivery_outbox (
              id, booking_id, event_type, event_key, recipient_type, channel,
-             recipient_name, recipient_contact, payload, created_by_account_id, created_by_email
+             recipient_name, recipient_contact, payload,              created_by_account_id, created_by_user_id
            ) VALUES ($1,$2,'online_request_alert','','staff_alert','email',$3,$4,$5::jsonb,NULL,NULL)
            ON CONFLICT (booking_id, event_type, event_key, recipient_type, channel, recipient_contact) DO NOTHING`,
           [randomUUID(), outbound.id, "Online booking alert", alertEmail, JSON.stringify(alertPayload)]
@@ -1163,7 +1164,7 @@ export type SavedServiceTimeChange = {
   outcome: string;
   priceDifference: string | null;
   reason: string;
-  actorEmail: string;
+  actorLabel: string;
   createdAt: string;
 };
 
@@ -1174,7 +1175,7 @@ export type SavedNewBooking = {
   customerId: string;
   reference: string;
   createdAt: string;
-  createdByEmail: string | null;
+  createdByLabel: string | null;
   serviceDate: string;
   serviceTime: string | null;
   serviceTimezone: string | null;
@@ -1205,7 +1206,7 @@ export type SavedNewBooking = {
     fareSettingsVersion: number | null;
     route: BookingRoute | (Record<string, unknown> & { status: string });
     createdAt: string;
-    createdByEmail: string;
+    createdByLabel: string;
     lines: PriceLine[];
   };
 };
@@ -1235,10 +1236,10 @@ export async function getNewBooking(id: string): Promise<SavedNewBooking | null>
     query<{
       previous_service_date: string; previous_service_time: string | null; new_service_date: string;
       new_service_time: string; price_outcome: string; price_difference: string | null; reason: string;
-      actor_email: string; created_at: Date | string;
+      actor_user_id: string | null; actor_email: string | null; created_at: Date | string;
     }>(
       `SELECT previous_service_date, previous_service_time, new_service_date, new_service_time, price_outcome,
-              price_difference, reason, actor_email, created_at
+              price_difference, reason, actor_user_id, actor_email, created_at
          FROM booking_service_time_changes WHERE booking_id = $1 ORDER BY id DESC`,
       [id]
     )
@@ -1248,12 +1249,19 @@ export async function getNewBooking(id: string): Promise<SavedNewBooking | null>
     ? (await query(`SELECT * FROM booking_price_line_items WHERE snapshot_id = $1 ORDER BY position`, [snapshot.id])).rows
     : [];
   const adjustments = adjustmentsResult.rows;
+  const actorLabel = await resolveActorLabels([
+    { userId: row.created_by_user_id, legacyEmail: row.created_by_email },
+    ...(snapshot ? [{ userId: snapshot.created_by_user_id, legacyEmail: snapshot.created_by_email }] : []),
+    ...serviceTimeChangesResult.rows.map((change) => ({ userId: change.actor_user_id, legacyEmail: change.actor_email }))
+  ]);
   return {
     id: row.id,
     customerId: row.customer_id,
     reference: row.reference,
     createdAt: row.created_at,
-    createdByEmail: row.created_by_email,
+    createdByLabel: row.created_by_user_id || row.created_by_email
+      ? actorLabel({ userId: row.created_by_user_id, legacyEmail: row.created_by_email })
+      : null,
     serviceDate: row.service_date,
     serviceTime: row.service_time,
     serviceTimezone: row.service_timezone,
@@ -1268,7 +1276,7 @@ export async function getNewBooking(id: string): Promise<SavedNewBooking | null>
       outcome: change.price_outcome,
       priceDifference: amountText(change.price_difference),
       reason: change.reason,
-      actorEmail: change.actor_email,
+      actorLabel: actorLabel({ userId: change.actor_user_id, legacyEmail: change.actor_email }),
       createdAt: new Date(change.created_at).toISOString()
     })),
     driverName: row.driver_name,
@@ -1319,7 +1327,7 @@ export async function getNewBooking(id: string): Promise<SavedNewBooking | null>
       fareSettingsVersion: snapshot.fare_settings_version,
       route: snapshot.route,
       createdAt: new Date(snapshot.created_at).toISOString(),
-      createdByEmail: snapshot.created_by_email,
+      createdByLabel: actorLabel({ userId: snapshot.created_by_user_id, legacyEmail: snapshot.created_by_email }),
       lines: [
         ...lines.map((line) => ({
           type: line.line_type,

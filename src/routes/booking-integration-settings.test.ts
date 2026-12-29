@@ -20,7 +20,7 @@ const dispatchCalendar: MicrosoftDispatchCalendarSettings = {
   encryptionAvailable: true,
   source: "database",
   updatedAt: "2030-01-01T00:00:00Z",
-  updatedByEmail: null
+  updatedByLabel: null
 };
 
 function sessionFor(roles: string[]): SessionAccount {
@@ -37,14 +37,14 @@ function createServer(session: SessionAccount, overrides: Record<string, unknown
     appTitle: "Integration Settings Test",
     loadSession: async () => session,
     getSmsSettings: async () => ({
-      enabled: false, sender: "RideMatrix", hasApiKey: false, statuses: [], updatedAt: null, updatedByEmail: null
+      enabled: false, sender: "RideMatrix", hasApiKey: false, statuses: [], updatedAt: null, updatedByLabel: null
     }),
     getBookingSettings: async () => ({
       minimumOnlineNoticeHours: 12,
       onlineRequestAlertEmail: null,
       googleReviewUrl: null,
       updatedAt: "2030-01-01T00:00:00Z",
-      updatedByEmail: null
+      updatedByLabel: null
     }),
     getStripeSummary: async () => ({
       enabled: false,
@@ -55,7 +55,7 @@ function createServer(session: SessionAccount, overrides: Record<string, unknown
       publicUrlConfigured: false,
       verifiedMode: null,
       updatedAt: null,
-      updatedByEmail: null
+      updatedByLabel: null
     }),
     getEmailSettings: async () => ({
       enabled: false,
@@ -66,14 +66,14 @@ function createServer(session: SessionAccount, overrides: Record<string, unknown
       verifiedDeliveryMode: null,
       deliveryTested: false,
       updatedAt: "2030-01-01T00:00:00Z",
-      updatedByEmail: null
+      updatedByLabel: null
     }),
     getDispatchCalendarSettings: async () => dispatchCalendar,
     getDriverGoogleSettings: async () => ({
       clientId: "", clientSecretSaved: false, configured: false, enabled: false,
-      encryptionAvailable: true, updatedAt: null, updatedByEmail: null
+      encryptionAvailable: true, updatedAt: null, updatedByLabel: null
     }),
-    getCompaniesHouseSettings: async () => ({ hasApiKey: false, updatedAt: null, updatedByEmail: null }),
+    getCompaniesHouseSettings: async () => ({ hasApiKey: false, updatedAt: null, updatedByLabel: null }),
     ...overrides
   }));
   return app.listen(0);
@@ -218,7 +218,7 @@ test("Microsoft dispatch calendar credentials require CSRF and are passed to the
   });
   assert.equal(saved?.tenantId, "tenant-a");
   assert.equal(saved?.calendarId, "calendar-a");
-  assert.equal(saved?.actorEmail, "settings@example.test");
+  assert.equal(saved?.actorUserId, "superuser-1");
 });
 
 test("Microsoft calendar connection test and enable actions are CSRF protected", async () => {

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { getPool, withTransaction } from "../database/connection";
+import { assertActorUserId } from "./actor-reference";
 import { recordBookingCustomerChanges } from "./booking-change-notifications";
 
 type Queryable = Pool | PoolClient;
@@ -615,11 +616,6 @@ export async function assignBookingWithLicensing(input: {
     };
     const assignedAt = new Date().toISOString();
     const previousStatus = booking.rows[0].status;
-    const actor = await runner.query<{ email: string }>(
-      "SELECT email FROM users WHERE id::text = $1",
-      [input.actorId]
-    );
-    const actorEmail = actor.rows[0]?.email || input.actorId;
     const vehicleId = vehicleLicense.rows[0].vehicle_id;
     const vehicleLicenseBadge = vehicleLicense.rows[0].vehicle_license_badge ?? null;
     await runner.query(
@@ -663,9 +659,9 @@ export async function assignBookingWithLicensing(input: {
     if (previousStatus !== "Driver assigned") {
       await runner.query(
         `INSERT INTO booking_status_audit
-          (id, booking_id, previous_status, new_status, reason, actor_user_id, actor_user_email, changed_at)
-         VALUES ($1,$2,$3,'Driver assigned',NULL,$4,$5,$6)`,
-        [randomUUID(), input.bookingId, previousStatus, input.actorId, actorEmail, assignedAt]
+          (id, booking_id, previous_status, new_status, reason, actor_user_id, changed_at)
+         VALUES ($1,$2,$3,'Driver assigned',NULL,$4,$5)`,
+        [randomUUID(), input.bookingId, previousStatus, assertActorUserId(input.actorId), assignedAt]
       );
     }
     const changes: Array<{ field: "Booking status" | "Driver" | "Vehicle"; from: string | null; to: string | null }> = [];
@@ -689,7 +685,6 @@ export async function assignBookingWithLicensing(input: {
     await recordBookingCustomerChanges(runner, {
       bookingId: input.bookingId,
       actorId: input.actorId,
-      actorEmail,
       source: input.source || "dispatch",
       changes
     });
@@ -733,10 +728,6 @@ export async function unassignBookingVehicle(input: {
       "SELECT status FROM customer_bookings WHERE id = $1",
       [input.bookingId]
     );
-    const actor = await runner.query<{ email: string }>(
-      "SELECT email FROM users WHERE id::text = $1",
-      [input.actorId]
-    );
     const unassignedAt = new Date().toISOString();
     await runner.query(
       `UPDATE customer_bookings
@@ -764,10 +755,10 @@ export async function unassignBookingVehicle(input: {
       );
       await runner.query(
         `INSERT INTO booking_status_audit
-          (id, booking_id, previous_status, new_status, reason, actor_user_id, actor_user_email, changed_at)
-         VALUES ($1,$2,'Driver assigned','Accepted',$3,$4,$5,$6)`,
+          (id, booking_id, previous_status, new_status, reason, actor_user_id, changed_at)
+         VALUES ($1,$2,'Driver assigned','Accepted',$3,$4,$5)`,
         [randomUUID(), input.bookingId, input.reason?.trim() || "Driver assignment removed.",
-          input.actorId, actor.rows[0]?.email || input.actorId, unassignedAt]
+          assertActorUserId(input.actorId), unassignedAt]
       );
     }
     if (!input.source?.startsWith("booking-status-")) {
@@ -789,11 +780,9 @@ export async function unassignBookingVehicle(input: {
       if (bookingState.rows[0]?.status === "Driver assigned") {
         changes.push({ field: "Booking status", from: "Driver assigned", to: "Accepted" });
       }
-      const actorEmail = actor.rows[0]?.email || input.actorId;
       await recordBookingCustomerChanges(runner, {
         bookingId: input.bookingId,
         actorId: input.actorId,
-        actorEmail,
         source: input.source || "dispatch",
         changes
       });

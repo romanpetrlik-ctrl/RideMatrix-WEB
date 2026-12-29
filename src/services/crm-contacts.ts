@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { query, withTransaction } from "../database/connection";
 import { createSmtpTransport } from "./booking-delivery";
 import { getStoredEmailDeliveryConfig, type EmailDeliveryMode } from "./email-templates";
+import { optionalActorUserId } from "./actor-reference";
 import { createCustomer, normalizeCustomerEmail } from "./customers";
 import { normalizePhoneToE164 } from "./phone-numbers";
 
@@ -136,7 +137,7 @@ export function parseContactsCsv(content: string): { rows: ContactCsvRow[]; prob
 export async function importCrmContacts(input: {
   csvContent: string;
   filename: string;
-  actorEmail: string;
+  actorUserId: string | null;
 }): Promise<ContactImportSummary & { missingColumns: string[] }> {
   const parsed = parseContactsCsv(input.csvContent);
   if (parsed.missingColumns.length) {
@@ -154,11 +155,11 @@ export async function importCrmContacts(input: {
       }
       seen.add(row.email);
       const result = await client.query(
-        `INSERT INTO crm_contacts (given_name, surname, email, phone, unsubscribe_token, import_filename, created_by_email)
+        `INSERT INTO crm_contacts (given_name, surname, email, phone, unsubscribe_token, import_filename, created_by_user_id)
          VALUES ($1,$2,$3,$4,$5,$6,$7)
          ON CONFLICT (email) DO NOTHING`,
         [row.givenName, row.surname, row.email, row.phone, randomBytes(24).toString("hex"),
-          input.filename.slice(0, 200), input.actorEmail]
+          input.filename.slice(0, 200), optionalActorUserId(input.actorUserId)]
       );
       if (result.rowCount) imported += 1;
       else duplicates += 1;
@@ -204,7 +205,7 @@ export type TransferResult =
  * Converts a contact into a registered customer. When an active customer already has the contact's e-mail, that
  * customer is linked instead of creating a duplicate.
  */
-export async function transferCrmContact(input: { contactId: string; actorEmail: string }): Promise<TransferResult> {
+export async function transferCrmContact(input: { contactId: string; actorUserId: string | null }): Promise<TransferResult> {
   return withTransaction(async (client) => {
     const found = await client.query<Parameters<typeof mapContact>[0]>(
       `SELECT id, given_name, surname, email, phone, status, transferred_customer_id, created_at
@@ -226,7 +227,7 @@ export async function transferCrmContact(input: { contactId: string; actorEmail:
       surname: contact.surname,
       email: contact.email,
       phone: contact.phone,
-      notes: `Transferred from the CRM contact list by ${input.actorEmail}.`
+      notes: "Transferred from the CRM contact list."
     }, client)).id;
 
     await client.query(
@@ -263,7 +264,7 @@ export async function sendCrmCampaign(input: {
   subject: string;
   body: string;
   contactIds: string[];
-  actorEmail: string;
+  actorUserId: string | null;
 }): Promise<CampaignResult> {
   const subject = input.subject.trim().replace(/[\r\n]+/g, " ");
   const body = input.body.trim();
@@ -292,8 +293,8 @@ export async function sendCrmCampaign(input: {
 
   const campaignId = randomUUID();
   await query(
-    `INSERT INTO crm_campaigns (id, subject, body, created_by_email) VALUES ($1,$2,$3,$4)`,
-    [campaignId, subject, body, input.actorEmail]
+    `INSERT INTO crm_campaigns (id, subject, body, created_by_user_id) VALUES ($1,$2,$3,$4)`,
+    [campaignId, subject, body, optionalActorUserId(input.actorUserId)]
   );
 
   const transporter = createSmtpTransport(config);

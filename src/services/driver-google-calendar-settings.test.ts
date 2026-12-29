@@ -8,7 +8,7 @@ test("Google driver calendar client ID with spaces is rejected before any databa
       clientId: "bad id",
       clientSecret: "secret",
       actorId: "actor-1",
-      actorEmail: "admin@example.test"
+      actorUserId: "admin-1"
     }),
     (error: Error) => error instanceof TypeError && /client ID/.test(error.message)
   );

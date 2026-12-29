@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { parsePhoneNumberFromString } from "libphonenumber-js";
 import { query, withTransaction } from "../database/connection";
 import { recordAuditEvent } from "./audit-log";
+import { optionalActorUserId } from "./actor-reference";
 import { BOOKING_LIVE_STATUSES, changeBookingStatus, type BookingLiveStatus } from "./booking-dashboard";
 import { loadSendableWhatsAppSettings } from "./whatsapp-booking-notifications";
 import { enqueueSmsLiveStatus } from "./firetext-sms";
@@ -261,7 +262,6 @@ export async function saveDriverWhatsAppSettings(input: {
 export async function updateDriverBookingStatus(input: {
   bookingId: string;
   driverId: string;
-  actorEmail: string;
   status: BookingLiveStatus;
   extrasDescription?: string;
   extrasAmount?: string;
@@ -358,15 +358,15 @@ export async function updateDriverBookingStatus(input: {
     const eventId = randomUUID();
     await client.query(
       `INSERT INTO booking_live_status_audit
-        (id, booking_id, previous_status, new_status, details, actor_user_id, actor_email, occurred_at)
-       VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8)`,
-      [eventId, input.bookingId, current.live_status, input.status, JSON.stringify(details), input.driverId, input.actorEmail, occurredAt]
+        (id, booking_id, previous_status, new_status, details,         actor_user_id, occurred_at)
+               VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7)`,
+              [eventId, input.bookingId, current.live_status, input.status, JSON.stringify(details), input.driverId, occurredAt]
     );
     await recordAuditEvent(client, {
       category: "driver_ride",
       eventType: "live_status",
       summary: `Journey ${current.live_status ?? "Not started"} → ${input.status}`,
-      actorEmail: input.actorEmail,
+              actorUserId: optionalActorUserId(input.driverId),
       bookingId: input.bookingId,
       details,
       occurredAt: new Date(occurredAt)
@@ -390,7 +390,6 @@ export async function updateDriverBookingStatus(input: {
         status: "Completed",
         reason: "Ride finished by the driver.",
         actorId: input.driverId,
-        actorEmail: input.actorEmail,
         notifyCustomer: false
       }, client);
     }
@@ -525,7 +524,6 @@ export type DriverNoShowResult = "updated" | "not-found" | "not-changeable" | "n
 export async function reportDriverNoShow(input: {
   bookingId: string;
   driverId: string;
-  actorEmail: string;
   note: string;
   now?: Date;
 }): Promise<DriverNoShowResult> {
@@ -547,16 +545,15 @@ export async function reportDriverNoShow(input: {
       status: "No Show",
       reason: `Driver reported no show: ${note}`.slice(0, 500),
       actorId: input.driverId,
-      actorEmail: input.actorEmail,
       now: new Date(occurredAt)
     }, client);
     if (result !== "updated") return "not-changeable";
     await client.query(
       `INSERT INTO booking_live_status_audit
-        (id, booking_id, previous_status, new_status, details, actor_user_id, actor_email, occurred_at)
-       VALUES ($1,$2,$3,'No Show',$4::jsonb,$5,$6,$7)`,
+        (id, booking_id, previous_status, new_status, details, actor_user_id, occurred_at)
+       VALUES ($1,$2,$3,'No Show',$4::jsonb,$5,$6)`,
       [randomUUID(), input.bookingId, current.live_status, JSON.stringify({ driverNotes: note }),
-        input.driverId, input.actorEmail, occurredAt]
+        input.driverId, occurredAt]
     );
     await client.query("UPDATE customer_bookings SET driver_notes = $2 WHERE id = $1", [input.bookingId, note]);
     return "updated";

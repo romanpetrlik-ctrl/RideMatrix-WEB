@@ -16,7 +16,7 @@ before(async () => {
 
 after(async () => safeCleanupTestDatabase(context));
 
-const actor = { accountId: "history-test-user", email: "history@example.com" };
+const actor = { accountId: "history-test-user" };
 const descending = (from: number, length: number) => Array.from({ length }, (_, index) => from - index);
 
 test("fare settings history is limited and paginated in SQL without changing stored versions", async () => {
@@ -33,7 +33,8 @@ test("fare settings history is limited and paginated in SQL without changing sto
   assert.equal(snapshot.currentVersion, latestVersion);
   assert.equal(snapshot.historyTotal, 45);
   assert.deepEqual(snapshot.history.map((entry) => entry.version), descending(latestVersion, RECENT_CONFIGURATION_HISTORY_LIMIT));
-  assert.equal(snapshot.history[0].actorEmail, actor.email);
+  // The actor is not a seeded user, so the reference resolves to the former-user label.
+  assert.equal(snapshot.history[0].actorLabel, "Former user");
 
   const first = await fareSettingsStore.loadHistoryPage(1);
   assert.equal(first.perPage, CONFIGURATION_HISTORY_PER_PAGE);
@@ -56,11 +57,11 @@ test("fee schedule history pages are scheme-scoped and deterministic when timest
   assert.equal(seeded.historyTotal, 2);
   // Append-only rows written with one shared timestamp: ordering must still follow version.
   await query(
-    `INSERT INTO london_fee_schedule_versions (id, scheme, version, status, payload, actor_account_id, actor_email, created_at)
+    `INSERT INTO london_fee_schedule_versions (id, scheme, version, status, payload, actor_account_id, actor_user_id, created_at)
      SELECT 'history-test-' || n, scheme, n, status, payload, $2, $3, '2026-11-01T00:00:00Z'
        FROM london_fee_schedule_versions, generate_series(3, 25) AS n
       WHERE scheme = 'london-lez' AND version = $1`,
-    [seeded.currentVersion, actor.accountId, actor.email]
+    [seeded.currentVersion, actor.accountId, actor.accountId]
   );
 
   const snapshot = await londonFeeScheduleStore.load("london-lez");

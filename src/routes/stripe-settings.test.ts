@@ -17,7 +17,7 @@ const summary: StripeSettingsSummary = {
   publicUrlConfigured: true,
   verifiedMode: null,
   updatedAt: null,
-  updatedByEmail: null
+  updatedByLabel: null
 };
 
 function sessionFor(roles: string[]): SessionAccount {

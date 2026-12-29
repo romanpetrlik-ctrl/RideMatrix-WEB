@@ -94,7 +94,7 @@ async function createBookingAt(date: string, time: string) {
 function changeTo(bookingId: string, target: { date: string; time: string }, reason = "Customer phoned to move the pickup") {
   return changeBookingServiceTime({
     bookingId, serviceDate: target.date, serviceTime: target.time, reason,
-    actorAccountId: actor.accountId, actorEmail: actor.email,
+    actorAccountId: actor.accountId,
     dependencies: { computeRoute: repricedRoute }
   });
 }
@@ -197,7 +197,7 @@ test("moving a payment-link booking moves its payment window to the new pickup t
 
   const result = await changeBookingServiceTime({
     bookingId: saved.id, serviceDate: later.date, serviceTime: later.time, reason: "Customer phoned",
-    actorAccountId: actor.accountId, actorEmail: actor.email,
+    actorAccountId: actor.accountId,
     dependencies: { computeRoute: originalRoute }
   });
   assert.deepEqual(result, {

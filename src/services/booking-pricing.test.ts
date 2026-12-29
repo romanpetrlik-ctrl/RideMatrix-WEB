@@ -528,7 +528,7 @@ test("unknown postcodes keep potentially matching fixed fares unresolved", () =>
 });
 
 test("an active LEZ does not charge the default standard car, and fare discounts never reduce road charges", () => {
-  const schedule = applyRoadChargeActivation(roadChargeScheduleSeeds["london-lez"], { action: "enable", verifiedOn: "2026-11-19", sourcesConfirmed: true }, { accountId: "u", email: "a@example.com" }, new Date("2026-11-20T00:00:00Z"));
+  const schedule = applyRoadChargeActivation(roadChargeScheduleSeeds["london-lez"], { action: "enable", verifiedOn: "2026-11-19", sourcesConfirmed: true }, { accountId: "u" }, new Date("2026-11-20T00:00:00Z"));
   const roadChargeSchedules = { "london-lez": { scheme: "london-lez" as const, version: 3, status: "active", schedule } };
   const radius: RadiusLocationDiscountRule = {
     id: "radius-lhr", name: "Local radius", locations: [{ type: "airport", id: "rm-lhr" }], radiusMiles: "10", discountPercentage: "50",

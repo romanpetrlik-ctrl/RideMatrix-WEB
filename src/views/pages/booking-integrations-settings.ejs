@@ -25,7 +25,7 @@
       <% if (notice === "sms-saved") { %><section class="notice" role="status">SMS settings saved.</section><% } %>
       <% if (notice === "sms-test-sent") { %><section class="notice" role="status">Test SMS sent. Check the handset.</section><% } %>
       <% if (notice === "sms-test-failed") { %><section class="notice notice--critical" role="alert">Firetext did not accept the test SMS. Check the API key and sender.</section><% } %>
-      <% if (notice === "sms-invalid") { %><section class="notice notice--critical" role="alert">Check the SMS settings: each message must use valid placeholders and fit in 160 characters, and the sender is 1â€“11 letters, digits or spaces.</section><% } %>
+      <% if (notice === "sms-invalid") { %><section class="notice notice--critical" role="alert">Check the SMS settings: each message must use valid placeholders and fit in 160 characters, and the sender is 1–11 letters, digits or spaces.</section><% } %>
       <% if (notice === "sms-encryption-key-required") { %><section class="notice notice--critical" role="alert">Set STRIPE_CONFIG_ENCRYPTION_KEY on the server before saving the SMS API key.</section><% } %>
       <% if (notice === "companies-house-saved") { %><section class="notice" role="status">Companies House settings saved.</section><% } %>
       <% if (notice === "companies-house-invalid") { %><section class="notice notice--critical" role="alert">Enter the Companies House REST API key on one line without spaces (up to 200 characters), or leave it empty to keep the saved key.</section><% } %>
@@ -100,19 +100,19 @@
           </div>
           <button class="button" type="submit">Save review link</button>
         </form>
-        <p class="form-hint">Current value: <%= settings.googleReviewUrl ? "set" : "not set â€” review requests cannot be sent" %>.</p>
+        <p class="form-hint">Current value: <%= settings.googleReviewUrl ? "set" : "not set — review requests cannot be sent" %>.</p>
       </section>
       <% } %>
       <% if (section === "companies-house") { %>
       <section class="panel rm-card" aria-labelledby="companies-house-title">
         <h2 id="companies-house-title">Companies House</h2>
         <p>REST API key for looking up business customers' registered details. The key is stored encrypted and is never shown again.</p>
-        <p class="form-hint">Current value: <%= companiesHouse.hasApiKey ? `saved${companiesHouse.updatedAt ? ` (updated ${companiesHouse.updatedAt.slice(0, 10)}${companiesHouse.updatedByEmail ? ` by ${companiesHouse.updatedByEmail}` : ""})` : ""}` : "not set" %>.</p>
+        <p class="form-hint">Current value: <%= companiesHouse.hasApiKey ? `saved${companiesHouse.updatedAt ? ` (updated ${companiesHouse.updatedAt.slice(0, 10)}${companiesHouse.updatedByLabel ? ` by ${companiesHouse.updatedByLabel}` : ""})` : ""}` : "not set" %>.</p>
         <form method="post" action="/settings/booking-integrations/companies-house">
           <%- locals.csrfField || "" %>
           <div class="form-field">
             <label for="companiesHouseApiKey">REST API key</label>
-            <input id="companiesHouseApiKey" name="companiesHouseApiKey" type="password" autocomplete="off" placeholder="<%= companiesHouse.hasApiKey ? "Saved â€” leave blank to keep" : "Enter API key" %>">
+            <input id="companiesHouseApiKey" name="companiesHouseApiKey" type="password" autocomplete="off" placeholder="<%= companiesHouse.hasApiKey ? "Saved — leave blank to keep" : "Enter API key" %>">
           </div>
           <button type="submit">Save Companies House key</button>
         </form>
@@ -128,12 +128,12 @@
             <label for="smsEnabled"><input id="smsEnabled" name="smsEnabled" type="checkbox" value="yes" <%= sms.enabled ? "checked" : "" %>> Send passenger SMS</label>
           </div>
           <div class="form-field">
-            <label for="smsSender">Sender name (1â€“11 characters)</label>
+            <label for="smsSender">Sender name (1–11 characters)</label>
             <input id="smsSender" name="smsSender" type="text" maxlength="11" value="<%= sms.sender %>" required>
           </div>
           <div class="form-field">
             <label for="smsApiKey">Firetext API key</label>
-            <input id="smsApiKey" name="smsApiKey" type="password" autocomplete="off" placeholder="<%= sms.hasApiKey ? "Saved â€” leave blank to keep" : "Enter API key" %>">
+            <input id="smsApiKey" name="smsApiKey" type="password" autocomplete="off" placeholder="<%= sms.hasApiKey ? "Saved — leave blank to keep" : "Enter API key" %>">
           </div>
           <% smsStatuses.forEach((status, index) => { const item = sms.statuses.find((entry) => entry.status === status) || { enabled: false, template: "" }; %>
             <fieldset class="sms-status">
@@ -159,7 +159,7 @@
           </div>
           <button class="button button--secondary" type="submit">Send test SMS</button>
         </form>
-        <p class="form-hint"><%= sms.updatedByEmail ? `Last saved by ${sms.updatedByEmail}.` : "" %></p>
+        <p class="form-hint"><%= sms.updatedByLabel ? `Last saved by ${sms.updatedByLabel}.` : "" %></p>
       </section>
       <% } %>
       <% if (section === "whatsapp") { %>
@@ -247,7 +247,7 @@
           <% if (driverGoogle.enabled) { %>Enabled
           <% } else if (driverGoogle.configured) { %>Saved, not enabled
           <% } else { %>Not configured<% } %>
-          <% if (driverGoogle.updatedAt) { %> Â· Last changed <%= driverGoogle.updatedByEmail || "by an administrator" %><% } %>
+          <% if (driverGoogle.updatedAt) { %> · Last changed <%= driverGoogle.updatedByLabel || "by an administrator" %><% } %>
         </p>
         <% if (!driverGoogle.encryptionAvailable) { %>
           <p class="notice notice--critical" role="alert">Encryption is unavailable. Ask the server administrator to set STRIPE_CONFIG_ENCRYPTION_KEY.</p>

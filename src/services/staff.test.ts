@@ -235,7 +235,7 @@ test("listStaffUsers derives last login from the latest successful staff_login_a
   }
 });
 
-test("listStaffUsers falls back to normalized email only for audit events without an account id", async () => {
+test("listStaffUsers falls back to the legacy login_identifier e-mail only for pre-policy audit rows without an account id", async () => {
   await insertAuditEvent({
     id: "evt-email-1",
     occurredAt: "2025-02-01T08:00:00.000Z",

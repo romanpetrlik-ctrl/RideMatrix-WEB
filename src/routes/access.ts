@@ -44,7 +44,6 @@ export function createAccessRouter(options: AccessRouterOptions): Router {
       const status = error instanceof ApiRequestError ? error.status : 0;
       await auditLogin({
         eventName: STAFF_LOGIN_FAILED,
-        loginIdentifier: String(req.body.email || "").trim().toLowerCase() || undefined,
         success: false,
         failureCategory:
           status === 401

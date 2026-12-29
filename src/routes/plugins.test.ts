@@ -112,6 +112,6 @@ test("IntelliFlight settings switch requires CSRF and saves the entitlement", as
     assert.equal(ok.headers.get("location"), "/plugins/intelliflight");
     assert.equal(saved[0]?.enabled, true);
     assert.equal(saved[0]?.moduleKey, "intelliflight");
-    assert.equal(saved[0]?.actorEmail, "plugins@example.test");
+    assert.equal(saved[0]?.actorUserId, "u-1");
   });
 });

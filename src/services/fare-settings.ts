@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { query, withTransaction } from "../database/connection";
+import { actorUserId, resolveActorLabels } from "./actor-reference";
 import type { AirportFeeRecord } from "./airport-fees";
 import {
   RECENT_CONFIGURATION_HISTORY_LIMIT,
@@ -231,7 +232,6 @@ export type FareSettingsSnapshot = {
 
 export type FareSettingsActor = {
   accountId: string | null;
-  email: string;
 };
 
 export type FareSettingsStore = {
@@ -280,7 +280,8 @@ type FareSettingsRow = {
 
 type FareSettingsHistoryEntryRow = {
   version: number;
-  actorEmail: string | null;
+  actorUserId: string | null;
+  legacyActorEmail: string | null;
   createdAt: string | Date;
 };
 
@@ -1409,11 +1410,12 @@ export const fareSettingsStore: FareSettingsStore = {
                 (SELECT json_agg(
                     json_build_object(
                       'version', recent.version,
-                      'actorEmail', recent.actor_email,
+                      'actorUserId', recent.actor_user_id,
+                      'legacyActorEmail', recent.actor_email,
                       'createdAt', recent.occurred_at
                     ) ORDER BY recent.version DESC
                   )
-                   FROM (SELECT version, actor_email, occurred_at
+                   FROM (SELECT version, actor_user_id, actor_email, occurred_at
                            FROM fare_settings_history
                           ORDER BY version DESC
                           LIMIT $1) AS recent),
@@ -1425,12 +1427,13 @@ export const fareSettingsStore: FareSettingsStore = {
     );
     const row = result.rows[0];
     if (!row) throw new Error("Fare settings configuration is missing.");
+    const label = await resolveActorLabels(row.history.map((item) => ({ userId: item.actorUserId, legacyEmail: item.legacyActorEmail })));
     return {
       configuration: row.configuration,
       currentVersion: row.version,
       history: row.history.map((item) => ({
         version: item.version,
-        actorEmail: item.actorEmail,
+        actorLabel: label({ userId: item.actorUserId, legacyEmail: item.legacyActorEmail }),
         createdAt: new Date(item.createdAt).toISOString()
       })),
       historyTotal: row.history_total
@@ -1441,17 +1444,18 @@ export const fareSettingsStore: FareSettingsStore = {
     const count = await query<{ total: number }>("SELECT COUNT(*)::int AS total FROM fare_settings_history");
     const totalRecords = count.rows[0]?.total ?? 0;
     const page = resolveHistoryPage(requestedPage, totalRecords, perPage);
-    const result = await query<{ version: number; actor_email: string | null; occurred_at: string | Date }>(
-      `SELECT version, actor_email, occurred_at
+    const result = await query<{ version: number; actor_user_id: string | null; actor_email: string | null; occurred_at: string | Date }>(
+      `SELECT version, actor_user_id, actor_email, occurred_at
          FROM fare_settings_history
         ORDER BY version DESC
         LIMIT $1 OFFSET $2`,
       [page.perPage, page.offset]
     );
+    const label = await resolveActorLabels(result.rows.map((row) => ({ userId: row.actor_user_id, legacyEmail: row.actor_email })));
     return {
       entries: result.rows.map((row) => ({
         version: row.version,
-        actorEmail: row.actor_email,
+        actorLabel: label({ userId: row.actor_user_id, legacyEmail: row.actor_email }),
         createdAt: new Date(row.occurred_at).toISOString()
       })),
       page: page.page,
@@ -1478,15 +1482,15 @@ export const fareSettingsStore: FareSettingsStore = {
       await client.query(
         `UPDATE fare_settings_current
             SET configuration = $1::jsonb, version = $2, updated_by_account_id = $3,
-                updated_by_email = $4, updated_at = CURRENT_TIMESTAMP
+                updated_by_user_id = $4, updated_at = CURRENT_TIMESTAMP
           WHERE id = 1`,
-        [JSON.stringify(configuration), nextVersion, actor.accountId, actor.email]
+        [JSON.stringify(configuration), nextVersion, actor.accountId, actorUserId({ id: actor.accountId })]
       );
       await client.query(
         `INSERT INTO fare_settings_history
-          (id, version, configuration, actor_account_id, actor_email)
+          (id, version, configuration, actor_account_id, actor_user_id)
          VALUES ($1, $2, $3::jsonb, $4, $5)`,
-        [randomUUID(), nextVersion, JSON.stringify(configuration), actor.accountId, actor.email]
+        [randomUUID(), nextVersion, JSON.stringify(configuration), actor.accountId, actorUserId({ id: actor.accountId })]
       );
     });
   }

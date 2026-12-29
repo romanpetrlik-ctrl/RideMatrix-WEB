@@ -61,7 +61,6 @@ test("successful internal callback logs only after authentication and preserves 
     {
       eventName: "staff_login_succeeded",
       accountId: "staff-1",
-      loginIdentifier: "STAFF@EXAMPLE.COM",
       success: true,
       ipAddress: "::ffff:127.0.0.1",
       userAgent: "test-agent"

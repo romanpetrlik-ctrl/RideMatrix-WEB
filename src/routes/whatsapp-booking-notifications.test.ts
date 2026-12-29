@@ -25,7 +25,7 @@ function createServer(session: SessionAccount, overrides: Partial<WhatsAppSettin
   app.use(createWhatsAppBookingNotificationsRouter({
     appTitle: "WhatsApp Settings Test",
     loadSession: async () => session,
-    getSwitch: async () => ({ enabled: false, updatedAt: "2030-01-01T00:00:00Z", updatedByEmail: null }),
+    getSwitch: async () => ({ enabled: false, updatedAt: "2030-01-01T00:00:00Z", updatedByLabel: null }),
     getEmailSettings: async () => ({
       enabled: false,
       deliveryMode: "ses",
@@ -35,7 +35,7 @@ function createServer(session: SessionAccount, overrides: Partial<WhatsAppSettin
       verifiedDeliveryMode: null,
       deliveryTested: false,
       updatedAt: "2030-01-01T00:00:00Z",
-      updatedByEmail: null
+      updatedByLabel: null
     }),
     listSettings: async () => [],
     isApiConfigured: () => false,
@@ -108,7 +108,7 @@ test("WhatsApp settings POST without a CSRF token is rejected before any save", 
   }, {
     saveSwitch: async () => {
       saved = true;
-      return { enabled: true, deliveryMode: "ses", updatedAt: "2030-01-01T00:00:00Z", updatedByEmail: "settings@example.com" };
+      return { enabled: true, deliveryMode: "ses", updatedAt: "2030-01-01T00:00:00Z", updatedByLabel: "Settings U" };
     }
   });
   assert.equal(saved, false);
@@ -138,7 +138,7 @@ test("WhatsApp cannot be switched on before API configuration is present", async
   }, {
     saveSwitch: async () => {
       saved = true;
-      return { enabled: true, deliveryMode: "ses", updatedAt: "2030-01-01T00:00:00Z", updatedByEmail: "settings@example.com" };
+      return { enabled: true, deliveryMode: "ses", updatedAt: "2030-01-01T00:00:00Z", updatedByLabel: "Settings U" };
     }
   });
   assert.equal(saved, false);

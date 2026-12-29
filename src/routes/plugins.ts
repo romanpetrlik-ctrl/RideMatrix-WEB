@@ -1,6 +1,7 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { requireCsrfToken } from "../middleware/csrf";
 import { noStoreProtectedResponse } from "../middleware/no-store";
+import { assertActorUserId } from "../services/actor-reference";
 import { getSessionAccount, type SessionAccount } from "../services/api";
 import {
   currentOperatorId,
@@ -86,14 +87,14 @@ export function createPluginsRouter(options: Options): Router {
 
   router.post(`${BASE}/intelliflight`, requireSuperuser, csrf, async (req, res, next) => {
     try {
-      const actor = res.locals.pluginActor as { email: string };
+      const actor = res.locals.pluginActor as { id: string; email: string };
       const operatorId = await getOperatorId();
       if (!operatorId) return res.redirect(303, `${BASE}/intelliflight`);
       await setEnabled({
         operatorId,
         moduleKey: INTELLIFLIGHT_MODULE_KEY,
         enabled: req.body?.enabled === "yes",
-        actorEmail: actor.email
+        actorUserId: assertActorUserId(actor.id)
       });
       return res.redirect(303, `${BASE}/intelliflight`);
     } catch (error) {
