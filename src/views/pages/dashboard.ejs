@@ -13,6 +13,26 @@
   hintsLabel: "Hints: Off",
   body: `
     <nav class="dashboard-modules" aria-label="Workspaces">
+      <a class="button button--secondary" href="/bookings/new">New booking</a>
+      <a class="button button--secondary" href="/customers">All Customers</a>
+      <a class="button button--secondary" href="/drivers">All Drivers</a>
+      <a class="button button--secondary" href="/calendar">Calendar</a>
+      <details class="dashboard-modules__admin">
+        <summary class="button button--secondary">Administration</summary>
+        <div class="dashboard-modules__admin-menu">
+          ${operationalMenuRows
+            .map(
+              (row) => `
+                <div class="dashboard-modules__admin-group">
+                  <h3>${row.category}</h3>
+                  <ul>
+                    ${row.actions.map((action) => `<li><a href="${action.href}">${action.label}</a></li>`).join("")}
+                  </ul>
+                </div>`
+            )
+            .join("")}
+        </div>
+      </details>
       ${moduleLinks
         .map((module) => `<a class="button button--secondary" href="${module.href}">${module.title}</a>`)
         .join("")}
@@ -52,33 +72,7 @@
         ? include("../partials/booking-dashboard-table", { bookings: nearestBookings, view: "all", search: "", formatEuropeanDateTime, csrfField: locals.csrfField })
         : `<p class="form-hint">No upcoming live bookings.</p>`}
     </section>
-
-    <section class="operations-menu-prototype" aria-labelledby="operations-menu-title">
-      <div class="operations-menu-prototype__header">
-        <div>
-          <p class="eyebrow">Administration</p>
-          <h2 id="operations-menu-title">Quick links</h2>
-        </div>
-        <p>Links open available workflows in the administration area.</p>
-      </div>
-
-      <div class="operations-menu-prototype__rows">
-        ${operationalMenuRows
-          .map(
-            (row) => `
-              <div class="operations-menu-prototype__row">
-                <h3 class="operations-menu-prototype__category">${row.category}</h3>
-                <div class="operations-menu-prototype__actions" aria-label="${row.category} actions">
-                  ${row.actions
-                    .map((action) => {
-                      return `
-                        <a
-                          class="operations-menu-prototype__action"
-                          href="${action.href}"
-                        >
-                          <span class="operations-menu-prototype__label">${action.label}</span>
-                        </a>
-                      `;
+  `;
                     })
                     .join("")}
                 </div>

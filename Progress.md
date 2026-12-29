@@ -819,3 +819,9 @@ Widget token už není vázaný na IP (`beginPublicBookingFlow(widgetToken)`). T
 - Před nabídnutím modulu třetím stranám ověřit podmínky RapidAPI/AeroDataBox pro redistribuci dat.
 - Detailní fáze letu a notifikace (placený doplněk) nejsou součástí.
 - Změna nebyla v tomto prostředí spuštěna (chyběl Node): je nutné pustit `npm run typecheck`, `npm test`, `npm run build`.
+
+## 2026-12-29 — Dashboard: horní lišta místo bloku Administration
+
+- Do horní lišty (`src/views/pages/dashboard.ejs`) přesunuta tlačítka New booking, All Customers, All Drivers, Calendar a přidáno tlačítko Administration (rozbalovací menu ze stejných `operationalMenuRows`, takže žádný odkaz nezmizel: Today/Upcoming/Past, New customer, Contacts, vozidla, staff).
+- Blok „Administration / Quick links“ pod Next 10 live bookings odstraněn; uvolněné místo je pro budoucí bloky (např. finance).
+- Otevřené: původní CSS `.operations-menu-prototype*` zůstává v `public/css/app.css` (kryjí ho stávající testy); úklid případně zvlášť.

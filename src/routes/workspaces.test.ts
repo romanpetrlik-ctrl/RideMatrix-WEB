@@ -118,12 +118,13 @@ test("booking date-range shortcuts open the live booking dashboard", () => {
   assert.equal(actions.find((action) => action.label === "Calendar")?.href, "/calendar");
 });
 
-test("dashboard template renders only the canonical operational menu", () => {
+test("dashboard top bar holds the main shortcuts and the Administration menu built from the canonical operational menu", () => {
   const template = readFileSync(path.join(process.cwd(), "src/views/pages/dashboard.ejs"), "utf8");
-  assert.match(template, /Quick links/);
+  for (const label of ["New booking", "All Customers", "All Drivers", "Calendar", "Administration"]) assert.match(template, new RegExp(`>${label}<`));
+  assert.match(template, /operationalMenuRows/);
+  assert.doesNotMatch(template, /Quick links|operations-menu-prototype/);
   assert.doesNotMatch(template, /Help \/ Recovery|href="\/recovery"/);
   assert.doesNotMatch(template, /dashboard-layout|Management|Platform/);
-  assert.match(template, /class="operations-menu-prototype__action"/);
   assert.doesNotMatch(template, /Static visual mock data|placeholder|Demo status|selectedOperationalAction/);
 });
 
