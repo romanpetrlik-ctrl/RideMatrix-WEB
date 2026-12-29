@@ -21,7 +21,7 @@ import {
   type WhatsAppBookingEventType
 } from "./whatsapp-booking-notifications";
 import { getOperatorBrandingSettings } from "./operator-branding";
-import { sendBookingSmsForStatus, sendBookingSmsStatusCorrection } from "./firetext-sms";
+import { sendBookingSmsForStatus, sendBookingSmsPaymentMissed, sendBookingSmsStatusCorrection } from "./firetext-sms";
 import { buildDriverIcs } from "./driver-ics";
 import { googleReviewEmail } from "./google-review-request";
 import { buildOnlineRequestAlertMessage, type OnlineBookingRequestAlert } from "./online-booking-alert";
@@ -30,7 +30,7 @@ import {
   type PaymentReceiptAttachment
 } from "./payment-receipt-pdf";
 
-type DeliveryEvent = "payment_link" | "payment_paid" | "payment_cancelled" | "customer_reminder_24h" | "driver_reminder_24h" | "live_status"
+type DeliveryEvent = "payment_link" | "payment_paid" | "payment_cancelled" | "payment_missed" | "customer_reminder_24h" | "driver_reminder_24h" | "live_status"
   | "customer_welcome" | "booking_changed" | "google_review_request" | "driver_ics" | "online_request_alert"
   | WhatsAppBookingEventType;
 type DeliveryChannel = "email" | "whatsapp" | "sms";
@@ -59,6 +59,9 @@ function messageText(row: DeliveryRow): string {
   }
   if (row.event_type === "payment_cancelled") {
     return `Booking ${reference} has been cancelled because payment was not received before the payment deadline. Contact the booking team if you need help.`;
+  }
+  if (row.event_type === "payment_missed") {
+    return `Payment for booking ${reference} was not received. The booking will be cancelled automatically at ${String(payload.cancellationTime ?? "")} in accordance with our terms and conditions unless payment is received.`;
   }
   if (row.event_type === "driver_reminder_24h") {
     return `Reminder: you are assigned to booking ${reference} on ${String(payload.serviceDateTime ?? "")}. Pickup: ${String(payload.pickup ?? "")}.`;
@@ -215,7 +218,7 @@ export async function sendBookingEmail(row: DeliveryRow): Promise<void> {
   }
   const emailTemplate = row.event_type === "booking_received" || row.event_type === "booking_changed" ||
       row.event_type === "customer_welcome" || row.event_type === "payment_link" ||
-      row.event_type === "payment_paid" || row.event_type === "payment_cancelled" ||
+      row.event_type === "payment_paid" || row.event_type === "payment_cancelled" || row.event_type === "payment_missed" ||
       row.event_type === "driver_assignment"
     ? await getEmailTemplate(row.event_type)
     : null;
@@ -238,6 +241,8 @@ export async function sendBookingEmail(row: DeliveryRow): Promise<void> {
         ? `Payment received for booking ${String(row.payload.reference ?? "")}`
         : row.event_type === "payment_cancelled"
           ? `Booking ${String(row.payload.reference ?? "")} cancelled`
+        : row.event_type === "payment_missed"
+          ? `Payment missed for booking ${String(row.payload.reference ?? "")}`
       : row.event_type === "driver_ics"
         ? `Journey calendar invitation: ${String(row.payload.reference ?? "")}`
       : row.event_type === "driver_reminder_24h"
@@ -453,7 +458,14 @@ export async function deliverPendingBookingMessages(limit = 50): Promise<number>
       } else if (row.channel === "email") {
         await sendBookingEmail(row);
       } else if (row.channel === "sms") {
-        const outcome = row.payload.correction === true
+        const outcome = row.event_type === "payment_missed"
+          ? await sendBookingSmsPaymentMissed({
+            recipient: row.recipient_contact,
+            reference: String(row.payload.reference ?? ""),
+            cancellationTime: String(row.payload.cancellationTime ?? ""),
+            operatorName: String(row.payload.operatorName ?? "")
+          })
+          : row.payload.correction === true
           ? await sendBookingSmsStatusCorrection({
             recipient: row.recipient_contact,
             customerName: String(row.payload.customerName ?? "there"),

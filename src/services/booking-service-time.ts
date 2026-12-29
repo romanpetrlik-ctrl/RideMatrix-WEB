@@ -1,6 +1,7 @@
 import { query, withTransaction } from "../database/connection";
 import { type BookingCustomerChange, recordBookingCustomerChanges } from "./booking-change-notifications";
 import { recordBookingIntegrationAlert } from "./booking-delivery";
+import { computeInitialPaymentSchedule } from "./booking-payment-timeline";
 import type { BookingPricingInputs } from "./booking-pricing";
 import { SCHEDULE_DEPENDENT_EVENT_TYPES, isServiceTimeChangeable } from "./booking-schedule";
 import { type BookingRouteProvider, createGoogleRoutesProvider } from "./booking-routing";
@@ -174,8 +175,10 @@ export async function changeBookingServiceTime(input: {
 
   const paymentLinkPending = booking.payment_due_at !== null && booking.payment_method === "payment-link" &&
     !PAID_PAYMENT_STATUSES.has(booking.payment_status);
-  const dueAt = new Date(Math.max(now.getTime(), serviceAt.getTime() - 24 * HOUR_MS));
-  const deadlineAt = serviceAt.getTime() - 3 * HOUR_MS > now.getTime() ? new Date(serviceAt.getTime() - 3 * HOUR_MS) : null;
+  const schedule = computeInitialPaymentSchedule(serviceAt, now);
+  const dueAt = schedule.linkSendAt;
+  const deadlineAt = schedule.cancelAt;
+  const payByAt = schedule.payByAt;
   const previousServiceText = formatEuropeanServiceDateTime(booking.service_date, booking.service_time);
   const newServiceText = formatEuropeanServiceDateTime(input.serviceDate, input.serviceTime);
 
@@ -198,10 +201,12 @@ export async function changeBookingServiceTime(input: {
               gocardless_billing_request_id = CASE WHEN $5::boolean THEN NULL ELSE gocardless_billing_request_id END,
               gocardless_flow_url = CASE WHEN $5::boolean THEN NULL ELSE gocardless_flow_url END,
               payment_due_at = CASE WHEN $7::boolean THEN $8::timestamptz ELSE payment_due_at END,
-              payment_deadline_at = CASE WHEN $7::boolean THEN $9::timestamptz ELSE payment_deadline_at END
+              payment_deadline_at = CASE WHEN $7::boolean THEN $9::timestamptz ELSE payment_deadline_at END,
+              payment_pay_by_at = CASE WHEN $7::boolean THEN $10::timestamptz ELSE payment_pay_by_at END,
+              payment_missed_notified_at = CASE WHEN $7::boolean THEN NULL ELSE payment_missed_notified_at END
         WHERE id = $1`,
       [input.bookingId, input.serviceDate, input.serviceTime, nextRevision, amended, decision.payableTotal,
-        paymentLinkPending, dueAt.toISOString(), deadlineAt?.toISOString() ?? null]
+        paymentLinkPending, dueAt.toISOString(), deadlineAt?.toISOString() ?? null, payByAt?.toISOString() ?? null]
     );
     if (amended) {
       await client.query(

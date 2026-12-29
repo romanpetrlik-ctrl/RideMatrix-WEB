@@ -28,6 +28,7 @@
               <% if (booking.passengerPhone.whatsAppHref) { %><a href="<%= booking.passengerPhone.whatsAppHref %>" target="_blank" rel="noopener">WhatsApp</a><% } %>
             </span>
             <% } %>
+            <% if (booking.pinnedReason && booking.contactEmail) { %><span class="booking-dashboard__contact"><a href="mailto:<%= booking.contactEmail %>"><%= booking.contactEmail %></a></span><% } %>
           </span>
           <span class="booking-dashboard__service"><span><%= booking.serviceDate %></span><strong class="booking-dashboard__pickup-time"><%= booking.serviceTime || "—" %></strong></span>
           <span class="booking-dashboard__journey"><span class="booking-dashboard__stop"><%= booking.pickupAddress %></span><span class="booking-dashboard__stop"><%= booking.dropoffAddress %></span></span>
@@ -40,7 +41,7 @@
               Unassigned
             <% } %>
           </span>
-          <span class="booking-dashboard__status"><span class="status-pill status-pill--booking"><%- include("./booking-status-label", { status: booking.archivedAt ? "Archived" : booking.status, driverName: booking.archivedAt ? null : booking.driverName }) %></span><% if (booking.archivedAt) { %><small>Previously: <%- include("./booking-status-label", { status: booking.status, driverName: booking.driverName }) %></small><% } %><% if (booking.liveStatus) { %><small>Live: <%= booking.liveStatus %></small><% } else if (booking.driverOnline) { %><small>Driver online</small><% } %></span>
+          <span class="booking-dashboard__status"><span class="status-pill status-pill--booking"><%- include("./booking-status-label", { status: booking.archivedAt ? "Archived" : booking.status, driverName: booking.archivedAt ? null : booking.driverName }) %></span><% if (booking.archivedAt) { %><small>Previously: <%- include("./booking-status-label", { status: booking.status, driverName: booking.driverName }) %></small><% } %><% if (booking.liveStatus) { %><small>Live: <%= booking.liveStatus %></small><% } else if (booking.driverOnline) { %><small>Driver online</small><% } %>          <% if (booking.pinnedReason === "payment-expired") { %><small class="booking-dashboard__pin booking-dashboard__pin--critical">Payment expired - cancelled</small><% } else if (booking.pinnedReason === "overdue") { %><small class="booking-dashboard__pin booking-dashboard__pin--warning">Overdue - not completed</small><% } %></span>
         </summary>
         <div class="booking-dashboard__expanded" id="booking-actions-<%= bookingKey %>">
           <div class="booking-dashboard__indicators" aria-label="Separate journey and payment statuses">
@@ -53,6 +54,22 @@
             <p class="form-hint">Archived booking — retained for records, not permanently deleted.<% if (booking.archiveReason) { %> Reason: <%= booking.archiveReason %><% } %></p>
           <% } %>
           <div class="booking-dashboard__controls">
+            <% if (booking.pinnedReason === "payment-expired") { %>
+              <div class="booking-dashboard__action-group">
+                <% if (booking.canReinstate) { %>
+                  <form method="post" action="<%= bookingPath %>/reinstate">
+                    <%- locals.csrfField || "" %>
+                    <input type="hidden" name="returnTo" value="dashboard">
+                    <button type="submit" class="button">Reinstate booking</button>
+                  </form>
+                <% } %>
+                <form method="post" action="<%= bookingPath %>/payment-expiry/dismiss">
+                  <%- locals.csrfField || "" %>
+                  <input type="hidden" name="returnTo" value="dashboard">
+                  <button type="submit" class="button button--secondary">Handled / Dismiss</button>
+                </form>
+              </div>
+            <% } %>
             <% if (!booking.archivedAt && !terminalStatus) { %>
               <div class="booking-dashboard__action-group">
                 <a class="button button--secondary" href="<%= assignmentHref %>">Driver</a>

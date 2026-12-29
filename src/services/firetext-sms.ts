@@ -98,6 +98,30 @@ export async function sendBookingSmsStatusCorrection(input: {
   return { state: "sent" };
 }
 
+/** Builds the missed-payment SMS; the operator signature is dropped when it would push the text over one SMS. */
+export function buildPaymentMissedSms(input: { reference: string; cancellationTime: string; operatorName: string }): string {
+  const core = `Payment for booking ${input.reference} was missed. Per our T&Cs it will be cancelled automatically at ${input.cancellationTime} unless paid.`;
+  const signed = input.operatorName.trim() ? `${input.operatorName.trim()}: ${core}` : core;
+  return signed.length <= SMS_MAX_LENGTH ? signed : core;
+}
+
+/** Sends the missed-payment SMS queued in the outbox. Same outcome shape as sendBookingSmsForStatus. */
+export async function sendBookingSmsPaymentMissed(input: {
+  recipient: string;
+  reference: string;
+  cancellationTime: string;
+  operatorName: string;
+}): Promise<{ state: "sent" } | { state: "skipped"; reason: string }> {
+  const settings = await query<{ enabled: boolean; sender: string }>(`SELECT enabled, sender FROM sms_settings WHERE id = 1`);
+  if (!settings.rows[0]?.enabled) return { state: "skipped", reason: "SMS is disabled." };
+  const message = buildPaymentMissedSms(input);
+  if (message.length > SMS_MAX_LENGTH) throw new TypeError(`Missed-payment SMS is ${message.length} characters; the limit is ${SMS_MAX_LENGTH}.`);
+  const apiKey = await getFiretextApiKey();
+  if (!apiKey) throw new Error("SMS is enabled but no Firetext API key is saved.");
+  await sendFiretextSms({ apiKey, from: settings.rows[0].sender, to: input.recipient, message });
+  return { state: "sent" };
+}
+
 /** Returns an E.164 UK mobile number without the leading "+", as Firetext expects, or null when not a mobile. */
 export function smsRecipientNumber(value: string | null | undefined): string | null {
   const text = String(value ?? "").trim();

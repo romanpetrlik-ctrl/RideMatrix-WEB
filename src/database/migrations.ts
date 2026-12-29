@@ -3161,6 +3161,67 @@ export const MIGRATIONS: Migration[] = [
     `
   }
   ,{
+    id: "0088_payment_expiry_recovery",
+    sql: `
+      ALTER TABLE customer_bookings
+        ADD COLUMN IF NOT EXISTS payment_pay_by_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS payment_missed_notified_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS payment_expiry_cancelled_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS payment_expiry_snapshot JSONB
+          CHECK (payment_expiry_snapshot IS NULL OR jsonb_typeof(payment_expiry_snapshot) = 'object'),
+        ADD COLUMN IF NOT EXISTS payment_expiry_dismissed_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS payment_expiry_dismissed_by TEXT,
+        ADD COLUMN IF NOT EXISTS payment_expiry_dismissed_by_email TEXT;
+
+      -- Bookings cancelled by the payment-expiry job before this migration: reconstruct the cancellation moment.
+      -- Those whose pickup has passed are treated as already handled; future ones stay pinned for the dispatcher.
+      UPDATE customer_bookings b
+         SET payment_expiry_cancelled_at = COALESCE((
+               SELECT max(a.changed_at) FROM booking_status_audit a
+                WHERE a.booking_id = b.id AND a.new_status = 'Cancelled'
+                  AND a.actor_user_id = 'booking-integrations'
+             ), CURRENT_TIMESTAMP)
+       WHERE b.status = 'Cancelled' AND b.payment_status = 'expired'
+         AND b.payment_expiry_cancelled_at IS NULL;
+      UPDATE customer_bookings
+         SET payment_expiry_dismissed_at = CURRENT_TIMESTAMP,
+             payment_expiry_dismissed_by = 'migration',
+             payment_expiry_dismissed_by_email = 'migration@system.invalid'
+       WHERE payment_expiry_cancelled_at IS NOT NULL AND payment_expiry_dismissed_at IS NULL
+         AND ((service_date::date + COALESCE(service_time, '00:00')::time)
+               AT TIME ZONE COALESCE(service_timezone, 'Europe/London')) <= CURRENT_TIMESTAMP;
+
+      CREATE INDEX IF NOT EXISTS idx_customer_bookings_payment_expiry_pending
+        ON customer_bookings (payment_expiry_cancelled_at)
+        WHERE payment_expiry_cancelled_at IS NOT NULL AND payment_expiry_dismissed_at IS NULL;
+      CREATE INDEX IF NOT EXISTS idx_customer_bookings_payment_pay_by
+        ON customer_bookings (payment_pay_by_at)
+        WHERE payment_pay_by_at IS NOT NULL AND payment_missed_notified_at IS NULL;
+
+      ALTER TABLE email_templates
+        DROP CONSTRAINT IF EXISTS email_templates_event_type_check,
+        ADD CONSTRAINT email_templates_event_type_check
+          CHECK (event_type IN (
+            'booking_received', 'booking_changed', 'customer_welcome',
+            'payment_link', 'payment_paid', 'payment_cancelled', 'payment_missed', 'driver_assignment'
+          ));
+      INSERT INTO email_templates (event_type, subject_template, body_template) VALUES
+        ('payment_missed', 'Payment missed for booking {{reference}}',
+          E'Hello {{payerName}},\\n\\nWe have not received payment of {{currency}} {{amount}} for booking {{reference}} and the payment link has expired.\\n\\nIn accordance with our terms and conditions, booking {{reference}} will be cancelled automatically at {{cancellationTime}} unless payment is received. Please contact the booking team as soon as possible if you would like to pay and keep your booking.')
+      ON CONFLICT (event_type) DO NOTHING;
+
+      ALTER TABLE booking_delivery_outbox
+        DROP CONSTRAINT IF EXISTS booking_delivery_outbox_event_type_check,
+        ADD CONSTRAINT booking_delivery_outbox_event_type_check CHECK (event_type IN (
+          'payment_link', 'payment_paid', 'payment_cancelled', 'payment_missed', 'customer_reminder_24h',
+          'driver_reminder_24h', 'live_status', 'booking_received',
+          'availability_review', 'booking_accepted', 'driver_assignment',
+          'customer_welcome', 'booking_changed', 'google_review_request', 'driver_ics',
+          'online_request_alert'
+        ));
+    `
+  }
+  ,{
     id: "0087_intelliflight_module",
     sql: `
       CREATE TABLE IF NOT EXISTS operator_module_entitlements (

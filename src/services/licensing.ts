@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { getPool, withTransaction } from "../database/connection";
 import { recordBookingCustomerChanges } from "./booking-change-notifications";
+import { computeInitialPaymentSchedule } from "./booking-payment-timeline";
 
 type Queryable = Pool | PoolClient;
 const db = (client?: Queryable): Queryable => client || getPool();
@@ -622,6 +623,16 @@ export async function assignBookingWithLicensing(input: {
     const actorEmail = actor.rows[0]?.email || input.actorId;
     const vehicleId = vehicleLicense.rows[0].vehicle_id;
     const vehicleLicenseBadge = vehicleLicense.rows[0].vehicle_license_badge ?? null;
+    const pickupRow = await runner.query<{ pickup_at: string; payment_link: boolean }>(
+      `SELECT (service_date::date + COALESCE(service_time, '00:00')::time)
+                AT TIME ZONE COALESCE(service_timezone, 'Europe/London') AS pickup_at,
+              (payment_method = 'payment-link' AND payment_status <> 'paid') AS payment_link
+         FROM customer_bookings WHERE id = $1`,
+      [input.bookingId]
+    );
+    const paymentSchedule = pickupRow.rows[0]?.payment_link
+      ? computeInitialPaymentSchedule(new Date(pickupRow.rows[0].pickup_at), new Date())
+      : null;
     await runner.query(
       `UPDATE customer_bookings
           SET operator_id = $2, driver_id = $3, vehicle_id = $4, licensing_authority_id = $5,
@@ -629,27 +640,16 @@ export async function assignBookingWithLicensing(input: {
               assignment_status = 'assigned', assignment_review_required = FALSE,
               assigned_at = $8, assigned_by = $9, assignment_source = $10, assignment_reason = $11,
               status = 'Driver assigned',
-              payment_due_at = CASE
-                WHEN payment_method = 'payment-link' AND payment_status <> 'paid'
-                THEN GREATEST(
-                  CURRENT_TIMESTAMP,
-                  ((service_date::date + COALESCE(service_time, '00:00')::time)
-                    AT TIME ZONE COALESCE(service_timezone, 'Europe/London')) - INTERVAL '24 hours'
-                )
-                ELSE NULL
-              END,
-              payment_deadline_at = CASE
-                WHEN payment_method = 'payment-link' AND payment_status <> 'paid'
-                 AND ((service_date::date + COALESCE(service_time, '00:00')::time)
-                       AT TIME ZONE COALESCE(service_timezone, 'Europe/London')) - INTERVAL '3 hours' > CURRENT_TIMESTAMP
-                THEN ((service_date::date + COALESCE(service_time, '00:00')::time)
-                       AT TIME ZONE COALESCE(service_timezone, 'Europe/London')) - INTERVAL '3 hours'
-                ELSE NULL
-              END
+              payment_due_at = $12::timestamptz,
+              payment_pay_by_at = $13::timestamptz,
+              payment_deadline_at = $14::timestamptz
         WHERE id = $1`,
       [input.bookingId, operatorId, input.driverId, vehicleId, selected.id,
         input.vehicleLicenseType, vehicleLicenseBadge, assignedAt, input.actorId,
-        input.source || "dispatch", input.reason || null]
+        input.source || "dispatch", input.reason || null,
+        paymentSchedule?.linkSendAt.toISOString() ?? null,
+        paymentSchedule?.payByAt?.toISOString() ?? null,
+        paymentSchedule?.cancelAt?.toISOString() ?? null]
     );
     await runner.query(
       `INSERT INTO booking_assignment_audit

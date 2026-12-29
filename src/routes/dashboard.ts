@@ -58,6 +58,21 @@ export const operationalMenuRows: OperationalMenuRow[] = [
   }
 ];
 
+const DASHBOARD_NOTICES: Record<string, { text: string; critical: boolean }> = {
+  reinstated: { text: "Booking reinstated. A new payment link valid for 30 minutes was sent to the payer.", critical: false },
+  "reinstated-link-failed": { text: "Booking reinstated, but the new payment link could not be sent. Open the booking and use Send new payment link.", critical: true },
+  "reinstate-refused": { text: "The booking was not reinstated.", critical: true },
+  "payment-expiry-dismissed": { text: "Booking marked as handled.", critical: false },
+  "payment-expiry-not-pending": { text: "That booking no longer needs dispatcher action.", critical: true }
+};
+
+function dashboardNotice(notice: unknown, reason: unknown): { text: string; critical: boolean } | null {
+  const found = typeof notice === "string" ? DASHBOARD_NOTICES[notice] : undefined;
+  if (!found) return null;
+  const extra = notice === "reinstate-refused" && typeof reason === "string" ? ` ${reason.slice(0, 300)}` : "";
+  return { text: `${found.text}${extra}`, critical: found.critical };
+}
+
 export function createDashboardRouter(options: DashboardRouterOptions): Router {
   const router = Router();
   router.use(noStoreProtectedResponse);
@@ -101,6 +116,7 @@ export function createDashboardRouter(options: DashboardRouterOptions): Router {
         moduleLinks: availableWorkspaceModules(roles).filter((module) => module.href !== "/dashboard"),
         weekDays: buildCalendarDays("week", today, weekEvents, today),
         nearestBookings,
+        dashboardNotice: dashboardNotice(req.query.notice, req.query.reason),
         formatEuropeanDateTime,
         operationalMenuRows
       });
