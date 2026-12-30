@@ -251,9 +251,14 @@ export async function sendBookingEmail(row: DeliveryRow): Promise<void> {
         : row.event_type === "live_status"
           ? `Journey update: ${String(row.payload.reference ?? "")}`
           : `Journey reminder: ${String(row.payload.reference ?? "")}`;
-  const body = emailTemplate
+  const renderedBody = emailTemplate
     ? renderEmailTemplate(emailTemplate.bodyTemplate, templateValues)
     : messageText(row);
+  // Added after the template so that existing customised booking_received templates also carry the airport note.
+  const airportNotice = row.event_type === "booking_received" && typeof row.payload.airportPickupNotice === "string"
+    ? row.payload.airportPickupNotice
+    : "";
+  const body = airportNotice ? `${renderedBody}\n\n${airportNotice}` : renderedBody;
   const { text, html } = renderEmailBody(body, branding, logoUrl);
   const attachments = row.event_type === "driver_ics"
     ? [{

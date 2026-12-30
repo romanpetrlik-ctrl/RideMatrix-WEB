@@ -25,6 +25,7 @@ import { listVehicleClasses, type VehicleClass } from "./vehicles";
 import { enqueueWhatsAppBookingLifecycleNotification } from "./whatsapp-booking-notifications";
 import { buildBookingReference, getBookingReferenceSettings } from "./booking-reference-settings";
 import { formatEuropeanServiceDateTime } from "./date-time-format";
+import { airportPickupWaitNotice } from "./airport-pickup-notice";
 import type { OnlineBookingRequestAlert } from "./online-booking-alert";
 import { bookingPaymentIndicator, type BookingPaymentIndicator } from "./booking-display";
 
@@ -1026,6 +1027,14 @@ async function persistBookingLeg(
   await enqueueWhatsAppBookingLifecycleNotification(client, { bookingId: id, eventType: "booking_received", eventKey: "New" });
   const notificationEmail = booking.passengerEmail || (isPublicBooking ? actor.email : "");
   if (notificationEmail.trim()) {
+    const pickupAirportId = journey.stops.pickup.kind === "airport" ? journey.stops.pickup.managedId : null;
+    const airportWait = pickupAirportId
+      ? (await client.query<{ pickup_deferred_enabled: boolean | null; pickup_deferred_minutes: number | null; pickup_fee_covered_minutes: number | null }>(
+          `SELECT pickup_deferred_enabled, pickup_deferred_minutes, pickup_fee_covered_minutes
+             FROM airport_fee_configurations WHERE id = $1`,
+          [pickupAirportId]
+        )).rows[0]
+      : undefined;
     const payload = {
       reference,
       serviceDateTime: formatEuropeanServiceDateTime(journey.serviceDate, journey.serviceTime),
@@ -1033,7 +1042,14 @@ async function persistBookingLeg(
       dropoff: journey.stops.dropoff.label,
       flightLine: flightLineText(journey.flightNumber, journey.dropoffFlightNumber),
       passengerName: booking.passengerName,
-      bookingStatus: isPublicBooking ? "New (awaiting availability check)" : "New"
+      bookingStatus: isPublicBooking ? "New (awaiting availability check)" : "New",
+      airportPickupNotice: airportWait
+        ? airportPickupWaitNotice({
+          pickupDeferredEnabled: airportWait.pickup_deferred_enabled,
+          pickupDeferredMinutes: airportWait.pickup_deferred_minutes,
+          pickupFeeCoveredMinutes: airportWait.pickup_fee_covered_minutes
+        })
+        : null
     };
     await client.query(
       `INSERT INTO booking_delivery_outbox (
