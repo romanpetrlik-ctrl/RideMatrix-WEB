@@ -368,6 +368,55 @@ a {
   justify-content: flex-end;
 }
 
+.context-menu {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.context-menu__toggle {
+  list-style: none;
+  cursor: pointer;
+}
+
+.context-menu__toggle::-webkit-details-marker {
+  display: none;
+}
+
+.context-menu__toggle::after {
+  content: "\25BE";
+  margin-left: 0.45rem;
+}
+
+.context-menu__list {
+  position: absolute;
+  right: 0;
+  z-index: 30;
+  min-width: 14rem;
+  margin: 0.35rem 0 0;
+  padding: 0.35rem;
+  list-style: none;
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  border-radius: 0.5rem;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+
+.context-menu__item,
+.context-menu__item:visited {
+  display: block;
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.35rem;
+  color: #1f1f1f;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.context-menu__item:hover,
+.context-menu__item:focus-visible {
+  background: rgba(0, 0, 0, 0.08);
+  outline: 2px solid transparent;
+}
+
 
 .system-status-bar__brand {
   display: inline-flex;

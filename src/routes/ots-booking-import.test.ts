@@ -86,7 +86,7 @@ async function withApp(
 }
 
 async function csrf(baseUrl: string) {
-  const page = await fetch(`${baseUrl}/bookings/aggregator/agg-1`);
+  const page = await fetch(`${baseUrl}/bookings/aggregator/agg-1/import`);
   const html = await page.text();
   const cookie = page.headers.getSetCookie().find((item) => item.startsWith(`${CSRF_COOKIE_NAME}=`))!;
   return { token: html.match(/name="_csrf" value="([^"]+)"/)![1], cookie: cookie.split(";")[0], page, html };
@@ -101,11 +101,11 @@ const post = (baseUrl: string, url: string, cookie: string, body: Record<string,
 
 test("OTS import is admin-only, no-store and keeps signed-out users out", async () => {
   await withApp(["driver"], {}, async (baseUrl) => {
-    const response = await fetch(`${baseUrl}/bookings/aggregator/agg-1`);
+    const response = await fetch(`${baseUrl}/bookings/aggregator/agg-1/import`);
     assert.equal(response.status, 403);
   });
   await withApp(null, {}, async (baseUrl) => {
-    const response = await fetch(`${baseUrl}/bookings/aggregator/agg-1`, { redirect: "manual" });
+    const response = await fetch(`${baseUrl}/bookings/aggregator/agg-1/import`, { redirect: "manual" });
     assert.equal(response.status, 302);
   });
   await withApp(["admin"], {}, async (baseUrl) => {

@@ -12,7 +12,7 @@
 
     <main class="container rm-page-shell">
       <div class="new-booking-page__title">
-        <h1>New OTS Booking</h1>
+        <h1>TOS Booking</h1>
         <p>Choose the aggregator the booking comes from.</p>
       </div>
       <section class="panel rm-card">
@@ -22,7 +22,7 @@
         <% } else { %>
           <ul>
             <% aggregators.forEach((aggregator) => { %>
-              <li><a href="/bookings/aggregator/<%= encodeURIComponent(aggregator.id) %>"><%= aggregator.name %></a></li>
+              <li><a href="/bookings/aggregator/<%= encodeURIComponent(aggregator.id) %>/import"><%= aggregator.name %></a></li>
             <% }) %>
           </ul>
         <% } %>

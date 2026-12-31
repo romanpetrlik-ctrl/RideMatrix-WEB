@@ -96,7 +96,7 @@ export function createOtsBookingImportRouter(options: OtsBookingImportRouterOpti
 
   const render = (res: Response, status: number, view: string, extras: Record<string, unknown>) =>
     res.status(status).render(view, {
-      title: "New OTS Booking",
+      title: "TOS Booking",
       appTitle: options.appTitle,
       email: actorOf(res).email,
       error: "",
@@ -123,14 +123,16 @@ export function createOtsBookingImportRouter(options: OtsBookingImportRouterOpti
   router.get(BASE, requireAdmin, async (_req, res, next) => {
     try {
       const aggregators = await list(true);
-      if (aggregators.length === 1) return res.redirect(`${BASE}/${encodeURIComponent(aggregators[0].id)}`);
+      if (aggregators.length === 1) return res.redirect(`${BASE}/${encodeURIComponent(aggregators[0].id)}/import`);
       return render(res, 200, "pages/bookings/aggregator-select", { aggregators });
     } catch (error) {
       return next(error);
     }
   });
 
-  router.get(`${BASE}/:aggregatorId`, requireAdmin, async (req, res, next) => {
+  router.get(`${BASE}/:aggregatorId`, requireAdmin, (req, res) => res.redirect(`${BASE}/${encodeURIComponent(String(req.params.aggregatorId))}/import`));
+
+  router.get(`${BASE}/:aggregatorId/import`, requireAdmin, async (req, res, next) => {
     try {
       const aggregator = await loadActiveAggregator(req, res);
       if (aggregator) return renderPaste(res, 200, aggregator);

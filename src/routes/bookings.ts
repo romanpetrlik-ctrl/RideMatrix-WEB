@@ -113,6 +113,7 @@ import {
 } from "../services/booking-integration-settings";
 import { listAuditEntries, type AuditEntry } from "../services/audit-log";
 import { getEnabledBookingPaymentMethods } from "../services/booking-payment-method-settings";
+import { listAggregators } from "../services/aggregators";
 import { getPortalCustomerIdForUser } from "../services/customer-portal";
 
 export type BookingsRouterOptions = {
@@ -146,6 +147,7 @@ export type BookingsRouterOptions = {
   loadOperatorBranding?: typeof getOperatorBrandingSettings;
   loadMinimumOnlineBookingNoticeHours?: () => Promise<number>;
   listEnabledPaymentMethods?: typeof getEnabledBookingPaymentMethods;
+  listAggregators?: typeof listAggregators;
   publicBookingFlow?: Partial<PublicBookingFlowDependencies>;
   onlineBookingAllowed?: typeof isOnlineBookingAllowed;
 };
@@ -310,6 +312,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
   const loadMinimumOnlineBookingNoticeHours = options.loadMinimumOnlineBookingNoticeHours
     ?? (async () => (await getBookingIntegrationSettings()).minimumOnlineNoticeHours);
   const listEnabledPaymentMethods = options.listEnabledPaymentMethods ?? getEnabledBookingPaymentMethods;
+  const loadAggregators = options.listAggregators ?? listAggregators;
   const publicFlowServices: PublicBookingFlowDependencies = {
     createWidgetDraft: createPublicBookingWidgetDraft,
     beginFlow: beginPublicBookingFlow,
@@ -1069,9 +1072,10 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
         ? requestedView as BookingDashboardView
         : "today";
       const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 100) : "";
-      const [bookings, integrationAlerts] = await Promise.all([
+      const [bookings, integrationAlerts, aggregators] = await Promise.all([
         loadDashboardBookings(view, search),
-        (options.listIntegrationAlerts ?? listOpenBookingIntegrationAlerts)()
+        (options.listIntegrationAlerts ?? listOpenBookingIntegrationAlerts)(),
+        loadAggregators(true)
       ]);
       return res.render("pages/bookings/index", {
         title: "Bookings",
@@ -1080,7 +1084,17 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
         canManageStatusColors: session.user?.roles.includes("superuser") ?? false,
         contextBarActions: [
           { label: "New booking", href: "/bookings/new", tone: "primary" },
-          { label: "New OTS Booking", href: "/bookings/aggregator", tone: "secondary" },
+          {
+            type: "menu",
+            label: "TOS Booking",
+            menuLabel: "Create a booking from a travel operator",
+            tone: "secondary",
+            items: aggregators.map((aggregator) => ({
+              label: aggregator.name,
+              href: `/bookings/aggregator/${encodeURIComponent(aggregator.id)}/import`
+            })),
+            emptyItem: { label: "Add an aggregator in Settings", href: "/settings/aggregators" }
+          },
           { label: "Calendar", href: "/calendar", tone: "secondary" }
         ],
         bookings,
