@@ -11,6 +11,7 @@ function render(account: {
   authenticated: boolean;
   currentUserEmail: string | null;
   availableWorkspaceModuleCount: number;
+  isAdmin?: boolean;
   hideWorkspaceSwitch: boolean;
   isChildWindow?: boolean;
 }, exitOptions: Record<string, string | boolean> = {}) {
@@ -30,6 +31,7 @@ test("system status bar renders secure account actions for multiple workspaces",
     authenticated: true,
     currentUserEmail: "admin@example.com",
     availableWorkspaceModuleCount: 2,
+    isAdmin: false,
     hideWorkspaceSwitch: false
   });
 
@@ -40,6 +42,19 @@ test("system status bar renders secure account actions for multiple workspaces",
   assert.match(html, /name="_csrf"/);
   assert.match(html, /type="submit">Exit/);
   assert.match(html, /button--admin-cta--negative system-status-bar__account-action/);
+});
+
+test("system status bar shows Dashboard instead of Switch workspace for admins", async () => {
+  const html = await render({
+    authenticated: true,
+    currentUserEmail: "admin@example.com",
+    availableWorkspaceModuleCount: 2,
+    isAdmin: true,
+    hideWorkspaceSwitch: false
+  });
+
+  assert.match(html, /href="\/dashboard">Dashboard/);
+  assert.doesNotMatch(html, /Switch workspace/);
 });
 
 test("system status bar actions use the system CTA variant", () => {
