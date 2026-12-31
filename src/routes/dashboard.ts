@@ -5,11 +5,13 @@ import { buildCalendarDays, calendarDates, listBookingCalendarEvents } from "../
 import { listNextLiveBookings } from "../services/booking-dashboard";
 import { formatInServiceTimezone } from "../services/new-bookings";
 import { formatEuropeanDateTime } from "../services/date-time-format";
+import { listAggregators } from "../services/aggregators";
 import { availableWorkspaceModules } from "./role-sections";
 
 type DashboardRouterOptions = {
   appTitle: string;
   now?: () => Date;
+  listAggregators?: typeof listAggregators;
 };
 
 type OperationalMenuAction = {
@@ -82,7 +84,34 @@ export const dashboardShortcutLinks: OperationalMenuAction[] = [
   { label: "Administration", href: "/administration" }
 ];
 
-export type DashboardBarGroup = { key: string; links: OperationalMenuAction[] };
+export type DashboardBarLink = OperationalMenuAction & {
+  menu?: { items: OperationalMenuAction[]; emptyItem: OperationalMenuAction };
+};
+
+export type DashboardBarGroup = { key: string; links: DashboardBarLink[] };
+
+/** Adds the TOS Booking dropdown (active aggregators) right after "New booking". */
+export function withTosBookingMenu(
+  groups: DashboardBarGroup[],
+  aggregators: { id: string; name: string }[]
+): DashboardBarGroup[] {
+  return groups.map((group) => {
+    const index = group.links.findIndex((link) => link.label === "New booking");
+    if (index < 0) return group;
+    const menuLink: DashboardBarLink = {
+      label: "TOS Booking",
+      href: "/bookings",
+      menu: {
+        items: aggregators.map((aggregator) => ({
+          label: aggregator.name,
+          href: `/bookings/aggregator/${encodeURIComponent(aggregator.id)}/import`
+        })),
+        emptyItem: { label: "Add an aggregator in Settings", href: "/settings/aggregators" }
+      }
+    };
+    return { ...group, links: [...group.links.slice(0, index + 1), menuLink, ...group.links.slice(index + 1)] };
+  });
+}
 
 const DASHBOARD_BAR_LAYOUT: { key: string; items: string[] }[] = [
   { key: "plugins", items: ["module:plugins"] },
@@ -160,11 +189,16 @@ export function createDashboardRouter(options: DashboardRouterOptions): Router {
         listNextLiveBookings(now, 10)
       ]);
 
+      const aggregators = await (options.listAggregators ?? listAggregators)(true).catch((error: unknown) => {
+        console.error("Failed to load aggregators for the dashboard bar", error instanceof Error ? error.message : error);
+        return [];
+      });
+
       return res.render("pages/dashboard", {
         title: "Admin Dashboard",
         appTitle: options.appTitle,
         email: session.user.email,
-        barGroups: buildDashboardBarGroups(availableWorkspaceModules(roles).filter((module) => module.href !== "/dashboard")),
+        barGroups: withTosBookingMenu(buildDashboardBarGroups(availableWorkspaceModules(roles).filter((module) => module.href !== "/dashboard")), aggregators),
         weekDays: buildCalendarDays("week", today, weekEvents, today),
         nearestBookings,
         dashboardNotice: dashboardNotice(req.query.notice, req.query.reason),
