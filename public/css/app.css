@@ -7141,3 +7141,16 @@ main table thead th {
 .plugins-page__badge--free { background: #e6f4ea; border-color: #7fbf8f; }
 .plugins-page__state--enabled { background: #e6f4ea; border-color: #7fbf8f; }
 .plugins-page__state--requires-licence { background: #fdecea; border-color: #e08a84; }
+
+.ots-preview-form input[type="date"],
+.ots-preview-form input[type="time"] {
+  width: 100%;
+  max-width: 30rem;
+  box-sizing: border-box;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--rm-light-bronze);
+  background: #fff9f2;
+  color: var(--rm-text);
+  font: inherit;
+  margin-bottom: 1rem;
+}
