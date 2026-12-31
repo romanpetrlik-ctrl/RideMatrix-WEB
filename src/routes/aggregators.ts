@@ -42,7 +42,7 @@ export function createAggregatorsRouter(options: AggregatorsRouterOptions): Rout
   const renderForm = (res: Response, status: number, formData: Record<string, string>, fieldErrors: { field: string; message: string }[]) => {
     const configuration = readMapConfiguration();
     return res.status(status).render("pages/aggregator-new", {
-      title: "New OTS / aggregator",
+      title: "New TOS",
       appTitle: options.appTitle,
       email: res.locals.aggregatorActor.email,
       formData,
@@ -56,7 +56,7 @@ export function createAggregatorsRouter(options: AggregatorsRouterOptions): Rout
   router.get(BASE_PATH, requireAdmin, async (req, res, next) => {
     try {
       return res.render("pages/aggregators", {
-        title: "OTS / Aggregators",
+        title: "TOS",
         appTitle: options.appTitle,
         email: res.locals.aggregatorActor.email,
         aggregators: await list(),

@@ -12,19 +12,20 @@
       appTitle,
       contextBarActions: [
         { label: "Cancel", href: "/settings/aggregators", tone: "execute-helper" },
-        { label: "Save OTS / aggregator", type: "submit", formId: "business-customer-form", tone: "execute" }
+        { label: "Save TOS", type: "submit", formId: "business-customer-form", tone: "execute" }
       ]
     }) %>
     <main class="container rm-page-shell customer-page customer-form-page customer-form-page--business">
       <section class="panel panel--compact customer-form-panel customer-form-panel--centered">
         <%- include("../partials/business-customer-form", {
-          formHeading: "New OTS / aggregator",
+          formHeading: "New TOS",
           formIntro: "Enter the aggregator's business details. It becomes the invoice payer for bookings imported from it. RideMatrix does not issue the invoice. Fields marked with * are required.",
           formAction: "/settings/aggregators/new"
         }) %>
       </section>
     </main>
     <%- include("../partials/footer") %>
+    <script src="/js/google-map-preview.js" defer></script>
     <script src="/js/customer-address-autocomplete.js" defer></script>
     <script src="/js/business-customer-form.js?v=20261027-1" defer></script>
   </body>
