@@ -6,7 +6,19 @@
       const isNegative = tone === "danger" || tone === "execute-negative";
       const actionClass = `button button--dynamic-cta${isNegative ? " button--admin-cta--negative" : ` button--${semanticTone}`} site-header__action context-bar__action context-bar__action--${tone}`;
     %>
-      <% if (action.type === "submit") { %>
+      <% if (action.type === "menu") { %>
+        <details class="context-menu" data-context-menu>
+          <summary class="<%= actionClass %> context-menu__toggle" aria-haspopup="true"><%= action.label %></summary>
+          <ul class="context-menu__list" aria-label="<%= action.menuLabel || action.label %>">
+            <% (action.items || []).forEach((item) => { %>
+              <li><a class="context-menu__item" href="<%= item.href %>"><%= item.label %></a></li>
+            <% }); %>
+            <% if (action.emptyItem && !(action.items || []).length) { %>
+              <li><a class="context-menu__item" href="<%= action.emptyItem.href %>"><%= action.emptyItem.label %></a></li>
+            <% } %>
+          </ul>
+        </details>
+      <% } else if (action.type === "submit") { %>
         <button
           type="submit"
           class="<%= actionClass %>"

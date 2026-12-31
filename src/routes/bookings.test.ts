@@ -80,6 +80,7 @@ async function withApp(
     loadOperatorBranding?: BookingsRouterOptions["loadOperatorBranding"];
     loadMinimumOnlineBookingNoticeHours?: BookingsRouterOptions["loadMinimumOnlineBookingNoticeHours"];
     listEnabledPaymentMethods?: BookingsRouterOptions["listEnabledPaymentMethods"];
+    listAggregators?: BookingsRouterOptions["listAggregators"];
     publicBookingFlow?: BookingsRouterOptions["publicBookingFlow"];
     onlineBookingAllowed?: BookingsRouterOptions["onlineBookingAllowed"];
     dependencies?: Partial<NewBookingDependencies>;
@@ -133,6 +134,9 @@ async function withApp(
     loadOperatorBranding: options.loadOperatorBranding ?? (async () => null),
     loadMinimumOnlineBookingNoticeHours: options.loadMinimumOnlineBookingNoticeHours ?? (async () => 12),
     listEnabledPaymentMethods: options.listEnabledPaymentMethods ?? (async () => BOOKING_PAYMENT_METHODS.map(({ value }) => value)),
+    listAggregators: options.listAggregators ?? (async () => [
+      { id: "agg-1", customerId: "cust-ots", name: "OTS", importFormat: "ots", active: true, createdAt: "2026-01-01T00:00:00Z" }
+    ]),
     mapConfiguration: () => ({}),
     onlineBookingAllowed: options.onlineBookingAllowed ?? (async () => true),
     ...(options.publicBookingFlow ? { publicBookingFlow: options.publicBookingFlow } : {})
@@ -689,6 +693,15 @@ test("new booking page shows the assigned-on-save reference, five blocks and exi
   });
 });
 
+test("TOS Booking menu links to Settings when no aggregator is active", async () => {
+  await withApp({ listAggregators: async () => [], listDashboardBookings: async () => [] }, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/bookings`);
+    const html = await response.text();
+    assert.match(html, /<summary[^>]*>TOS Booking<\/summary>/);
+    assert.match(html, /href="\/settings\/aggregators"/);
+    assert.doesNotMatch(html, /\/bookings\/aggregator\//);
+  });
+});
 test("booking rows expand to expose assignment, status, cancellation, and archive controls", async () => {
   const listed: Array<[BookingDashboardView, string]> = [];
   const row: BookingDashboardRecord = {
@@ -729,8 +742,9 @@ test("booking rows expand to expose assignment, status, cancellation, and archiv
     assert.match(html, /context-bar__action--primary/);
     assert.match(html, /href="\/bookings\/new"/);
     assert.match(html, />New booking<\/a>/);
-    assert.match(html, /href="\/bookings\/aggregator"/);
-    assert.match(html, />New OTS Booking<\/a>/);
+    assert.match(html, /<summary[^>]*>TOS Booking<\/summary>/);
+    assert.match(html, /href="\/bookings\/aggregator\/agg-1\/import"[^>]*>OTS<\/a>/);
+    assert.doesNotMatch(html, /New OTS Booking/);
     assert.doesNotMatch(html, /booking-dashboard__results-heading[\s\S]*New booking/);
     assert.match(html, /RMB-000042/);
     assert.match(html, /Blair Booker/);
@@ -762,7 +776,7 @@ test("booking rows expand to expose assignment, status, cancellation, and archiv
     assert.match(html, />Details<\/a>/);
     assert.match(html, /name="reason" type="text" maxlength="500" placeholder="[^"]+" required/);
     assert.doesNotMatch(html, />Actions<\/summary>/);
-    const summary = html.match(/<summary[^>]*>[\s\S]*?<\/summary>/)?.[0] ?? "";
+    const summary = html.match(/<summary(?![^>]*context-menu)[^>]*>[\s\S]*?<\/summary>/)?.[0] ?? "";
     assert.ok(summary);
     const summaryContent = summary.replace(/^<summary[^>]*>/, "");
     assert.equal((summaryContent.match(/class="booking-dashboard__(?!stop|type|pickup-time|flight-badge)/g) ?? []).length, 9);
