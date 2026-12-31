@@ -16,6 +16,7 @@ import { createCrmContactsRouter } from "./routes/crm-contacts";
 import { createBookingsRouter } from "./routes/bookings";
 import { createBookingCalendarRouter } from "./routes/booking-calendar";
 import { createOtsBookingImportRouter } from "./routes/ots-booking-import";
+import { createAggregatorsRouter } from "./routes/aggregators";
 import { bookingAuthorizationResponseHeaders, createBookingAuthorizationRouter } from "./routes/booking-authorization";
 import { createStaffRouter } from "./routes/staff";
 import { createVehiclesRouter } from "./routes/vehicles";
@@ -99,6 +100,7 @@ async function startServer() {
   app.use(createCustomersRouter({ appTitle }));
   app.use(createCrmContactsRouter({ appTitle }));
   app.use(createOtsBookingImportRouter({ appTitle }));
+  app.use(createAggregatorsRouter({ appTitle }));
   app.use(createBookingsRouter({ appTitle }));
   app.use(createBookingCalendarRouter({ appTitle }));
   app.use(createDriverBookingsRouter({ appTitle }));

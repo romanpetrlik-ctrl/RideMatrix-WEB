@@ -74,6 +74,17 @@ export type SubmittedStop = {
   placeId: string;
   label: string;
   houseNameNumber: string;
+  /** Set only by server-side importers: a free-text address accepted as-is (never read from form input). */
+  trusted?: boolean;
+};
+
+/** An aggregator job (for example OTS) whose accepted fare replaces the calculated price. */
+export type AggregatorImport = {
+  aggregatorId: string;
+  aggregatorName: string;
+  externalReference: string;
+  /** Two-decimal GBP fare already agreed with the aggregator. */
+  fare: string;
 };
 
 export type NewBookingDraft = {
@@ -117,6 +128,8 @@ export type NewBookingDraft = {
   returnFlightNumber: string;
   returnDropoffFlightNumber: string;
   googleReviewRequest?: boolean;
+  /** Server-side only (never read from request bodies): marks an aggregator import with an agreed fare. */
+  aggregatorImport?: AggregatorImport;
   quotedTotal: string;
   quotedStatus: string;
   quotedFingerprint: string;
@@ -156,6 +169,7 @@ export type ValidatedBooking = ValidatedJourney & {
   flightNumber: string | null;
   dropoffFlightNumber: string | null;
   googleReviewRequest: boolean;
+  aggregatorImport?: AggregatorImport;
 };
 
 export type PricingReferenceData = {
@@ -464,6 +478,18 @@ async function resolveStop(
     const poi = reference.pois.find((record) => record.placeId === submitted.placeId);
     if (poi) return resolveStop(key, { ...submitted, kind: "poi", managedId: poi.id }, reference, verifyPlace, errors);
   }
+  if (submitted.kind === "address" && submitted.trusted && submitted.label) {
+    return {
+      kind: "address",
+      managedId: null,
+      placeId: null,
+      label: submitted.label,
+      latitude: null,
+      longitude: null,
+      coordinatesVerified: false,
+      postcode: null
+    };
+  }
   if (submitted.kind === "address") {
     if (!submitted.label) {
       errors.push({ field, message: `${title}: enter or select an address.` });
@@ -750,7 +776,8 @@ export async function validateNewBooking(
       boosterRequired: booster === true,
       flightNumber: draft.stops.pickup.kind === "airport" ? flightNumber : null,
       dropoffFlightNumber: draft.stops.dropoff.kind === "airport" ? dropoffFlightNumber : null,
-      googleReviewRequest: Boolean(draft.googleReviewRequest)
+      googleReviewRequest: Boolean(draft.googleReviewRequest),
+      ...(draft.aggregatorImport ? { aggregatorImport: draft.aggregatorImport } : {})
     }
   };
 }
@@ -816,11 +843,42 @@ function fareTotalPennies(amount: string): bigint {
   return match[1] ? -pennies : pennies;
 }
 
+/** The fare already accepted with an aggregator replaces the calculated price; no routing or fare rules apply. */
+function agreedFareQuote(booking: ValidatedBooking, agreed: AggregatorImport, reference: PricingReferenceData): NewBookingQuote {
+  fareTotalPennies(agreed.fare);
+  const price: BookingPrice = {
+    status: "complete",
+    total: agreed.fare,
+    lines: [{
+      type: "aggregator-agreed-fare",
+      label: `Fare accepted from ${agreed.aggregatorName}`,
+      status: "applied",
+      amount: agreed.fare,
+      basis: `Fare agreed with ${agreed.aggregatorName} for job ${agreed.externalReference}; it replaces the calculated price.`,
+      source: { aggregatorId: agreed.aggregatorId, externalReference: agreed.externalReference }
+    }],
+    unresolvedCount: 0,
+    fareSettingsVersion: reference.fareSettings.currentVersion
+  };
+  const route: BookingRoute = {
+    status: "unresolved",
+    reason: "missing-stops",
+    message: "Route calculation is not used for aggregator jobs with an agreed fare."
+  };
+  const roadChargeSchedules = roadChargeScheduleReferences(reference.roadChargeSchedules);
+  const fingerprint = createHash("sha256").update(JSON.stringify({
+    pricingInputs: booking.pricingInputs,
+    agreed: { fare: agreed.fare, aggregatorId: agreed.aggregatorId, externalReference: agreed.externalReference }
+  })).digest("hex");
+  return { route, price, fingerprint, roadChargeSchedules };
+}
+
 export async function quoteNewBooking(
   booking: ValidatedBooking,
   reference: PricingReferenceData,
   computeRoute: BookingRouteProvider
 ): Promise<NewBookingQuote> {
+  if (booking.aggregatorImport) return agreedFareQuote(booking, booking.aggregatorImport, reference);
   const outbound = await quoteJourney(booking, reference, computeRoute);
   if (!booking.returnJourney) return outbound;
   const returnQuote = await quoteJourney(booking.returnJourney, reference, computeRoute);
@@ -976,8 +1034,9 @@ async function persistBookingLeg(
        cabin_hand_bags, backpacks, child_seat_required, booster_required, price_status,
        vehicle_class_key, payment_method, notify_booking_manager, booking_manager_whatsapp_opt_in,
        passenger_email, passenger_whatsapp_opt_in,
-       payer_type, payer_name, payer_email, payer_phone, journey_group_id, journey_leg, flight_number, dropoff_flight_number, google_review_requested
-     ) VALUES ($1,$2,$3,$4,$5,$6,'New',$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43)`,
+       payer_type, payer_name, payer_email, payer_phone, journey_group_id, journey_leg, flight_number, dropoff_flight_number, google_review_requested,
+       aggregator_id, external_reference, price_hidden_from_passenger
+     ) VALUES ($1,$2,$3,$4,$5,$6,'New',$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46)`,
     [
       id, customerId, reference, journey.serviceDate, journey.stops.pickup.label, journey.stops.dropoff.label, createdAt,
       price.total, journey.serviceTime, SERVICE_TIMEZONE, actorAccountId, optionalActorUserId(actorAccountId),
@@ -989,7 +1048,10 @@ async function persistBookingLeg(
       booking.bookingManagerWhatsappOptIn, booking.passengerEmail || null, booking.passengerWhatsappOptIn, booking.payerType,
       booking.payerName, booking.payerEmail, booking.payerPhone || null, journeyGroupId, journeyLeg, journey.flightNumber ?? null,
       journey.dropoffFlightNumber ?? null,
-      journeyLeg === "return" ? false : booking.googleReviewRequest
+      journeyLeg === "return" ? false : booking.googleReviewRequest,
+      booking.aggregatorImport?.aggregatorId ?? null,
+      booking.aggregatorImport?.externalReference ?? null,
+      Boolean(booking.aggregatorImport)
     ]
   );
   const ordered: Array<["pickup" | "via" | "dropoff", BookingStop]> = [
@@ -1198,6 +1260,8 @@ export type SavedNewBooking = {
   status: string;
   liveStatus: string | null;
   serviceTimeChangeable: boolean;
+  externalReference?: string | null;
+  priceHiddenFromPassenger?: boolean;
   serviceTimeChanges: SavedServiceTimeChange[];
   driverName?: string | null;
   paymentStatus?: string;
@@ -1284,6 +1348,8 @@ export async function getNewBooking(id: string): Promise<SavedNewBooking | null>
     status: row.status,
     liveStatus: row.live_status ?? null,
     serviceTimeChangeable: isServiceTimeChangeable(row),
+    externalReference: row.external_reference ?? null,
+    priceHiddenFromPassenger: Boolean(row.price_hidden_from_passenger),
     serviceTimeChanges: serviceTimeChangesResult.rows.map((change) => ({
       previousDate: change.previous_service_date,
       previousTime: change.previous_service_time,

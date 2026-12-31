@@ -45,7 +45,7 @@
           <div><dt>Drop-off</dt><dd><%= [...booking.stops].reverse().find((stop) => stop.stopType === "dropoff")?.label || booking.stops[booking.stops.length - 1]?.label || "Not recorded" %></dd></div>
           <div><dt>Passenger</dt><dd><%= booking.passengerName || booking.managerName || "Not recorded" %></dd></div>
           <div><dt>Vehicle category</dt><dd><%= booking.vehicleClassLabel || "Not recorded" %></dd></div>
-          <div><dt>Fare</dt><dd><%= booking.price?.status === "complete" && booking.price.total ? `GBP ${booking.price.total}` : "Not confirmed" %></dd></div>
+          <div><dt>Fare</dt><dd><%= booking.priceHiddenFromPassenger ? "Not shown" : booking.price?.status === "complete" && booking.price.total ? `GBP ${booking.price.total}` : "Not confirmed" %></dd></div>
         </dl>
       </section>
       <p><a href="/account/bookings?view=<%= isArchived ? "archived" : "upcoming" %>">Back to <%= isArchived ? "archived" : "upcoming" %> bookings</a> · <a href="/account">Customer account</a></p>

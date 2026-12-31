@@ -3358,6 +3358,30 @@ export const MIGRATIONS: Migration[] = [
          AND subject_template = 'Payment missed for booking {{reference}}'
          AND body_template = E'Hello {{payerName}},\\n\\nWe have not received payment of {{currency}} {{amount}} for booking {{reference}} and the payment link has expired.\\n\\nIn accordance with our terms and conditions, booking {{reference}} will be cancelled automatically at {{cancellationTime}} unless payment is received. Please contact the booking team as soon as possible if you would like to pay and keep your booking.';
     `
+  },
+  {
+    id: "0091_aggregators",
+    sql: `
+      -- Booking aggregators (for example OTS) are business customers that pay by invoice; import_format selects the
+      -- clipboard-summary parser. Imported bookings keep the aggregator's own reference for duplicate detection.
+      CREATE TABLE IF NOT EXISTS aggregators (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        customer_id TEXT NOT NULL UNIQUE REFERENCES customers(id),
+        import_format TEXT NOT NULL DEFAULT 'ots' CHECK (import_format IN ('ots')),
+        active BOOLEAN NOT NULL DEFAULT TRUE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        created_by_account_id TEXT
+      );
+      ALTER TABLE customer_bookings
+        ADD COLUMN IF NOT EXISTS aggregator_id UUID REFERENCES aggregators(id),
+        ADD COLUMN IF NOT EXISTS external_reference TEXT,
+        ADD COLUMN IF NOT EXISTS price_hidden_from_passenger BOOLEAN NOT NULL DEFAULT FALSE;
+      CREATE UNIQUE INDEX IF NOT EXISTS customer_bookings_aggregator_reference_active_idx
+        ON customer_bookings (aggregator_id, external_reference)
+        WHERE aggregator_id IS NOT NULL AND external_reference IS NOT NULL AND status <> 'Cancelled';
+      -- The link-based import table stored source URLs (with access tokens) and was never usable.
+      DROP TABLE IF EXISTS ots_booking_imports;
+    `
   }
 ];
 

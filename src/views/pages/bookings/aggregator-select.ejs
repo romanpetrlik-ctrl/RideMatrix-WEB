@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+  <%- include("../../partials/head", { title, appTitle }) %>
+  <body>
+    <%- include("../../partials/system-status-bar", {
+      appTitle,
+      systemStatus: "System status: Healthy",
+      currentUserEmail: email,
+      currentUserHref: "/account"
+    }) %>
+    <%- include("../../partials/header", { appTitle }) %>
+
+    <main class="container rm-page-shell">
+      <div class="new-booking-page__title">
+        <h1>New OTS Booking</h1>
+        <p>Choose the aggregator the booking comes from.</p>
+      </div>
+      <section class="panel rm-card">
+        <% if (aggregators.length === 0) { %>
+          <p>No aggregator has been set up yet. Add one under Settings → OTS / Aggregators.</p>
+          <a class="button button--primary" href="/settings/aggregators/new">New OTS / aggregator</a>
+        <% } else { %>
+          <ul>
+            <% aggregators.forEach((aggregator) => { %>
+              <li><a href="/bookings/aggregator/<%= encodeURIComponent(aggregator.id) %>"><%= aggregator.name %></a></li>
+            <% }) %>
+          </ul>
+        <% } %>
+      </section>
+    </main>
+    <%- include("../../partials/footer") %>
+  </body>
+</html>
