@@ -37,7 +37,7 @@
       <% } %>
 
       <section class="panel rm-card">
-        <form method="post" action="<%= base %>/confirm">
+        <form class="ots-preview-form" method="post" action="<%= base %>/confirm">
           <%- locals.csrfField || "" %>
           <input type="hidden" name="externalReference" value="<%= values.externalReference %>">
           <p>OTS journey <strong><%= values.externalReference %></strong> · payer: <strong><%= aggregator.name %></strong> (invoice, issued by the aggregator)</p>
