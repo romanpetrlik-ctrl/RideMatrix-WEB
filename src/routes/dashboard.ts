@@ -57,6 +57,13 @@ export const operationalMenuRows: OperationalMenuRow[] = [
   {
     category: "Staff",
     actions: [{ label: "All staff", href: "/staff" }]
+  },
+  {
+    category: "TOS",
+    actions: [
+      { label: "All TOS", href: "/settings/aggregators" },
+      { label: "New TOS", href: "/settings/aggregators/new" }
+    ]
   }
 ];
 
@@ -85,7 +92,7 @@ export const dashboardShortcutLinks: OperationalMenuAction[] = [
 ];
 
 export type DashboardBarLink = OperationalMenuAction & {
-  menu?: { items: OperationalMenuAction[]; emptyItem: OperationalMenuAction };
+  menu?: { items: OperationalMenuAction[]; footerItem: OperationalMenuAction };
 };
 
 export type DashboardBarGroup = { key: string; links: DashboardBarLink[] };
@@ -106,7 +113,7 @@ export function withTosBookingMenu(
           label: aggregator.name,
           href: `/bookings/aggregator/${encodeURIComponent(aggregator.id)}/import`
         })),
-        emptyItem: { label: "Add an aggregator in Settings", href: "/settings/aggregators" }
+        footerItem: { label: "New TOS", href: "/settings/aggregators/new" }
       }
     };
     return { ...group, links: [...group.links.slice(0, index + 1), menuLink, ...group.links.slice(index + 1)] };

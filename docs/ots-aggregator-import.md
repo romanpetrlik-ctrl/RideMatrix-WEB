@@ -2,7 +2,7 @@
 
 Aggregators (currently OTS) are created under **Settings → TOS** with a business-details form. Each one is a business customer that pays by invoice; RideMatrix issues no invoice (the aggregator invoices on the operator's behalf).
 
-**Import:** Dashboard button bar (next to *New booking*) or `/bookings` top bar → *TOS Booking* dropdown (lists active aggregators; links to *Settings → TOS* when there are none) → pick the aggregator (`/bookings/aggregator/:id/import`) → paste the text from OTS's *Copy Summary To Clipboard* → check/edit the preview → *Create booking*. Nothing is saved before confirmation.
+**Import:** Dashboard button bar (next to *New booking*) or `/bookings` top bar → *TOS Booking* dropdown (lists active aggregators; always ends with *New TOS*, which opens the new-TOS form; TOS are also managed under *Administration → TOS* and *System settings → Operations → TOS*) → pick the aggregator (`/bookings/aggregator/:id/import`) → paste the text from OTS's *Copy Summary To Clipboard* → check/edit the preview → *Create booking*. Nothing is saved before confirmation.
 
 - The `Journey OTS-…` number is stored as `customer_bookings.external_reference` and is unique per aggregator among non-cancelled bookings; a repeat import is blocked.
 - Desired Vehicle is mapped heuristically (keyword + passenger count) to a vehicle class; editable in the preview.

@@ -1093,7 +1093,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
               label: aggregator.name,
               href: `/bookings/aggregator/${encodeURIComponent(aggregator.id)}/import`
             })),
-            emptyItem: { label: "Add an aggregator in Settings", href: "/settings/aggregators" }
+            footerItem: { label: "New TOS", href: "/settings/aggregators/new" }
           },
           { label: "Calendar", href: "/calendar", tone: "secondary" }
         ],
