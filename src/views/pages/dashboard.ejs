@@ -15,7 +15,7 @@
     <nav class="dashboard-modules" aria-label="Workspaces">
       ${barGroups
         .map((group) => `<div class="dashboard-modules__group" role="group" data-bar-group="${group.key}">${group.links
-          .map((link) => `<a class="button button--secondary" href="${link.href}">${link.label}</a>`)
+          .map((link) => link.menu ? `<details class="context-menu" data-context-menu><summary class="button button--secondary context-menu__toggle" aria-haspopup="true">${esc(link.label)}</summary><ul class="context-menu__list" aria-label="Create a booking from a travel operator">${link.menu.items.map((item) => `<li><a class="context-menu__item" href="${esc(item.href)}">${esc(item.label)}</a></li>`).join("")}${link.menu.items.length ? "" : `<li><a class="context-menu__item" href="${esc(link.menu.emptyItem.href)}">${esc(link.menu.emptyItem.label)}</a></li>`}</ul></details>` : `<a class="button button--secondary" href="${link.href}">${link.label}</a>`)
           .join("")}</div>`)
         .join("")}
     </nav>

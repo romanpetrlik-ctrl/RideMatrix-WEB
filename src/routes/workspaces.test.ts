@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { getLandingRoute } from "./auth-callback";
-import { buildDashboardBarGroups, dashboardShortcutLinks, operationalMenuRows } from "./dashboard";
+import { buildDashboardBarGroups, dashboardShortcutLinks, operationalMenuRows, withTosBookingMenu } from "./dashboard";
 import { availableWorkspaceModules, canAccessWorkspace, workspaceModules } from "./role-sections";
 
 function escapeRegExp(value: string): string {
@@ -225,4 +225,13 @@ test("workspace and customer-detail CSS rules stay intact", () => {
   assert.match(customerDetailMap, /flex-direction: column;/);
   assert.match(css, /@media \(max-width: 900px\)\s*\{[\s\S]*?\.customer-detail-layout\s*\{[^}]*grid-template-columns: 1fr;/);
   assert.match(customerToolbarButtons, /color: var\(--rm-admin-cta-text\);/);
+});
+
+test("TOS Booking dropdown sits right after New booking in the dashboard bar", () => {
+  const modules = workspaceModules.filter((module) => module.href !== "/dashboard");
+  const groups = withTosBookingMenu(buildDashboardBarGroups(modules), [{ id: "agg 1", name: "OTS" }]);
+  const bookings = groups.find((group) => group.key === "bookings");
+  assert.deepEqual(bookings?.links.map((link) => link.label), ["New booking", "TOS Booking", "Calendar"]);
+  assert.deepEqual(bookings?.links[1].menu?.items, [{ label: "OTS", href: "/bookings/aggregator/agg%201/import" }]);
+  assert.equal(bookings?.links[1].menu?.emptyItem.href, "/settings/aggregators");
 });
