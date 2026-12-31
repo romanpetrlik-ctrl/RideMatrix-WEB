@@ -13,8 +13,8 @@
             <% (action.items || []).forEach((item) => { %>
               <li><a class="context-menu__item" href="<%= item.href %>"><%= item.label %></a></li>
             <% }); %>
-            <% if (action.emptyItem && !(action.items || []).length) { %>
-              <li><a class="context-menu__item" href="<%= action.emptyItem.href %>"><%= action.emptyItem.label %></a></li>
+            <% if (action.footerItem) { %>
+              <li><a class="context-menu__item" href="<%= action.footerItem.href %>"><%= action.footerItem.label %></a></li>
             <% } %>
           </ul>
         </details>

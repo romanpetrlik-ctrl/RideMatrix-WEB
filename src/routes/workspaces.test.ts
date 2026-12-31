@@ -77,8 +77,10 @@ test("dashboard operational menu is the canonical navigation", () => {
     "Customers",
     "Drivers",
     "Vehicles",
-    "Staff"
+    "Staff",
+    "TOS"
   ]);
+  assert.equal(operationalMenuRows.flatMap((row) => row.actions).find((action) => action.label === "New TOS")?.href, "/settings/aggregators/new");
   assert.equal(operationalMenuRows.flatMap((row) => row.actions).find((action) => action.label === "New")?.href, "/bookings/new");
   assert.equal(operationalMenuRows.flatMap((row) => row.actions).find((action) => action.label === "All customers")?.href, "/customers");
   assert.equal(operationalMenuRows.flatMap((row) => row.actions).find((action) => action.label === "New customer")?.href, "/customers/register");
@@ -233,5 +235,5 @@ test("TOS Booking dropdown sits right after New booking in the dashboard bar", (
   const bookings = groups.find((group) => group.key === "bookings");
   assert.deepEqual(bookings?.links.map((link) => link.label), ["New booking", "TOS Booking", "Calendar"]);
   assert.deepEqual(bookings?.links[1].menu?.items, [{ label: "OTS", href: "/bookings/aggregator/agg%201/import" }]);
-  assert.equal(bookings?.links[1].menu?.emptyItem.href, "/settings/aggregators");
+  assert.equal(bookings?.links[1].menu?.footerItem.href, "/settings/aggregators/new");
 });

@@ -698,7 +698,7 @@ test("TOS Booking menu links to Settings when no aggregator is active", async ()
     const response = await fetch(`${baseUrl}/bookings`);
     const html = await response.text();
     assert.match(html, /<summary[^>]*>TOS Booking<\/summary>/);
-    assert.match(html, /href="\/settings\/aggregators"/);
+    assert.match(html, /href="\/settings\/aggregators\/new"[^>]*>New TOS</);
     assert.doesNotMatch(html, /\/bookings\/aggregator\//);
   });
 });
