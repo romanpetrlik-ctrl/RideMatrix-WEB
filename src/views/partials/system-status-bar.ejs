@@ -67,7 +67,9 @@
       </a>
       <% if (isAuthenticated) { %>
         <div class="system-status-bar__account-actions" aria-label="Account actions">
-          <% if (showWorkspaceSwitch) { %>
+          <% if (showWorkspaceSwitch && statusBarAccount.isAdmin) { %>
+            <a class="button button--system-cta system-status-bar__account-action" href="/dashboard">Dashboard</a>
+          <% } else if (showWorkspaceSwitch) { %>
             <a class="button button--system-cta system-status-bar__account-action" href="/choose-role">Switch workspace</a>
           <% } %>
           <form class="system-status-bar__account-action-form" method="post" action="<%= statusBarExitActionPath %>">

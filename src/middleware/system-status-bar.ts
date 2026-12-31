@@ -6,6 +6,7 @@ export type SystemStatusBarViewModel = {
   authenticated: boolean;
   currentUserEmail: string | null;
   availableWorkspaceModuleCount: number;
+  isAdmin?: boolean;
   hideWorkspaceSwitch: boolean;
   serverMonitorUrl: string | null;
 };
@@ -35,6 +36,7 @@ export function createSystemStatusBarViewModelMiddleware(): RequestHandler {
         authenticated,
         currentUserEmail: authenticated && session.user ? session.user.email : null,
         availableWorkspaceModuleCount: availableWorkspaceModules(roles).length,
+        isAdmin: roles.includes("admin"),
         hideWorkspaceSwitch: req.path === "/choose-role",
         serverMonitorUrl: serverMonitorUrlFromEnv()
       } satisfies SystemStatusBarViewModel;
