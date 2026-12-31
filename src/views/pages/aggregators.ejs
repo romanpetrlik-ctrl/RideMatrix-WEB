@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+  <%- include("../partials/head", { title, appTitle }) %>
+  <body>
+    <%- include("../partials/system-status-bar", {
+      appTitle,
+      systemStatus: "System settings",
+      currentUserEmail: email,
+      currentUserHref: "/account"
+    }) %>
+    <%- include("../partials/header", { appTitle }) %>
+    <main class="container rm-page-shell">
+      <header class="new-booking-page__title">
+        <h1>OTS / Aggregators</h1>
+        <nav aria-label="Breadcrumb"><a href="/settings">Settings</a> <span aria-hidden="true">›</span> Operations <span aria-hidden="true">›</span> OTS / Aggregators</nav>
+      </header>
+      <% if (created) { %>
+        <section class="notice" role="status">Aggregator added.</section>
+      <% } %>
+      <section class="panel rm-card">
+        <h2>Aggregators</h2>
+        <p>Bookings imported from an aggregator are always invoiced to it. The aggregator issues the invoice and pays the operator, so RideMatrix does not invoice these bookings.</p>
+        <% if (aggregators.length === 0) { %>
+          <p>No aggregator has been added yet.</p>
+        <% } else { %>
+          <ul>
+            <% aggregators.forEach((aggregator) => { %>
+              <li><a href="/customers/<%= encodeURIComponent(aggregator.customerId) %>"><%= aggregator.name %></a> (OTS format<%= aggregator.active ? "" : ", inactive" %>)</li>
+            <% }) %>
+          </ul>
+        <% } %>
+        <a class="button button--primary" href="/settings/aggregators/new">New OTS / aggregator</a>
+      </section>
+    </main>
+    <%- include("../partials/footer") %>
+  </body>
+</html>

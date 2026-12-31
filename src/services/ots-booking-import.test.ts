@@ -1,79 +1,83 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  importOtsBookingFromLink,
-  OtsBookingImportError,
-  parseOtsBookingHtml,
-  validateOtsBookingUrl,
-  type OtsBookingSnapshot
+  OtsSummaryError,
+  buildOtsBookingDraft,
+  mapOtsVehicleClass,
+  parseOtsSummary,
+  previewValuesFromSummary,
+  validatePreviewValues
 } from "./ots-booking-import";
 
-const link = (query = "r=OTS-123&s=redacted&j=redacted&h=redacted&w=redacted") =>
-  `https://ots-system.net/respond.php?${query}`;
+const SAMPLE = `Journey OTS-29122026184839-28659-1
 
-const sanitizedHtml = `
-  <!doctype html>
-  <html><body>
-    <table>
-      <tr><th>Pickup date</th><td>12/06/2026</td></tr>
-      <tr><th>Pickup time</th><td>14:35</td></tr>
-      <tr><th>Pickup location</th><td>Example Station, London</td></tr>
-      <tr><th>Destination</th><td>Example Road, London</td></tr>
-      <tr><th>Number of passengers</th><td>2</td></tr>
-      <tr><th>Passenger name</th><td>Redacted Passenger</td></tr>
-    </table>
-  </body></html>
+Desired Vehicle
+Saloon Car (1 Persons)
+
+Luggage
+Suitcases
+
+Starting
+Saturday 9th January 2027, 06:15 am
+
+Route
+
+ • Pick Up: 21, Church Leat, Downton, Salisbury, SP5 3PD
+ • Drop Off: Bournemouth International Airport
+
+Pick-Up Instructions (Given To Customer)
+Meet the passenger at the secret gate and call SECRETWORD.
+
+Head Passenger
+Joe Williamson
+
+Mobile Number
++447841138579
+
+Fare Accepted
+You have accepted this job for £48.00.
 `;
 
-test("OTS parser extracts booking details from sanitized label/value HTML", () => {
-  const parsed = parseOtsBookingHtml(sanitizedHtml, "OTS-123");
-  assert.deepEqual(parsed, {
-    reservationId: "OTS-123",
-    pickupTime: "12/06/2026 14:35",
-    pickup: "Example Station, London",
-    dropoff: "Example Road, London",
-    passengerCount: 2,
-    passengerName: "Redacted Passenger"
+test("parseOtsSummary reads the copied OTS summary", () => {
+  const summary = parseOtsSummary(SAMPLE);
+  assert.equal(summary.externalReference, "OTS-29122026184839-28659-1");
+  assert.equal(summary.passengers, 1);
+  assert.equal(summary.serviceDate, "2027-01-09");
+  assert.equal(summary.serviceTime, "06:15");
+  assert.equal(summary.pickup, "21, Church Leat, Downton, Salisbury, SP5 3PD");
+  assert.equal(summary.dropoff, "Bournemouth International Airport");
+  assert.equal(summary.passengerName, "Joe Williamson");
+  assert.equal(summary.passengerPhone, "+447841138579");
+  assert.equal(summary.fare, "48.00");
+  assert.equal(JSON.stringify(summary).includes("SECRETWORD"), false);
+});
+
+test("parseOtsSummary rejects incomplete text", () => {
+  assert.throws(() => parseOtsSummary(""), OtsSummaryError);
+  assert.throws(() => parseOtsSummary("Journey OTS-1-2-3\n\nHead Passenger\nJoe"), OtsSummaryError);
+});
+
+test("mapOtsVehicleClass picks an available class by passengers", () => {
+  const classes = [{ key: "standard_sedan_hatchback" }, { key: "multi_seater" }, { key: "minibus" }];
+  assert.equal(mapOtsVehicleClass("Saloon Car", 1, classes), "standard_sedan_hatchback");
+  assert.equal(mapOtsVehicleClass("Saloon Car", 5, classes), "multi_seater");
+  assert.equal(mapOtsVehicleClass("Saloon Car", 1, []), null);
+});
+
+test("preview values require suitcases and the draft is an invoice booking paid by the aggregator", () => {
+  const values = previewValuesFromSummary(parseOtsSummary(SAMPLE), "standard_sedan_hatchback");
+  assert.ok(validatePreviewValues(values).some((error) => error.field === "suitcases"));
+  values.suitcases = "2";
+  assert.deepEqual(validatePreviewValues(values), []);
+
+  const draft = buildOtsBookingDraft(values, {
+    aggregator: { id: "agg-1", name: "OTS", customerId: "cust-1" },
+    manager: { id: "m1", name: "Manager" } as never,
+    business: null
   });
-});
-
-test("OTS URL validation requires the exact HTTPS host and all five query parameters", () => {
-  assert.equal(validateOtsBookingUrl(link()).reservationId, "OTS-123");
-  assert.throws(() => validateOtsBookingUrl(link().replace("ots-system.net", "example.test")), OtsBookingImportError);
-  assert.throws(() => validateOtsBookingUrl(link("r=OTS-123&s=redacted&j=redacted&h=redacted")), /r, s, j, h a w/);
-  assert.throws(() => validateOtsBookingUrl(link("r=OTS-123&s=redacted&j=redacted&h=redacted&action=Accept")), /r, s, j, h a w/);
-});
-
-test("duplicate OTS reservation IDs are rejected before fetching the expiring link", async () => {
-  const savedIds = new Set<string>();
-  let fetchCount = 0;
-  const snapshots: OtsBookingSnapshot[] = [];
-  const dependencies = {
-    findExisting: async (reservationId: string) => savedIds.has(reservationId),
-    fetchHtml: async () => {
-      fetchCount += 1;
-      return sanitizedHtml;
-    },
-    save: async (input: { reservationId: string; snapshot: OtsBookingSnapshot }) => {
-      savedIds.add(input.reservationId);
-      snapshots.push(input.snapshot);
-      return true;
-    }
-  };
-  const actor = { accountId: "admin-1", email: "admin@example.test" };
-
-  const first = await importOtsBookingFromLink(link(), actor, dependencies);
-  const duplicate = await importOtsBookingFromLink(link(), actor, dependencies);
-
-  assert.equal(first.status, "imported");
-  assert.deepEqual(duplicate, { status: "duplicate", reservationId: "OTS-123" });
-  assert.equal(fetchCount, 1);
-  assert.equal(snapshots.length, 1);
-});
-
-test("OTS parser explains unrecognized page structure", () => {
-  assert.throws(
-    () => parseOtsBookingHtml("<html><body>Unrecognized OTS page</body></html>", "OTS-123"),
-    /Strukturu stránky OTS se nepodařilo rozpoznat/
-  );
+  assert.equal(draft.paymentMethod, "invoice");
+  assert.equal(draft.counts.adults, "1");
+  assert.equal(draft.counts.lBaggage, "2");
+  assert.equal(draft.aggregatorImport?.fare, "48.00");
+  assert.equal(draft.aggregatorImport?.externalReference, "OTS-29122026184839-28659-1");
 });

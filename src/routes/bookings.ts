@@ -1080,7 +1080,7 @@ export function createBookingsRouter(options: BookingsRouterOptions): Router {
         canManageStatusColors: session.user?.roles.includes("superuser") ?? false,
         contextBarActions: [
           { label: "New booking", href: "/bookings/new", tone: "primary" },
-          { label: "New OTS Booking", href: "/bookings/ots-import", tone: "secondary" },
+          { label: "New OTS Booking", href: "/bookings/aggregator", tone: "secondary" },
           { label: "Calendar", href: "/calendar", tone: "secondary" }
         ],
         bookings,

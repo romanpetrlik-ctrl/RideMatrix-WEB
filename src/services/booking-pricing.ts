@@ -50,6 +50,7 @@ export type PriceLineType =
   | "tunnel-charge"
   | "time-surcharge"
   | "fixed-fare"
+  | "aggregator-agreed-fare"
   | "dead-mileage"
   | "fare-adjustment"
   | "congestion-zone-risk-fee";

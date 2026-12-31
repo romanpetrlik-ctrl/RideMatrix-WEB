@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+  <%- include("../../partials/head", { title, appTitle }) %>
+  <body>
+    <%- include("../../partials/system-status-bar", {
+      appTitle,
+      systemStatus: "System status: Healthy",
+      currentUserEmail: email,
+      currentUserHref: "/account"
+    }) %>
+    <%- include("../../partials/header", { appTitle }) %>
+
+    <%
+      const errorFor = (field) => (errors || []).filter((item) => item.field === field).map((item) => item.message).join(" ");
+      const base = "/bookings/aggregator/" + encodeURIComponent(aggregator.id);
+    %>
+    <main class="container rm-page-shell">
+      <div class="new-booking-page__title">
+        <h1>Check OTS booking</h1>
+        <p>Booking for <strong><%= aggregator.name %></strong>. Check and correct the details, then confirm. Nothing has been created yet.</p>
+      </div>
+
+      <% if (error) { %>
+        <section class="notice notice--critical" role="alert"><%= error %></section>
+      <% } %>
+      <% if (duplicate) { %>
+        <section class="notice notice--critical" role="alert">
+          OTS journey <strong><%= values.externalReference %></strong> has already been imported as booking
+          <a href="/bookings/<%= encodeURIComponent(duplicate.id) %>"><%= duplicate.reference %></a>.
+        </section>
+      <% } %>
+      <% if (errors && errors.length) { %>
+        <section class="notice notice--critical" role="alert">
+          <strong>Please correct the following:</strong>
+          <ul><% errors.forEach((item) => { %><li><%= item.message %></li><% }) %></ul>
+        </section>
+      <% } %>
+
+      <section class="panel rm-card">
+        <form method="post" action="<%= base %>/confirm">
+          <%- locals.csrfField || "" %>
+          <input type="hidden" name="externalReference" value="<%= values.externalReference %>">
+          <p>OTS journey <strong><%= values.externalReference %></strong> · payer: <strong><%= aggregator.name %></strong> (invoice, issued by the aggregator)</p>
+          <div class="form-row form-row--two">
+            <div class="form-field">
+              <label for="serviceDate">Date</label>
+              <input id="serviceDate" name="serviceDate" type="date" value="<%= values.serviceDate %>" required>
+            </div>
+            <div class="form-field">
+              <label for="serviceTime">Time (Europe/London)</label>
+              <input id="serviceTime" name="serviceTime" type="time" step="300" value="<%= values.serviceTime %>" required>
+            </div>
+          </div>
+          <div class="form-field">
+            <label for="pickup">Pick-up</label>
+            <input id="pickup" name="pickup" type="text" maxlength="300" value="<%= values.pickup %>" required>
+          </div>
+          <div class="form-field">
+            <label for="dropoff">Drop-off</label>
+            <input id="dropoff" name="dropoff" type="text" maxlength="300" value="<%= values.dropoff %>" required>
+          </div>
+          <div class="form-row form-row--two">
+            <div class="form-field">
+              <label for="passengerName">Head passenger</label>
+              <input id="passengerName" name="passengerName" type="text" maxlength="200" value="<%= values.passengerName %>" required>
+            </div>
+            <div class="form-field">
+              <label for="passengerPhone">Mobile number</label>
+              <input id="passengerPhone" name="passengerPhone" type="tel" maxlength="50" value="<%= values.passengerPhone %>" required>
+            </div>
+          </div>
+          <div class="form-row form-row--two">
+            <div class="form-field">
+              <label for="passengers">Passengers</label>
+              <input id="passengers" name="passengers" type="number" min="1" max="7" value="<%= values.passengers %>" required>
+              <% if (errorFor("passengers")) { %><p class="form-field__error"><%= errorFor("passengers") %></p><% } %>
+            </div>
+            <div class="form-field">
+              <label for="suitcases">Suitcases (entered as L bags)</label>
+              <input id="suitcases" name="suitcases" type="number" min="0" max="7" value="<%= values.suitcases %>" required autofocus>
+              <% if (errorFor("suitcases")) { %><p class="form-field__error"><%= errorFor("suitcases") %></p><% } %>
+            </div>
+          </div>
+          <div class="form-row form-row--two">
+            <div class="form-field">
+              <label for="vehicleClassKey">Vehicle class</label>
+              <select id="vehicleClassKey" name="vehicleClassKey" required>
+                <option value="">Select a vehicle class</option>
+                <% vehicleClasses.forEach((item) => { %>
+                  <option value="<%= item.key %>" <%= item.key === values.vehicleClassKey ? "selected" : "" %>><%= item.label %></option>
+                <% }) %>
+              </select>
+              <% if (!values.vehicleClassKey) { %><p class="form-hint">No matching vehicle class was found automatically; select one.</p><% } %>
+            </div>
+            <div class="form-field">
+              <label for="fare">Accepted fare (£)</label>
+              <input id="fare" name="fare" type="text" inputmode="decimal" maxlength="12" value="<%= values.fare %>" required>
+              <p class="form-hint">Replaces the RideMatrix price. Shown to the dispatcher only, never to the passenger.</p>
+            </div>
+          </div>
+          <button class="button button--primary" type="submit" <%= duplicate ? "disabled" : "" %>>Create booking</button>
+          <a class="button button--secondary" href="<%= base %>">Back</a>
+        </form>
+      </section>
+    </main>
+    <%- include("../../partials/footer") %>
+  </body>
+</html>

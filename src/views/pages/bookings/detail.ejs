@@ -29,6 +29,9 @@
         <% } else { %>
         <p>Booking data is read-only. Administrators manage booking details.</p>
         <% } %>
+        <% if (booking.externalReference) { %>
+        <p>Aggregator reference: <strong><%= booking.externalReference %></strong> · agreed fare is not shown to the passenger.</p>
+        <% } %>
       </div>
 
       <% if (notice === "created") { %>

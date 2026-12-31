@@ -3,104 +3,165 @@ import path from "node:path";
 import test from "node:test";
 import express from "express";
 import { createCsrfProtection } from "../middleware/csrf";
-import type { OtsBookingSnapshot } from "../services/ots-booking-import";
-import { createOtsBookingImportRouter } from "./ots-booking-import";
+import { CSRF_COOKIE_NAME } from "../services/csrf";
+import type { SessionAccount } from "../services/api";
+import type { BookingManagerCandidate, PricingReferenceData } from "../services/new-bookings";
+import { EMPTY_FARE_SETTINGS } from "../services/fare-settings";
+import { createOtsBookingImportRouter, type OtsBookingImportRouterOptions } from "./ots-booking-import";
 
-const snapshot: OtsBookingSnapshot = {
-  reservationId: "OTS-123",
-  pickupTime: "12/06/2026 14:35",
-  pickup: "Example Station, London",
-  dropoff: "Example Road, London",
-  passengerCount: 2,
-  passengerName: "Redacted Passenger"
-};
+const SUMMARY = `Journey OTS-29122026184839-28659-1
+
+Desired Vehicle
+Saloon Car (1 Persons)
+
+Starting
+Saturday 9th January 2027, 06:15 am
+
+Route
+
+ • Pick Up: 21, Church Leat, Downton, Salisbury, SP5 3PD
+ • Drop Off: Bournemouth International Airport
+
+Pick-Up Instructions (Given To Customer)
+SECRETWORD
+
+Head Passenger
+Joe Williamson
+
+Mobile Number
++447911123456
+
+Fare Accepted
+You have accepted this job for £48.00.
+`;
+
+const aggregator = { id: "agg-1", customerId: "cust-ots", name: "OTS", importFormat: "ots" as const, active: true, createdAt: "2026-01-01T00:00:00.000Z" };
+const manager: BookingManagerCandidate = { customerId: "cust-ots", name: "OTS Accounts", phone: "+44 7911 123450", email: "accounts@ots.example", company: "OTS", isBusiness: true };
+
+const reference = (): PricingReferenceData => ({
+  fareSettings: { configuration: { ...EMPTY_FARE_SETTINGS }, currentVersion: 1, history: [], historyTotal: 0 },
+  airports: [], pois: [], poiFees: [], operationalBase: null, roadChargeSchedules: {},
+  vehicleClasses: [{ key: "standard_sedan_hatchback", label: "Standard Sedan / Hatchback" }]
+});
 
 async function withApp(
-  roles: string[],
-  run: (baseUrl: string) => Promise<void>,
-  importBooking: NonNullable<Parameters<typeof createOtsBookingImportRouter>[0]["importBooking"]> =
-    async () => ({ status: "imported", snapshot })
+  roles: string[] | null,
+  overrides: Partial<OtsBookingImportRouterOptions>,
+  run: (baseUrl: string, saved: unknown[]) => Promise<void>
 ) {
+  const saved: unknown[] = [];
+  const session: SessionAccount = roles ? { authenticated: true, user: { id: "acct-7", email: "d@example.test", roles } } : { authenticated: false };
   const app = express();
   app.set("view engine", "ejs");
   app.set("views", path.join(process.cwd(), "src/views"));
   app.use(express.urlencoded({ extended: true }));
-  app.use(createCsrfProtection({ appTitle: "Test", cookieSecure: false }));
+  app.use(createCsrfProtection({ appTitle: "Test" }));
   app.use(createOtsBookingImportRouter({
     appTitle: "Test",
-    loadSession: async () => ({
-      authenticated: true,
-      user: { id: "admin-1", email: "admin@example.test", roles }
-    }),
-    importBooking
+    loadSession: async () => session,
+    dependencies: {
+      loadReferenceData: async () => reference(),
+      verifyPlace: async () => ({ status: "unverified" }),
+      computeRoute: async () => { throw new Error("The agreed fare must not need a route."); },
+      now: () => new Date("2026-12-30T09:00:00Z")
+    },
+    listAggregators: async () => [aggregator],
+    getAggregator: async (id) => id === aggregator.id ? aggregator : null,
+    getAggregatorBusiness: async () => null,
+    findDuplicate: async () => null,
+    getManager: async () => manager,
+    listEnabledPaymentMethods: async () => ["invoice"],
+    createBooking: async (...args) => {
+      saved.push(args);
+      return { id: "booking-uuid", reference: "RMB-000001", customerId: "cust-ots" } as never;
+    },
+    ...overrides
   }));
   const server = app.listen(0);
-  await new Promise<void>((resolve) => server.once("listening", resolve));
   try {
-    await run(`http://127.0.0.1:${(server.address() as { port: number }).port}`);
+    await run(`http://127.0.0.1:${(server.address() as { port: number }).port}`, saved);
   } finally {
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    server.close();
   }
 }
 
-test("OTS import page is admin-only and explains safe loading", async () => {
-  await withApp(["staff"], async (baseUrl) => {
-    assert.equal((await fetch(`${baseUrl}/bookings/ots-import`)).status, 403);
+async function csrf(baseUrl: string) {
+  const page = await fetch(`${baseUrl}/bookings/aggregator/agg-1`);
+  const html = await page.text();
+  const cookie = page.headers.getSetCookie().find((item) => item.startsWith(`${CSRF_COOKIE_NAME}=`))!;
+  return { token: html.match(/name="_csrf" value="([^"]+)"/)![1], cookie: cookie.split(";")[0], page, html };
+}
+
+const post = (baseUrl: string, url: string, cookie: string, body: Record<string, string>) =>
+  fetch(`${baseUrl}${url}`, {
+    method: "POST", redirect: "manual",
+    headers: { "content-type": "application/x-www-form-urlencoded", cookie },
+    body: new URLSearchParams(body)
   });
-  await withApp(["admin"], async (baseUrl) => {
-    const response = await fetch(`${baseUrl}/bookings/ots-import`);
+
+test("OTS import is admin-only, no-store and keeps signed-out users out", async () => {
+  await withApp(["driver"], {}, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/bookings/aggregator/agg-1`);
+    assert.equal(response.status, 403);
+  });
+  await withApp(null, {}, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/bookings/aggregator/agg-1`, { redirect: "manual" });
+    assert.equal(response.status, 302);
+  });
+  await withApp(["admin"], {}, async (baseUrl) => {
+    const { page, html } = await csrf(baseUrl);
+    assert.match(page.headers.get("cache-control") ?? "", /no-store/);
+    assert.match(html, /Paste copied OTS booking details/);
+  });
+});
+
+test("preview shows the parsed booking without creating it; instructions are not carried over", async () => {
+  await withApp(["admin"], {}, async (baseUrl, saved) => {
+    const { token, cookie } = await csrf(baseUrl);
+    const rejected = await post(baseUrl, "/bookings/aggregator/agg-1/preview", cookie, { summary: SUMMARY });
+    assert.equal(rejected.status, 403);
+    const response = await post(baseUrl, "/bookings/aggregator/agg-1/preview", cookie, { _csrf: token, summary: SUMMARY });
     const html = await response.text();
     assert.equal(response.status, 200);
-    assert.match(response.headers.get("cache-control") ?? "", /no-store/);
-    assert.equal(response.headers.get("referrer-policy"), "no-referrer");
-    assert.match(html, /name="otsUrl"/);
-    assert.match(html, />Načíst<\/button>/);
-    assert.match(html, /Links that submit an acceptance action are rejected/);
+    assert.match(html, /OTS-29122026184839-28659-1/);
+    assert.match(html, /Joe Williamson/);
+    assert.match(html, /value="48\.00"/);
+    assert.equal(html.includes("SECRETWORD"), false);
+    assert.equal(saved.length, 0);
+    const bad = await post(baseUrl, "/bookings/aggregator/agg-1/preview", cookie, { _csrf: token, summary: "nonsense" });
+    assert.equal(bad.status, 422);
   });
 });
 
-test("OTS import renders a stored snapshot without echoing the submitted source link", async () => {
-  let receivedLink = "";
-  const sourceLink = "https://ots-system.net/respond.php?r=OTS-123&s=redacted&j=redacted&h=redacted&w=redacted";
-  await withApp(["admin"], async (baseUrl) => {
-    const page = await fetch(`${baseUrl}/bookings/ots-import`);
-    const html = await page.text();
-    const token = /name="_csrf" value="([^"]+)"/.exec(html)?.[1] ?? "";
-    const cookie = page.headers.get("set-cookie")?.split(";")[0] ?? "";
-    const response = await fetch(`${baseUrl}/bookings/ots-import`, {
-      method: "POST",
-      redirect: "manual",
-      headers: {
-        cookie,
-        "content-type": "application/x-www-form-urlencoded"
-      },
-      body: new URLSearchParams({ _csrf: token, otsUrl: sourceLink })
-    });
-    const result = await response.text();
-    assert.equal(response.status, 200);
-    assert.match(result, /OTS details loaded and saved as an import snapshot/);
-    assert.match(result, /Example Station, London/);
-    assert.doesNotMatch(result, /h=redacted/);
-  }, async (url, actor) => {
-    receivedLink = url;
-    assert.equal(actor.accountId, "admin-1");
-    return { status: "imported", snapshot };
+const confirmBody = {
+  externalReference: "OTS-29122026184839-28659-1", serviceDate: "2027-01-09", serviceTime: "06:15",
+  pickup: "21, Church Leat, Downton, Salisbury, SP5 3PD", dropoff: "Bournemouth International Airport",
+  passengerName: "Joe Williamson", passengerPhone: "+447911123456", passengers: "1", suitcases: "2",
+  vehicleClassKey: "standard_sedan_hatchback", fare: "48.00"
+};
+
+test("confirm creates an invoice booking at the agreed fare and redirects", async () => {
+  await withApp(["admin"], {}, async (baseUrl, saved) => {
+    const { token, cookie } = await csrf(baseUrl);
+    const missing = await post(baseUrl, "/bookings/aggregator/agg-1/confirm", cookie, { _csrf: token, ...confirmBody, suitcases: "" });
+    assert.equal(missing.status, 422);
+    assert.equal(saved.length, 0);
+    const response = await post(baseUrl, "/bookings/aggregator/agg-1/confirm", cookie, { _csrf: token, ...confirmBody });
+    assert.equal(response.status, 303, await response.clone().text());
+    assert.equal(response.headers.get("location"), "/bookings/booking-uuid?notice=created");
+    assert.equal(saved.length, 1);
+    const [booking, quote] = saved[0] as [{ paymentMethod: string }, { price: { total: string } }];
+    assert.equal(booking.paymentMethod, "invoice");
+    assert.equal(quote.price.total, "48.00");
   });
-  assert.equal(receivedLink, sourceLink);
 });
 
-test("OTS import warns when a reservation has already been imported", async () => {
-  await withApp(["admin"], async (baseUrl) => {
-    const page = await fetch(`${baseUrl}/bookings/ots-import`);
-    const html = await page.text();
-    const token = /name="_csrf" value="([^"]+)"/.exec(html)?.[1] ?? "";
-    const cookie = page.headers.get("set-cookie")?.split(";")[0] ?? "";
-    const response = await fetch(`${baseUrl}/bookings/ots-import`, {
-      method: "POST",
-      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ _csrf: token, otsUrl: "unused" })
-    });
-    assert.equal(response.status, 200);
-    assert.match(await response.text(), /OTS reservation <strong>OTS-123<\/strong> has already been imported/);
-  }, async () => ({ status: "duplicate", reservationId: "OTS-123" }));
+test("a journey that was already imported is blocked", async () => {
+  await withApp(["admin"], { findDuplicate: async () => ({ id: "old", reference: "RMB-000009" }) }, async (baseUrl, saved) => {
+    const { token, cookie } = await csrf(baseUrl);
+    const response = await post(baseUrl, "/bookings/aggregator/agg-1/confirm", cookie, { _csrf: token, ...confirmBody });
+    assert.equal(response.status, 409);
+    assert.match(await response.text(), /RMB-000009/);
+    assert.equal(saved.length, 0);
+  });
 });

@@ -62,7 +62,9 @@ export async function createBookingConfirmationPdf(
     if (booking.flightNumber) line("Pickup flight", booking.flightNumber);
     if (booking.dropoffFlightNumber) line("Drop-off flight", booking.dropoffFlightNumber);
 
-    if (booking.price?.status === "complete" && booking.price.total !== null) {
+    if (booking.priceHiddenFromPassenger) {
+      // The fare is agreed between the operator and an aggregator; it is not part of the passenger document.
+    } else if (booking.price?.status === "complete" && booking.price.total !== null) {
       document.moveDown(0.3);
       line("Quoted total", `GBP ${booking.price.total}`);
     } else {
