@@ -23,11 +23,40 @@
         <% if (aggregators.length === 0) { %>
           <p>No aggregator has been added yet.</p>
         <% } else { %>
-          <ul>
-            <% aggregators.forEach((aggregator) => { %>
-              <li><a href="/customers/<%= encodeURIComponent(aggregator.customerId) %>"><%= aggregator.name %></a> (OTS format<%= aggregator.active ? "" : ", inactive" %>)</li>
-            <% }) %>
-          </ul>
+          <div class="customers-table-wrapper">
+            <table class="customers-table">
+              <thead>
+                <tr>
+                  <th scope="col">TOS</th>
+                  <th scope="col">Import format</th>
+                  <th scope="col">Status</th>
+                  <th scope="col" class="customers-table__actions-heading">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <% aggregators.forEach((aggregator) => { %>
+                  <tr>
+                    <td>
+                      <a class="customer-table__identity" href="/customers/<%= encodeURIComponent(aggregator.customerId) %>">
+                        <strong><%= aggregator.name %></strong>
+                      </a>
+                    </td>
+                    <td>OTS</td>
+                    <td><span class="status-pill status-pill--<%= aggregator.active ? "active" : "inactive" %>"><%= aggregator.active ? "Active" : "Inactive" %></span></td>
+                    <td class="customers-table__actions">
+                      <div class="customers-table__actions-list">
+                        <% if (aggregator.active) { %>
+                          <a class="button button--admin-cta button--small" href="/bookings/aggregator/<%= encodeURIComponent(aggregator.id) %>/import">Import</a>
+                        <% } %>
+                        <a class="button button--admin-cta button--small" href="/customers/<%= encodeURIComponent(aggregator.customerId) %>">View</a>
+                        <a class="button button--admin-cta button--small" href="/customers/<%= encodeURIComponent(aggregator.customerId) %>/edit">Edit</a>
+                      </div>
+                    </td>
+                  </tr>
+                <% }) %>
+              </tbody>
+            </table>
+          </div>
         <% } %>
         <a class="button button--primary" href="/settings/aggregators/new">New TOS</a>
       </section>
