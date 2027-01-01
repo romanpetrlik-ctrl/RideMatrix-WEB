@@ -15,9 +15,9 @@
         <nav aria-label="Breadcrumb"><a href="/settings">Settings</a> <span aria-hidden="true">›</span> <a href="/settings/messaging">Messaging</a> <span aria-hidden="true">›</span> <a href="/settings/messaging/email">Email</a> <span aria-hidden="true">›</span> Templates</nav>
       </header>
       <section class="panel rm-card">
-        <ul>
+        <ul class="template-link-list">
           <% templates.forEach((template) => { %>
-            <li><a href="/settings/messaging/email/templates/<%= encodeURIComponent(template.eventType) %>"><%= template.eventType.replace(/_/g, " ") %></a></li>
+            <li><a class="template-link" href="/settings/messaging/email/templates/<%= encodeURIComponent(template.eventType) %>"><span><%= template.eventType.replace(/_/g, " ") %></span><span aria-hidden="true">&rsaquo;</span></a></li>
           <% }) %>
         </ul>
         <p><a href="/settings/messaging/email">Email settings</a></p>
