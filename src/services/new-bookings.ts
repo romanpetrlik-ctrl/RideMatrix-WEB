@@ -2,7 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import type pg from "pg";
 import { query, withTransaction } from "../database/connection";
 import { optionalActorUserId, resolveActorLabels } from "./actor-reference";
-import { airportFeeStore, type AirportFeeRecord } from "./airport-fees";
+import { airportFeeStore, GENERIC_AIRPORT_INFO_URL, type AirportFeeRecord } from "./airport-fees";
+import { enqueueCustomerWelcomeEmail } from "./customer-welcome";
 import { createGoogleRoutesProvider, type BookingRoute, type BookingRouteProvider } from "./booking-routing";
 import { isServiceTimeChangeable } from "./booking-schedule";
 import {
@@ -1091,8 +1092,8 @@ async function persistBookingLeg(
   if (notificationEmail.trim()) {
     const pickupAirportId = journey.stops.pickup.kind === "airport" ? journey.stops.pickup.managedId : null;
     const airportWait = pickupAirportId
-      ? (await client.query<{ pickup_deferred_enabled: boolean | null; pickup_deferred_minutes: number | null; pickup_fee_covered_minutes: number | null }>(
-          `SELECT pickup_deferred_enabled, pickup_deferred_minutes, pickup_fee_covered_minutes
+      ? (await client.query<{ display_name: string; info_url: string | null; pickup_deferred_enabled: boolean | null; pickup_deferred_minutes: number | null; pickup_fee_covered_minutes: number | null }>(
+          `SELECT display_name, info_url, pickup_deferred_enabled, pickup_deferred_minutes, pickup_fee_covered_minutes
              FROM airport_fee_configurations WHERE id = $1`,
           [pickupAirportId]
         )).rows[0]
@@ -1122,6 +1123,27 @@ async function persistBookingLeg(
       [randomUUID(), id, booking.passengerName, notificationEmail.trim(),
                  JSON.stringify(payload), actorAccountId, optionalActorUserId(actorAccountId)]
     );
+    if (pickupAirportId && airportWait) {
+      // One info email per booking and airport; a different airport would produce a different event key.
+      await client.query(
+        `INSERT INTO booking_delivery_outbox (
+           id, booking_id, event_type, event_key, recipient_type, channel,
+           recipient_name, recipient_contact, payload, created_by_account_id, created_by_user_id
+         ) VALUES ($1,$2,'airport_info',$3,'lead_passenger','email',$4,$5,$6::jsonb,$7,$8)
+         ON CONFLICT (booking_id, event_type, event_key, recipient_type, channel, recipient_contact) DO NOTHING`,
+        [randomUUID(), id, pickupAirportId, booking.passengerName, notificationEmail.trim(),
+          JSON.stringify({
+            reference: payload.reference,
+            serviceDateTime: payload.serviceDateTime,
+            pickup: payload.pickup,
+            dropoff: payload.dropoff,
+            flightLine: payload.flightLine,
+            passengerName: payload.passengerName,
+            airportName: airportWait.display_name,
+            airportInfoUrl: airportWait.info_url || GENERIC_AIRPORT_INFO_URL
+          }), actorAccountId, optionalActorUserId(actorAccountId)]
+      );
+    }
   }
   return { id, reference };
 }
@@ -1169,6 +1191,12 @@ export async function createNewBooking(
       client, booking, booking, quote, journeyGroupId, booking.returnJourney ? "outbound" : null, customerId, actor,
       actorAccountId, isPublicBooking, createdAt
     );
+    if (!booking.aggregatorImport) {
+      await enqueueCustomerWelcomeEmail(client, {
+        customerId, bookingId: outbound.id, reference: outbound.reference,
+        actorAccountId, actorUserId: optionalActorUserId(actorAccountId)
+      });
+    }
     const returned = booking.returnJourney && quote.returnQuote
       ? await persistBookingLeg(
         client,

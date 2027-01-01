@@ -3,6 +3,7 @@ import { assertActorUserId, resolveActorLabel, resolveActorLabels } from "./acto
 import type { PoolClient } from "pg";
 import { query, withTransaction } from "../database/connection";
 import { isIP } from "node:net";
+import { emailSegmentsToText, parseEmailTemplate } from "./email-html";
 import {
   decryptIntegrationConfig,
   encryptIntegrationConfig,
@@ -14,6 +15,7 @@ export const EMAIL_TEMPLATE_EVENTS = [
   "booking_received",
   "booking_changed",
   "customer_welcome",
+  "airport_info",
   "payment_link",
   "payment_paid",
   "payment_cancelled",
@@ -228,6 +230,8 @@ export const EMAIL_TEMPLATE_VARIABLES = {
   operatorWebsite: "Operator website",
   operatorLogoUrl: "Operator logo URL",
   changes: "Booking changes",
+  airportName: "Airport name (airport pick-up bookings)",
+  airportInfoUrl: "Airport information page URL",
   cancellationTime: "Time the unpaid booking was cancelled automatically (HH:mm, UK local time)"
 } as const;
 
@@ -253,7 +257,9 @@ export const EMAIL_TEMPLATE_SAMPLE_VALUES: Record<keyof typeof EMAIL_TEMPLATE_VA
   operatorWebsite: "https://example.test",
   operatorLogoUrl: "https://app.ridematrix.uk/operator/logo",
   changes: "Booking status:\nPrevious value: Accepted\nNew value: Driver assigned\n\nVehicle:\nPrevious value: Not set\n  New value: AB12 CDE",
-    cancellationTime: "09:30"
+    cancellationTime: "09:30",
+  airportName: "Heathrow Airport",
+  airportInfoUrl: "https://example.test/at-the-airport/heathrow/"
 };
 
 const DEFAULT_EMAIL_TEMPLATES: Record<EmailTemplateEvent, Pick<EmailTemplate, "subjectTemplate" | "bodyTemplate">> = {
@@ -266,12 +272,16 @@ const DEFAULT_EMAIL_TEMPLATES: Record<EmailTemplateEvent, Pick<EmailTemplate, "s
     bodyTemplate: "Hello {{passengerName}},\n\nThe following details have changed for booking {{reference}}:\n\n{{changes}}\n\nPlease contact us if you have any questions."
   },
   customer_welcome: {
-    subjectTemplate: "Welcome to RideMatrix, {{customerName}}",
-    bodyTemplate: "Hello {{customerName}},\n\nYour customer account has been created. We have received booking {{reference}} and will contact you after checking availability.\n\nThank you."
+    subjectTemplate: "Welcome to {{operatorName}}, {{customerName}}",
+    bodyTemplate: "Hello {{customerName}},\n\nWelcome to {{operatorName}}. Thank you for choosing us.\n\nWith your customer account you can:\n- see your upcoming, past and archived bookings, with their status and payment state\n- open booking details and download a PDF confirmation and receipts for paid bookings\n- create new bookings without verifying your email address again\n- send us a change request for an existing booking\n- update your own contact details\n\nTo sign in, enter this email address on our sign-in page and we will send you a secure sign-in link. No password is needed. Accounts are enabled by the operator, so please contact us if you cannot sign in.\n\n[[button:Visit {{operatorName}}|{{operatorWebsite}}]]\n\nIf you have any questions, contact us using the details below."
+  },
+  airport_info: {
+    subjectTemplate: "Your airport pick-up at {{airportName}} ({{reference}})",
+    bodyTemplate: "Hello {{passengerName}},\n\nYour booking {{reference}} includes a pick-up at {{airportName}}.\n\nService: {{serviceDateTime}}\n{{flightLine}}\nPlease read our airport guide for the full pick-up and drop-off procedure, including where to meet your driver.\n\n[[button:View the {{airportName}} guide|{{airportInfoUrl}}]]\n\nIf you need help, contact us using the details below."
   },
   payment_link: {
     subjectTemplate: "Payment link for booking {{reference}}",
-    bodyTemplate: "Hello {{payerName}},\n\nPayment of {{currency}} {{amount}} is due for booking {{reference}}.\n\nPay securely: {{paymentUrl}}\n\nThank you."
+    bodyTemplate: "Hello {{payerName}},\n\nPayment of {{currency}} {{amount}} is due for booking {{reference}}.\n\n[[button:Pay now|{{paymentUrl}}]]\n\nThank you."
   },
   payment_paid: {
     subjectTemplate: "Payment received for booking {{reference}}",
@@ -335,6 +345,13 @@ export function validateEmailTemplate(input: {
   if (/{{|}}/.test(`${subjectTemplate}\n${bodyTemplate}`.replace(/{{[A-Za-z][A-Za-z0-9]*}}/g, ""))) {
     throw new TypeError("Use supported template variables in the form {{variableName}}.");
   }
+  const withoutButtons = bodyTemplate.replace(/\[\[button:[^\]|]*\|[^\]]*\]\]/g, "");
+  if (withoutButtons.includes("[[button:")) {
+    throw new TypeError("Buttons must be written as [[button:Label|https://link]].");
+  }
+  if (subjectTemplate.includes("[[button:")) {
+    throw new TypeError("Buttons can only be used in the email body.");
+  }
   return {
     eventType: input.eventType as EmailTemplateEvent,
     subjectTemplate,
@@ -345,6 +362,11 @@ export function validateEmailTemplate(input: {
 export function renderEmailTemplate(template: string, values: Record<string, unknown>): string {
   const byName = new Map(Object.entries(values).map(([name, value]) => [name.toLowerCase(), value]));
   return template.replace(/{{([A-Za-z][A-Za-z0-9]*)}}/g, (_match, name: string) => String(byName.get(name.toLowerCase()) ?? ""));
+}
+
+/** Plain-text rendering of a body template, where buttons become "Label: link" as in the plain-text alternative. */
+export function renderEmailTemplateText(template: string, values: Record<string, unknown>): string {
+  return emailSegmentsToText(parseEmailTemplate(template, (part) => renderEmailTemplate(part, values)));
 }
 
 export async function getEmailMessagingSettings(): Promise<{

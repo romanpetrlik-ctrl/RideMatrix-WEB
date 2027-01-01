@@ -30,7 +30,9 @@ The full form calculates a fresh server-side quote using the chosen vehicle
 category and, when matched, the existing customer's discount. A guest customer
 record is created only when the booking request is submitted; its verified
 email is stored on the customer record for future recognition. Public
-submissions do not create login accounts or send welcome emails. Booking
+submissions do not create login accounts. A new customer with an email address
+receives the `customer_welcome` email once, queued with their first booking
+(see `docs/email-templates.md`). Booking
 notifications use WEB's existing delivery outbox and require Email messaging
 to be enabled and tested in Settings → Messaging → Email.
 

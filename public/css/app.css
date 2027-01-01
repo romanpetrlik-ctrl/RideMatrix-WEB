@@ -6299,6 +6299,39 @@ main.public-booking-page .new-booking-columns {
   white-space: pre-wrap;
 }
 
+.email-placeholders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  list-style: none;
+  margin: 0 0 0.5rem;
+  padding: 0;
+}
+
+.email-placeholder {
+  background: #f3f4f6;
+  border: 1px solid #c9ced6;
+  border-radius: 6px;
+  cursor: pointer;
+  font: inherit;
+  padding: 0.15rem 0.5rem;
+}
+
+.email-placeholder:hover,
+.email-placeholder:focus-visible {
+  background: #e5e9f0;
+}
+
+.email-placeholder--copied {
+  background: #d9f2df;
+  border-color: #3a9b57;
+}
+
+.email-placeholders__status {
+  min-height: 1.25rem;
+  margin: 0 0 0.5rem;
+}
+
 main.rm-page-shell h1,
 main.container h1 {
   color: #172b38;

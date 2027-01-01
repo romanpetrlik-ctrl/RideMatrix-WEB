@@ -116,6 +116,12 @@
                 <label class="airport-fees__checkbox"><input type="checkbox" name="excludeFromReturnDiscount" value="yes" ${airportFeeForm.excludeFromReturnDiscount === "yes" ? "checked" : ""}> Exclude from the return ride discount</label>
                 <p class="airport-fees__help">When ticked, the return ride discount is not applied to bookings that use this airport as pick-up or drop-off.</p>
               </div>
+              <div class="airport-fees__field">
+                <label for="airport-info-url">Airport information page (optional)</label>
+                <input id="airport-info-url" name="infoUrl" type="url" maxlength="500" pattern="https://.*" value="${airportFeeForm.infoUrl || ""}" placeholder="https://" aria-invalid="${airportFeeErrors.infoUrl ? "true" : "false"}" aria-describedby="airport-info-url-help airport-info-url-error" />
+                <p id="airport-info-url-help" class="airport-fees__help">Linked from the airport information email sent for pick-ups at this airport. Leave empty to link the generic at-the-airport guide.</p>
+                <p id="airport-info-url-error" class="airport-fees__field-error${airportFeeErrors.infoUrl ? " airport-fees__field-error--invalid" : ""}" ${airportFeeErrors.infoUrl ? 'role="alert"' : ""}>${airportFeeErrors.infoUrl || ""}</p>
+              </div>
               <div class="airport-fees__actions">
                 <button class="button button--primary" type="submit">${airportFeeForm.id ? "Save airport changes" : "Save airport and fees"}</button>
                 ${airportFeeForm.id ? `<a class="button button--secondary" href="${leafPath}">Cancel edit</a>` : ""}
@@ -146,6 +152,7 @@
                     <div><dt>Pick-up</dt><dd>${record.pickupLocationLabel} — £${record.pickupFee}</dd></div>
                     <div><dt>Pick-up timing rule</dt><dd>${record.pickupTimingSummary}</dd></div>
                     ${record.excludedFromReturnDiscount ? `<div><dt>Return ride discount</dt><dd>Not applied to bookings using this airport</dd></div>` : ""}
+                    <div><dt>Airport information page</dt><dd>${record.infoUrl ? record.infoUrl : "Generic at-the-airport guide"}</dd></div>
                   </dl>
                   <dialog id="airport-delete-${record.id}" aria-labelledby="airport-delete-title-${record.id}">
                     <form method="post" action="${leafPath}/${encodeURIComponent(record.id)}/delete">

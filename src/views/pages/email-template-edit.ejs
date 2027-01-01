@@ -32,8 +32,15 @@
       </section>
       <section class="panel rm-card">
         <h2>Template</h2>
-        <p>Variables: <% Object.entries(variables).forEach(([name, label], index) => { %><code>{{<%= name %>}}</code> <%= label %><%= index < Object.keys(variables).length - 1 ? " · " : "" %><% }) %></p>
-        <form method="post" action="/settings/messaging/email/templates/<%= encodeURIComponent(template.eventType) %>">
+        <p>Click a variable to copy it. If you have already clicked into the subject or body, it is also inserted at the cursor.</p>
+        <ul class="email-placeholders" aria-label="Template variables">
+          <% Object.entries(variables).forEach(([name, label]) => { %>
+            <li><button class="email-placeholder" type="button" data-placeholder="{{<%= name %>}}" title="<%= label %>"><code>{{<%= name %>}}</code></button> <span><%= label %></span></li>
+          <% }) %>
+        </ul>
+        <p class="email-placeholders__status" role="status" aria-live="polite" data-placeholder-status></p>
+        <p>Buttons: write <code>[[button:Label|https://example.com]]</code> on its own line; the plain-text version shows the label and the raw link. Other links are made clickable automatically.</p>
+        <form method="post" data-email-template-form action="/settings/messaging/email/templates/<%= encodeURIComponent(template.eventType) %>">
           <%- locals.csrfField || "" %>
           <div class="form-field">
             <label for="subjectTemplate">Subject</label>
@@ -53,5 +60,6 @@
       </section>
     </main>
     <%- include("../partials/footer") %>
+    <script src="/js/email-template-placeholders.js" defer></script>
   </body>
 </html>
