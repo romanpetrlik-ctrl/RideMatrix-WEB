@@ -22,6 +22,13 @@ import {
   type WhatsAppBookingEventType
 } from "./whatsapp-booking-notifications";
 import { getOperatorBrandingSettings } from "./operator-branding";
+import {
+  parseEmailTemplate,
+  plainTextSegments,
+  renderEmailHtml,
+  renderEmailText,
+  type EmailSegment
+} from "./email-html";
 import { sendBookingSmsForStatus, sendBookingSmsPaymentMissed, sendBookingSmsStatusCorrection } from "./firetext-sms";
 import { buildDriverIcs } from "./driver-ics";
 import { googleReviewEmail } from "./google-review-request";
@@ -32,7 +39,7 @@ import {
 } from "./payment-receipt-pdf";
 
 type DeliveryEvent = "payment_link" | "payment_paid" | "payment_cancelled" | "payment_missed" | "customer_reminder_24h" | "driver_reminder_24h" | "live_status"
-  | "customer_welcome" | "booking_changed" | "google_review_request" | "driver_ics" | "online_request_alert"
+  | "customer_welcome" | "airport_info" | "booking_changed" | "google_review_request" | "driver_ics" | "online_request_alert"
   | WhatsAppBookingEventType;
 type DeliveryChannel = "email" | "whatsapp" | "sms";
 
@@ -74,7 +81,10 @@ function messageText(row: DeliveryRow): string {
     return `We have received booking ${reference} for ${String(payload.serviceDateTime ?? "")}.`;
   }
   if (row.event_type === "customer_welcome") {
-    return `Welcome to RideMatrix, ${String(payload.customerName ?? "customer")}. Booking ${reference} has been received.`;
+    return `Welcome, ${String(payload.customerName ?? "customer")}. Thank you for choosing us.`;
+  }
+  if (row.event_type === "airport_info") {
+    return `Your booking ${reference} includes a pick-up at ${String(payload.airportName ?? "the airport")}. Airport guide: ${String(payload.airportInfoUrl ?? "")}`;
   }
   if (row.event_type === "booking_changed") {
     return `Booking ${reference} has been updated:\n${String(payload.changes ?? "")}`;
@@ -97,15 +107,6 @@ export function createSmtpTransport(config: EmailDeliveryConfig) {
   });
 }
 
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (character) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-  })[character] ?? character);
-}
-
-export function renderBookingEmailHtml(text: string, logoHtml: string): string {
-  return `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Helvetica Neue',Arial,sans-serif;font-size:16px;line-height:1.5;color:#222">${logoHtml}<p>${escapeHtml(text).replace(/\n/g, "<br>")}</p></div>`;
-}
 
 function operatorLogoUrl(branding: Awaited<ReturnType<typeof getOperatorBrandingSettings>>): string {
   if (!branding?.logoMimeType) return "";
@@ -121,22 +122,19 @@ function operatorLogoUrl(branding: Awaited<ReturnType<typeof getOperatorBranding
   return new URL("/operator/logo", base).toString();
 }
 
-function renderEmailBody(
-  body: string,
+export function renderEmailBody(
+  segments: EmailSegment[],
   branding: Awaited<ReturnType<typeof getOperatorBrandingSettings>>,
   logoUrl: string
 ): { text: string; html: string } {
-  const signature = [
-    branding?.operatorName,
-    branding?.contactEmail ? `Email: ${branding.contactEmail}` : "",
-    branding?.contactPhone ? `Phone: ${branding.contactPhone}` : "",
-    branding?.websiteUrl ? `Website: ${branding.websiteUrl}` : ""
-  ].filter((value): value is string => Boolean(value));
-  const text = [body, ...signature].filter(Boolean).join("\n\n");
-  const logoHtml = logoUrl
-    ? `<p><img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(branding?.operatorName ?? "Operator logo")}" style="max-width:180px;max-height:80px"></p>`
-    : "";
-  return { text, html: renderBookingEmailHtml(text, logoHtml) };
+  const operator = {
+    operatorName: branding?.operatorName,
+    contactEmail: branding?.contactEmail,
+    contactPhone: branding?.contactPhone,
+    websiteUrl: branding?.websiteUrl,
+    logoUrl
+  };
+  return { text: renderEmailText(segments, operator), html: renderEmailHtml(segments, operator) };
 }
 
 export class EmailTemplateTestConfigurationError extends Error {}
@@ -171,8 +169,11 @@ export async function sendEmailTemplateTest(input: {
   const subject = renderEmailTemplate(template.subjectTemplate, values)
     .replace(/[\r\n]+/g, " ")
     .slice(0, 180);
-  const body = renderEmailTemplate(template.bodyTemplate, values);
-  const content = renderEmailBody(body, branding, logoUrl);
+  const content = renderEmailBody(
+    parseEmailTemplate(template.bodyTemplate, (part) => renderEmailTemplate(part, values)),
+    branding,
+    logoUrl
+  );
   const transporter = createSmtpTransport(config);
   try {
     await transporter.sendMail({
@@ -218,7 +219,7 @@ export async function sendBookingEmail(row: DeliveryRow): Promise<void> {
     return;
   }
   const emailTemplate = row.event_type === "booking_received" || row.event_type === "booking_changed" ||
-      row.event_type === "customer_welcome" || row.event_type === "payment_link" ||
+      row.event_type === "customer_welcome" || row.event_type === "airport_info" || row.event_type === "payment_link" ||
       row.event_type === "payment_paid" || row.event_type === "payment_cancelled" || row.event_type === "payment_missed" ||
       row.event_type === "driver_assignment"
     ? await getEmailTemplate(row.event_type)
@@ -251,15 +252,15 @@ export async function sendBookingEmail(row: DeliveryRow): Promise<void> {
         : row.event_type === "live_status"
           ? `Journey update: ${String(row.payload.reference ?? "")}`
           : `Journey reminder: ${String(row.payload.reference ?? "")}`;
-  const renderedBody = emailTemplate
-    ? renderEmailTemplate(emailTemplate.bodyTemplate, templateValues)
-    : messageText(row);
+  const bodySegments = emailTemplate
+    ? parseEmailTemplate(emailTemplate.bodyTemplate, (part) => renderEmailTemplate(part, templateValues))
+    : plainTextSegments(messageText(row));
   // Added after the template so that existing customised booking_received templates also carry the airport note.
   const airportNotice = row.event_type === "booking_received" && typeof row.payload.airportPickupNotice === "string"
     ? row.payload.airportPickupNotice
     : "";
-  const body = airportNotice ? `${renderedBody}\n\n${airportNotice}` : renderedBody;
-  const { text, html } = renderEmailBody(body, branding, logoUrl);
+  if (airportNotice) bodySegments.push({ kind: "text", text: `\n\n${airportNotice}` });
+  const { text, html } = renderEmailBody(bodySegments, branding, logoUrl);
   const attachments = row.event_type === "driver_ics"
     ? [{
       filename: `${String(row.payload.reference ?? "journey")}.ics`,

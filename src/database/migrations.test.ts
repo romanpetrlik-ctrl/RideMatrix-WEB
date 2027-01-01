@@ -118,6 +118,20 @@ test("payment expiry recovery migration adds dismissal state and a non-overwriti
   assert.match(migration.sql, /max\(pg_temp\.rm_try_timestamptz\(a\.changed_at\)\)/);
 });
 
+test("welcome and airport info email migrations are idempotent and keep customised templates", () => {
+  const welcome = MIGRATIONS.find((item) => item.id === "0093_customer_welcome_email");
+  assert.ok(welcome);
+  assert.match(welcome.sql, /ADD COLUMN IF NOT EXISTS welcome_email_queued_at/);
+  assert.match(welcome.sql, /SET welcome_email_queued_at = CURRENT_TIMESTAMP WHERE welcome_email_queued_at IS NULL/);
+  assert.match(welcome.sql, /AND body_template = E'Hello/);
+  const airport = MIGRATIONS.find((item) => item.id === "0094_airport_info_email");
+  assert.ok(airport);
+  assert.match(airport.sql, /ADD COLUMN IF NOT EXISTS info_url TEXT/);
+  assert.match(airport.sql, /email_templates_event_type_check[\s\S]*'airport_info'/);
+  assert.match(airport.sql, /booking_delivery_outbox_event_type_check[\s\S]*'airport_info'/);
+  assert.match(airport.sql, /ON CONFLICT[^;]*DO NOTHING/);
+});
+
 test("WhatsApp messaging switch is persistent, audited, and defaults off", () => {
   const migration = MIGRATIONS.find((item) => item.id === "0049_whatsapp_messaging_switch");
   assert.ok(migration);

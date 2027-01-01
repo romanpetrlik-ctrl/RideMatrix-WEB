@@ -3382,6 +3382,84 @@ export const MIGRATIONS: Migration[] = [
       -- The link-based import table stored source URLs (with access tokens) and was never usable.
       DROP TABLE IF EXISTS ots_booking_imports;
     `
+  },
+  {
+    id: "0092_payment_link_email_button",
+    sql: `
+      -- Default payment_link email now uses a call-to-action button ([[button:Label|url]]); customised templates are kept.
+      UPDATE email_templates
+         SET body_template = E'Hello {{payerName}},\\n\\nPayment of {{currency}} {{amount}} is due for booking {{reference}}.\\n\\n[[button:Pay now|{{paymentUrl}}]]\\n\\nThank you.',
+             updated_at = CURRENT_TIMESTAMP
+       WHERE event_type = 'payment_link'
+         AND body_template = E'Hello {{payerName}},\\n\\nPayment of {{currency}} {{amount}} is due for booking {{reference}}.\\n\\nPay securely: {{paymentUrl}}\\n\\nThank you.';
+    `
+  },
+  {
+    id: "0093_customer_welcome_email",
+    sql: `
+      -- The welcome email is queued once per customer with an email address. Customers that exist already are
+      -- marked as handled so that only new customers receive it.
+      ALTER TABLE customers ADD COLUMN IF NOT EXISTS welcome_email_queued_at TIMESTAMPTZ;
+      UPDATE customers SET welcome_email_queued_at = CURRENT_TIMESTAMP WHERE welcome_email_queued_at IS NULL;
+
+      INSERT INTO email_templates (event_type, subject_template, body_template) VALUES
+        ('customer_welcome', 'Welcome to {{operatorName}}, {{customerName}}',
+         E'Hello {{customerName}},\\n\\nWelcome to {{operatorName}}. Thank you for choosing us.\\n\\nWith your customer account you can:\\n- see your upcoming, past and archived bookings, with their status and payment state\\n- open booking details and download a PDF confirmation and receipts for paid bookings\\n- create new bookings without verifying your email address again\\n- send us a change request for an existing booking\\n- update your own contact details\\n\\nTo sign in, enter this email address on our sign-in page and we will send you a secure sign-in link. No password is needed. Accounts are enabled by the operator, so please contact us if you cannot sign in.\\n\\n[[button:Visit {{operatorName}}|{{operatorWebsite}}]]\\n\\nIf you have any questions, contact us using the details below.')
+      ON CONFLICT (event_type) DO NOTHING;
+      -- Operators that never customised the old (first-booking style) default get the new one.
+      UPDATE email_templates
+         SET subject_template = CASE
+               WHEN subject_template = 'Welcome to RideMatrix, {{customerName}}'
+                 THEN 'Welcome to {{operatorName}}, {{customerName}}'
+               ELSE subject_template
+             END,
+             body_template = E'Hello {{customerName}},\\n\\nWelcome to {{operatorName}}. Thank you for choosing us.\\n\\nWith your customer account you can:\\n- see your upcoming, past and archived bookings, with their status and payment state\\n- open booking details and download a PDF confirmation and receipts for paid bookings\\n- create new bookings without verifying your email address again\\n- send us a change request for an existing booking\\n- update your own contact details\\n\\nTo sign in, enter this email address on our sign-in page and we will send you a secure sign-in link. No password is needed. Accounts are enabled by the operator, so please contact us if you cannot sign in.\\n\\n[[button:Visit {{operatorName}}|{{operatorWebsite}}]]\\n\\nIf you have any questions, contact us using the details below.',
+             updated_at = CURRENT_TIMESTAMP
+       WHERE event_type = 'customer_welcome'
+         AND body_template = E'Hello {{customerName}},\\n\\nYour customer account has been created. We have received booking {{reference}} and will contact you after checking availability.\\n\\nThank you.';
+    `
+  },
+  {
+    id: "0094_airport_info_email",
+    sql: `
+      -- Per-airport information page linked from the airport_info email (falls back to the generic guide in code).
+      ALTER TABLE airport_fee_configurations
+        ADD COLUMN IF NOT EXISTS info_url TEXT
+          CHECK (info_url IS NULL OR (info_url ~ '^https://[^[:space:]]+$' AND length(info_url) <= 500));
+      UPDATE airport_fee_configurations SET info_url = CASE
+          WHEN display_name ILIKE '%bournemouth%' THEN 'https://romanairporttransfers.co.uk/bournemouth-airport-travellers-guide/'
+          WHEN display_name ILIKE '%heathrow%' THEN 'https://romanairporttransfers.co.uk/heathrow-airport-select/'
+          WHEN display_name ILIKE '%southampton%' THEN 'https://romanairporttransfers.co.uk/at-the-airport/southampton-airport-travellers-guide/'
+          WHEN display_name ILIKE '%luton%' THEN 'https://romanairporttransfers.co.uk/at-the-airport/luton-airport-ltn-travellers-guide/'
+          WHEN display_name ILIKE '%stansted%' THEN 'https://romanairporttransfers.co.uk/at-the-airport/stansted-airport-stn-travellers-guide/'
+          WHEN display_name ILIKE '%london city%' THEN 'https://romanairporttransfers.co.uk/at-the-airport/london-city-airport-lcy-travellers-guide/'
+          WHEN display_name ILIKE '%gatwick%' THEN 'https://romanairporttransfers.co.uk/at-the-airport/gatwick-airport-select/'
+          WHEN display_name ILIKE '%bristol%' THEN 'https://romanairporttransfers.co.uk/at-the-airport/bristol-airport-brs-travellers-guide/'
+          ELSE NULL END
+       WHERE info_url IS NULL;
+
+      ALTER TABLE email_templates
+        DROP CONSTRAINT IF EXISTS email_templates_event_type_check,
+        ADD CONSTRAINT email_templates_event_type_check
+          CHECK (event_type IN (
+            'booking_received', 'booking_changed', 'customer_welcome', 'airport_info',
+            'payment_link', 'payment_paid', 'payment_cancelled', 'payment_missed', 'driver_assignment'
+          ));
+      INSERT INTO email_templates (event_type, subject_template, body_template) VALUES
+        ('airport_info', 'Your airport pick-up at {{airportName}} ({{reference}})',
+         E'Hello {{passengerName}},\\n\\nYour booking {{reference}} includes a pick-up at {{airportName}}.\\n\\nService: {{serviceDateTime}}\\n{{flightLine}}\\nPlease read our airport guide for the full pick-up and drop-off procedure, including where to meet your driver.\\n\\n[[button:View the {{airportName}} guide|{{airportInfoUrl}}]]\\n\\nIf you need help, contact us using the details below.')
+      ON CONFLICT (event_type) DO NOTHING;
+
+      ALTER TABLE booking_delivery_outbox
+        DROP CONSTRAINT IF EXISTS booking_delivery_outbox_event_type_check,
+        ADD CONSTRAINT booking_delivery_outbox_event_type_check CHECK (event_type IN (
+          'payment_link', 'payment_paid', 'payment_cancelled', 'payment_missed', 'customer_reminder_24h',
+          'driver_reminder_24h', 'live_status', 'booking_received',
+          'availability_review', 'booking_accepted', 'driver_assignment',
+          'customer_welcome', 'airport_info', 'booking_changed', 'google_review_request', 'driver_ics',
+          'online_request_alert'
+        ));
+    `
   }
 ];
 

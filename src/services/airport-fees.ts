@@ -21,6 +21,7 @@ export type AirportFeeRecord = {
   pickupDeferredMinutes: number | null;
   pickupFeeCoveredMinutes: number | null;
   excludedFromReturnDiscount: boolean;
+  infoUrl?: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -43,6 +44,7 @@ export type AirportFeeFormValues = {
   pickupDeferredMinutes: string;
   pickupFeeCoveredMinutes: string;
   excludeFromReturnDiscount: string;
+  infoUrl?: string;
 };
 
 export type AirportFeeActor = {
@@ -78,7 +80,8 @@ const EMPTY_FORM: AirportFeeFormValues = {
   pickupDeferredPolicy: "",
   pickupDeferredMinutes: "",
   pickupFeeCoveredMinutes: "",
-  excludeFromReturnDiscount: "no"
+  excludeFromReturnDiscount: "no",
+  infoUrl: ""
 };
 
 function submittedText(body: Record<string, unknown>, key: keyof AirportFeeFormValues): string {
@@ -94,6 +97,17 @@ function validCoordinate(value: string): boolean {
   return value.length <= 32 && /^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(value) && Number.isFinite(Number(value));
 }
 
+export const GENERIC_AIRPORT_INFO_URL = "https://romanairporttransfers.co.uk/at-the-airport/";
+
+export function isValidAirportInfoUrl(value: string): boolean {
+  if (value.length > 500 || !/^https:\/\/\S+$/.test(value)) return false;
+  try {
+    return new URL(value).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export function validateAirportFeeForm(submitted: unknown): AirportFeeValidation {
   const body = submitted && typeof submitted === "object"
     ? submitted as Record<string, unknown>
@@ -107,6 +121,10 @@ export function validateAirportFeeForm(submitted: unknown): AirportFeeValidation
   values.excludeFromReturnDiscount = excluded ? "yes" : "no";
 
   const errors: Record<string, string> = {};
+  values.infoUrl = (values.infoUrl ?? "").trim();
+  if (values.infoUrl && !isValidAirportInfoUrl(values.infoUrl)) {
+    errors.infoUrl = "Enter a full https:// link no longer than 500 characters, or leave it empty to use the generic airport guide.";
+  }
   const displayName = values.displayName.trim();
   if (!displayName || displayName.length > 160) {
     errors.displayName = displayName ? "Enter an airport name no longer than 160 characters." : "Enter an airport display name.";
@@ -208,6 +226,7 @@ type AirportFeeRow = {
   pickup_deferred_minutes: number | null;
   pickup_fee_covered_minutes: number | null;
   exclude_from_return_discount: boolean;
+  info_url: string | null;
   created_at: string | Date;
   updated_at: string | Date;
 };
@@ -231,6 +250,7 @@ function toRecord(row: AirportFeeRow): AirportFeeRecord {
     pickupDeferredMinutes: row.pickup_deferred_minutes,
     pickupFeeCoveredMinutes: row.pickup_fee_covered_minutes,
     excludedFromReturnDiscount: row.exclude_from_return_discount,
+    infoUrl: row.info_url,
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at).toISOString()
   };
@@ -240,7 +260,7 @@ const RETURNING_COLUMNS = `id, display_name, dropoff_place_id, dropoff_location_
   dropoff_latitude, dropoff_longitude, dropoff_fee, pickup_place_id,
   pickup_location_label, pickup_latitude, pickup_longitude, pickup_fee,
   pickup_time_reference, pickup_deferred_enabled, pickup_deferred_minutes,
-  pickup_fee_covered_minutes, exclude_from_return_discount, created_at, updated_at`;
+  pickup_fee_covered_minutes, exclude_from_return_discount, info_url, created_at, updated_at`;
 
 export const airportFeeStore: AirportFeeStore = {
   async list() {
@@ -283,7 +303,8 @@ export const airportFeeStore: AirportFeeStore = {
         Number(values.pickupFeeCoveredMinutes),
         actor.accountId,
         actorUserId({ id: actor.accountId }),
-        values.excludeFromReturnDiscount === "yes"
+        values.excludeFromReturnDiscount === "yes",
+        values.infoUrl || null
       ];
       const result = id
         ? await client.query<AirportFeeRow>(
@@ -294,7 +315,7 @@ export const airportFeeStore: AirportFeeStore = {
                   pickup_longitude = $11, pickup_fee = $12, pickup_time_reference = $13,
                   pickup_deferred_enabled = $14, pickup_deferred_minutes = $15,
                   pickup_fee_covered_minutes = $16, updated_by_account_id = $17,
-                  updated_by_user_id = $18, exclude_from_return_discount = $19, updated_at = CURRENT_TIMESTAMP
+                  updated_by_user_id = $18, exclude_from_return_discount = $19, info_url = $20, updated_at = CURRENT_TIMESTAMP
             WHERE id = $1 AND archived_at IS NULL
             RETURNING ${RETURNING_COLUMNS}`,
           [id, ...params]
@@ -305,8 +326,8 @@ export const airportFeeStore: AirportFeeStore = {
              dropoff_longitude, dropoff_fee, pickup_place_id, pickup_location_label,
              pickup_latitude, pickup_longitude, pickup_fee, pickup_time_reference,
              pickup_deferred_enabled, pickup_deferred_minutes, pickup_fee_covered_minutes,
-             created_by_account_id, created_by_user_id, updated_by_account_id, updated_by_user_id, exclude_from_return_discount
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $17, $18, $19)
+             created_by_account_id, created_by_user_id, updated_by_account_id,              updated_by_user_id, exclude_from_return_discount, info_url
+                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $17, $18, $19, $20)
            RETURNING ${RETURNING_COLUMNS}`,
           [randomUUID(), ...params]
         );
@@ -363,7 +384,8 @@ export function airportFeeRecordToForm(record: AirportFeeRecord): AirportFeeForm
     pickupDeferredPolicy: record.pickupDeferredEnabled === null ? "" : record.pickupDeferredEnabled ? "yes" : "no",
     pickupDeferredMinutes: record.pickupDeferredMinutes === null ? "" : String(record.pickupDeferredMinutes),
     pickupFeeCoveredMinutes: record.pickupFeeCoveredMinutes === null ? "" : String(record.pickupFeeCoveredMinutes),
-    excludeFromReturnDiscount: record.excludedFromReturnDiscount ? "yes" : "no"
+    excludeFromReturnDiscount: record.excludedFromReturnDiscount ? "yes" : "no",
+    infoUrl: record.infoUrl ?? ""
   };
 }
 

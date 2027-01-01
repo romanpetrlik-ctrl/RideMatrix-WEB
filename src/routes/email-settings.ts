@@ -14,6 +14,7 @@ import {
   listEmailTemplates,
   markEmailDeliveryTested,
   renderEmailTemplate,
+  renderEmailTemplateText,
   saveEmailMessagingSettings,
   saveEmailTemplate,
   type EmailTemplate
@@ -196,7 +197,7 @@ export function createEmailSettingsRouter(options: Options): Router {
         variables: EMAIL_TEMPLATE_VARIABLES,
         preview: {
           subject: renderEmailTemplate(template.subjectTemplate, sampleValues),
-          body: renderEmailTemplate(template.bodyTemplate, sampleValues)
+          body: renderEmailTemplateText(template.bodyTemplate, sampleValues)
         },
         notice: ["saved", "test-email-sent", "invalid-recipient", "delivery-not-ready", "test-email-failed"]
           .includes(String(req.query.notice)) ? String(req.query.notice) : "",
@@ -262,7 +263,7 @@ export function createEmailSettingsRouter(options: Options): Router {
           variables: EMAIL_TEMPLATE_VARIABLES,
           preview: {
             subject: renderEmailTemplate(template.subjectTemplate, sampleValues),
-            body: renderEmailTemplate(template.bodyTemplate, sampleValues)
+            body: renderEmailTemplateText(template.bodyTemplate, sampleValues)
           },
           notice: "",
           error: error.message

@@ -236,7 +236,8 @@ const emptyAirportFeeForm: AirportFeeFormValues = {
   pickupDeferredPolicy: "",
   pickupDeferredMinutes: "",
   pickupFeeCoveredMinutes: "",
-  excludeFromReturnDiscount: "no"
+  excludeFromReturnDiscount: "no",
+  infoUrl: ""
 };
 
 function escapeHtml(value: string): string {
@@ -522,6 +523,7 @@ async function renderTollFeesPage(
         dropoffFee: escapeHtml(record.dropoffFee),
         pickupLocationLabel: escapeHtml(record.pickupLocationLabel),
         pickupFee: escapeHtml(record.pickupFee),
+        infoUrl: record.infoUrl ? escapeHtml(record.infoUrl) : null,
         pickupTimingSummary: escapeHtml(formatAirportPickupTimingRule(record))
       }))
       : [];
