@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test, { after, before } from "node:test";
 import { initializeDatabase, query } from "../database/connection";
 import { createTestDatabaseContext, safeCleanupTestDatabase, type TestDatabaseContext } from "../database/test-helper";
@@ -313,15 +314,21 @@ test("public guest booking stores its verified contact on the customer record an
   const booking = validated.booking;
   const quote = await quoteJourney(booking, reference, route);
   await query("UPDATE booking_integration_settings SET online_request_alert_email = $1 WHERE id = 1", ["dispatch.alerts@example.test"]);
+  await query(
+    `INSERT INTO public_booking_widget_drafts (widget_token_hash, flow_token_hash, journey, created_ip, expires_at)
+     VALUES ('widget-hash-flow-test', $1, '{}'::jsonb, '203.0.113.50', CURRENT_TIMESTAMP + INTERVAL '1 hour')`,
+    [createHash("sha256").update("flow-token-test").digest("hex")]
+  );
   const saved = await createNewBooking(
     booking,
     quote,
     { ...draft, quotedStatus: quote.price.status, quotedTotal: quote.price.total ?? "", quotedFingerprint: quote.fingerprint },
     { publicBooking: true, email: "public.passenger@example.test" },
-    now
+    now,
+    { publicBookingFlowToken: "flow-token-test" }
   );
-
-  const savedCustomer = await query<{ email: string | null; source: string }>(
+  const leftoverDrafts = await query("SELECT 1 FROM public_booking_widget_drafts WHERE widget_token_hash = 'widget-hash-flow-test'");
+  assert.equal(leftoverDrafts.rowCount, 0); = await query<{ email: string | null; source: string }>(
     "SELECT email, source FROM customers WHERE id = $1",
     [saved.customerId]
   );
