@@ -522,7 +522,7 @@ test("anonymous booking is held until the email is confirmed and reviewed, then 
     assert.match(emailHtml, /value="alex@example\.test"/);
     const sent = await post(`${baseUrl}/public-booking/email`, new URLSearchParams({ _csrf: emailCsrf!, email: " Alex@Example.test " }), { cookie });
     assert.equal(sent.status, 200);
-    assert.match(await sent.text(), /If this email address can continue with the booking/);
+    assert.match(await sent.text(), /If this address can be used to continue/);
 
     const verificationToken = "v".repeat(43);
     const verify = await fetch(`${baseUrl}/public-booking/verify/${verificationToken}`, { headers: { cookie } });
