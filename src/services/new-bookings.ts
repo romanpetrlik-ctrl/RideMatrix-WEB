@@ -1217,7 +1217,6 @@ export async function createNewBooking(
       const consumed = await client.query(
         `DELETE FROM public_booking_widget_drafts
           WHERE flow_token_hash = $1
-            AND submitted_at IS NULL
             AND expires_at > CURRENT_TIMESTAMP
           RETURNING id`,
         [flowHash]
