@@ -153,6 +153,12 @@ test("filters, searches and paginates the persisted list", async () => {
   assert.equal(byName.totalRecords, 1);
   assert.equal(byName.customers[0].surname, "Adams");
 
+  const { givenName, surname } = byName.customers[0];
+  for (const term of [`${givenName} ${surname}`, `${surname} ${givenName}`, `  ${givenName.toUpperCase()}   ${surname}  `]) {
+    const byFullName = await listCustomers({ search: term, status: "all", page: 1, perPage: 10 });
+    assert.equal(byFullName.totalRecords, 1, term);
+    assert.equal(byFullName.customers[0].id, byName.customers[0].id);
+  }
   const byPhone = await listCustomers({ search: "7700900101", status: "all", page: 1, perPage: 10 });
   assert.equal(byPhone.totalRecords, 1);
   assert.equal(byPhone.customers[0].surname, "Adams");
