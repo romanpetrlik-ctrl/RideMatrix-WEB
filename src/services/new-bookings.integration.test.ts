@@ -343,8 +343,14 @@ test("public guest booking stores its verified contact on the customer record an
       ORDER BY event_type`,
     [saved.id]
   );
-  assert.deepEqual(deliveries.rows.map((row) => row.event_type), ["booking_received"]);
+  assert.deepEqual(deliveries.rows.map((row) => row.event_type), ["booking_received", "customer_welcome"]);
   assert.ok(deliveries.rows.every((row) => row.recipient_contact === "public.passenger@example.test"));
+  const welcome = await query<{ recipient_name: string; payload: Record<string, unknown> }>(
+    "SELECT recipient_name, payload FROM booking_delivery_outbox WHERE booking_id = $1 AND event_type = 'customer_welcome'",
+    [saved.id]
+  );
+  assert.equal(welcome.rows[0].recipient_name, "Public Passenger");
+  assert.equal(welcome.rows[0].payload.customerName, "Public Passenger");
   assert.equal(deliveries.rows.find((row) => row.event_type === "booking_received")?.payload.bookingStatus, "New (awaiting availability check)");
   const alertRows = await query<{ recipient_type: string; recipient_contact: string; payload: Record<string, unknown> }>(
     `SELECT recipient_type, recipient_contact, payload FROM booking_delivery_outbox

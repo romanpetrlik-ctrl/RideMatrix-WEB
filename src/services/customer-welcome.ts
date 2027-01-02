@@ -10,18 +10,19 @@ export async function enqueueCustomerWelcomeEmail(
   client: pg.PoolClient,
   input: { customerId: string; bookingId: string; reference: string; actorAccountId: string | null; actorUserId: string | null }
 ): Promise<boolean> {
-  const claimed = await client.query<{ full_name: string | null; email: string }>(
+  const claimed = await client.query<{ given_name: string | null; surname: string | null; email: string }>(
     `UPDATE customers
         SET welcome_email_queued_at = CURRENT_TIMESTAMP
       WHERE id = $1
         AND welcome_email_queued_at IS NULL
         AND email IS NOT NULL AND btrim(email) <> ''
         AND deleted_at IS NULL AND anonymized_at IS NULL AND erasure_requested_at IS NULL
-      RETURNING full_name, email`,
+      RETURNING given_name, surname, email`,
     [input.customerId]
   );
   const customer = claimed.rows[0];
   if (!customer) return false;
+        const customerName = [customer.given_name, customer.surname].map((part) => part?.trim()).filter(Boolean).join(" ");
   await client.query(
     `INSERT INTO booking_delivery_outbox (
        id, booking_id, event_type, event_key, recipient_type, channel,
@@ -29,8 +30,8 @@ export async function enqueueCustomerWelcomeEmail(
      ) VALUES ($1,$2,'customer_welcome','','lead_passenger','email',$3,$4,$5::jsonb,$6,$7)
      ON CONFLICT (booking_id, event_type, event_key, recipient_type, channel, recipient_contact) DO NOTHING`,
     [
-      randomUUID(), input.bookingId, customer.full_name ?? "", customer.email.trim(),
-      JSON.stringify({ customerName: customer.full_name ?? "", reference: input.reference }),
+      randomUUID(), input.bookingId,       customerName, customer.email.trim(),
+            JSON.stringify({ customerName, reference: input.reference }),
       input.actorAccountId, input.actorUserId
     ]
   );
