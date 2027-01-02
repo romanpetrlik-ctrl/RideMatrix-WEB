@@ -541,7 +541,7 @@ function buildFilterClause(params: CustomerListParams): FilterClause {
     conditions.push(`status = $${values.length}`);
   }
 
-  const search = String(params.search || "").trim();
+  const search = String(params.search || "").trim().replace(/\s+/g, " ");
 
   if (search) {
     values.push(`%${escapeLike(search.toLowerCase())}%`);
@@ -551,6 +551,8 @@ function buildFilterClause(params: CustomerListParams): FilterClause {
     const searchConditions = [
       `lower(COALESCE(surname, '')) LIKE $${searchIdx} ESCAPE '\\'`,
       `lower(COALESCE(given_name, '')) LIKE $${searchIdx} ESCAPE '\\'`,
+      `lower(btrim(concat_ws(' ', given_name, surname))) LIKE $${searchIdx} ESCAPE '\\'`,
+      `lower(btrim(concat_ws(' ', surname, given_name))) LIKE $${searchIdx} ESCAPE '\\'`,
       `lower(COALESCE(email, '')) LIKE $${searchIdx} ESCAPE '\\'`,
       `lower(COALESCE(phone, '')) LIKE $${searchIdx} ESCAPE '\\'`
     ];
