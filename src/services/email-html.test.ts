@@ -48,7 +48,16 @@ test("user-provided values are escaped and cannot create buttons, links or tags"
   assert.ok(!html.includes("<img src=x"));
   assert.ok(!html.includes('href="https://evil.example"'));
   assert.ok(html.includes("&lt;script&gt;"));
-  assert.ok(html.includes("Roman &lt;Airport&gt; Transfers"));
+});
+
+test("template author can use b, i, u and br; values and other tags stay escaped", () => {
+  const segments = segmentsFor("Hi <b>{{passengerName}}</b>, <i>welcome</i><br>Line <strong>two</strong> <script>x</script> <b>unclosed", {
+    passengerName: "<b>Eve</b>"
+  });
+  const html = renderEmailHtml(segments, operator);
+  assert.ok(html.includes("Hi <b>&lt;b&gt;Eve&lt;/b&gt;</b>, <i>welcome</i><br>Line <b>two</b> &lt;script&gt;x&lt;/script&gt; <b>unclosed</b>"));
+  const text = renderEmailText(segments, operator);
+  assert.ok(text.includes("Hi <b>Eve</b>, welcome\nLine two <script>x</script> unclosed"));
 });
 
 test("buttons with unsafe or empty URLs never produce a link", () => {

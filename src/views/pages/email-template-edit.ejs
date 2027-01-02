@@ -39,7 +39,7 @@
           <% }) %>
         </ul>
         <p class="email-placeholders__status" role="status" aria-live="polite" data-placeholder-status></p>
-        <p>Buttons: write <code>[[button:Label|https://example.com]]</code> on its own line; the plain-text version shows the label and the raw link. Other links are made clickable automatically.</p>
+        <p>Buttons: write <code>[[button:Label|https://example.com]]</code> on its own line; the plain-text version shows the label and the raw link. Other links are made clickable automatically. Formatting: <code>&lt;b&gt;bold&lt;/b&gt;</code>, <code>&lt;i&gt;italic&lt;/i&gt;</code>, <code>&lt;u&gt;underline&lt;/u&gt;</code> and <code>&lt;br&gt;</code> are supported in the HTML email; the plain-text version shows just the text.</p>
         <form method="post" data-email-template-form action="/settings/messaging/email/templates/<%= encodeURIComponent(template.eventType) %>">
           <%- locals.csrfField || "" %>
           <div class="form-field">

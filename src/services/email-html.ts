@@ -20,7 +20,18 @@ export type EmailOperatorDetails = {
 };
 
 const BUTTON_MARKUP = /\[\[button:([^\]|]*)\|([^\]]*)\]\]/g;
-const URL_PATTERN = /https?:\/\/[^\s<>"']+/g;
+const URL_PATTERN = /https?:\/\/[^\s<>"'\uE000-\uE006]+/g;
+const INLINE_TAG = /<(\/?)(b|strong|i|em|u)>|<br\s*\/?>/gi;
+const INLINE_SENTINEL = /[\uE000-\uE006]/g;
+/** Private-use markers for the allowed inline tags; they are only ever produced from the template, never from values. */
+const OPEN_MARK = { b: "\uE000", i: "\uE002", u: "\uE004" } as const;
+const CLOSE_MARK = { b: "\uE001", i: "\uE003", u: "\uE005" } as const;
+const BREAK_MARK = "\uE006";
+const MARK_TAG: Record<string, { tag: "b" | "i" | "u"; open: boolean } | undefined> = {
+  "\uE000": { tag: "b", open: true }, "\uE001": { tag: "b", open: false },
+  "\uE002": { tag: "i", open: true }, "\uE003": { tag: "i", open: false },
+  "\uE004": { tag: "u", open: true }, "\uE005": { tag: "u", open: false }
+};
 const FONT_STACK = "-apple-system,BlinkMacSystemFont,'Segoe UI','Helvetica Neue',Arial,sans-serif";
 const ACCENT = "#1a56db";
 
@@ -41,14 +52,36 @@ export function safeHttpUrl(value: string): string | null {
   }
 }
 
+/**
+ * Substitutes placeholders into a text part. Only `<b>`, `<strong>`, `<i>`, `<em>`, `<u>` and `<br>` written in the
+ * template itself are kept (as markers); anything a placeholder value contains stays plain, escaped text.
+ */
+function substituteWithInlineMarkup(text: string, substitute: (value: string) => string): string {
+  let result = "";
+  let cursor = 0;
+  const plain = (value: string) => substitute(value).replace(INLINE_SENTINEL, "");
+  for (const match of text.matchAll(INLINE_TAG)) {
+    const index = match.index ?? 0;
+    result += plain(text.slice(cursor, index));
+    if (match[2]) {
+      const tag = ({ strong: "b", em: "i" } as Record<string, "b" | "i" | "u">)[match[2].toLowerCase()] ?? (match[2].toLowerCase() as "b" | "i" | "u");
+      result += match[1] ? CLOSE_MARK[tag] : OPEN_MARK[tag];
+    } else {
+      result += BREAK_MARK;
+    }
+    cursor = index + match[0].length;
+  }
+  return result + plain(text.slice(cursor));
+}
+
 /** Splits a template into text and button segments, substituting placeholder values into each part separately. */
 export function parseEmailTemplate(template: string, substitute: (value: string) => string): EmailSegment[] {
   const segments: EmailSegment[] = [];
   let cursor = 0;
   for (const match of template.matchAll(BUTTON_MARKUP)) {
     const index = match.index ?? 0;
-    if (index > cursor) segments.push({ kind: "text", text: substitute(template.slice(cursor, index)) });
-    const label = substitute(match[1]).replace(/\s+/g, " ").trim();
+    if (index > cursor) segments.push({ kind: "text", text: substituteWithInlineMarkup(template.slice(cursor, index), substitute) });
+    const label = substitute(match[1]).replace(INLINE_SENTINEL, "").replace(/\s+/g, " ").trim();
     const url = substitute(match[2]).trim();
     const safeUrl = safeHttpUrl(url);
     // A button without a URL (e.g. an unset website) is dropped; an unsafe URL degrades to its label.
@@ -56,7 +89,7 @@ export function parseEmailTemplate(template: string, substitute: (value: string)
     else if (url && label) segments.push({ kind: "text", text: label });
     cursor = index + match[0].length;
   }
-  if (cursor < template.length) segments.push({ kind: "text", text: substitute(template.slice(cursor)) });
+  if (cursor < template.length) segments.push({ kind: "text", text: substituteWithInlineMarkup(template.slice(cursor), substitute) });
   return segments;
 }
 
@@ -65,7 +98,11 @@ export function plainTextSegments(text: string): EmailSegment[] {
 }
 
 export function emailSegmentsToText(segments: EmailSegment[]): string {
-  return segments.map((segment) => segment.kind === "button" ? `${segment.label}: ${segment.url}` : segment.text).join("");
+  return segments
+    .map((segment) => segment.kind === "button"
+      ? `${segment.label}: ${segment.url}`
+      : segment.text.replace(new RegExp(BREAK_MARK, "g"), "\n").replace(INLINE_SENTINEL, ""))
+    .join("");
 }
 
 function linkLabel(url: string): string {
@@ -94,12 +131,26 @@ function linkify(text: string): string {
   return html + escapeEmailHtml(text.slice(cursor));
 }
 
+function applyInlineMarks(html: string): string {
+  const open: string[] = [];
+  const out = html.replace(INLINE_SENTINEL, (mark) => {
+    if (mark === BREAK_MARK) return "<br>";
+    const info = MARK_TAG[mark];
+    if (!info) return "";
+    if (info.open) { open.push(info.tag); return `<${info.tag}>`; }
+    if (open[open.length - 1] !== info.tag) return "";
+    open.pop();
+    return `</${info.tag}>`;
+  });
+  return out + open.reverse().map((tag) => `</${tag}>`).join("");
+}
+
 function renderParagraphs(text: string): string {
   return text
     .split(/\n{2,}/)
     .map((block) => block.replace(/^\n+|\n+$/g, ""))
-    .filter((block) => block.trim())
-    .map((block) => `<p style="margin:0 0 16px;font-family:${FONT_STACK};font-size:16px;line-height:1.5;color:#222222">${linkify(block).replace(/\n/g, "<br>")}</p>`)
+    .filter((block) => block.replace(INLINE_SENTINEL, "").trim())
+    .map((block) => `<p style="margin:0 0 16px;font-family:${FONT_STACK};font-size:16px;line-height:1.5;color:#222222">${applyInlineMarks(linkify(block).replace(/\n/g, "<br>"))}</p>`)
     .join("");
 }
 
